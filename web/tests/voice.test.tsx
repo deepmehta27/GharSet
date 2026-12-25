@@ -6,7 +6,7 @@ import { OnCall } from "@/components/OnCall";
 import { sound } from "@/lib/sound";
 import { followSpeech, TICK_MS } from "@/lib/speech";
 import { useFlow } from "@/lib/useFlow";
-import { useMic } from "@/lib/useMic";
+import { useMic, visit } from "@/lib/useMic";
 
 import { call, calling, declined, DETAILS, fakeBackend, later, problem, SUNITA, task } from "./fakes";
 
@@ -36,6 +36,7 @@ async function start(routes: Record<string, unknown>) {
 const pass = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 beforeEach(() => {
+  visit.refused = false;
   vi.useFakeTimers();
   vi.spyOn(sound, "ready").mockReturnValue(true);
   vi.spyOn(sound, "ring").mockImplementation(() => {});
@@ -367,13 +368,22 @@ test("it notices when you stop talking, but not when you only pause", () => {
 
 test("a click or a humming fan is not someone talking", () => {
   expect(follow([0.002, 500], [0.2, 100], [0.002, 3000])).toEqual(["waiting", "waiting", "waiting"]);
+  // Clicks at different speeds, for five seconds.
+  for (const gap of [150, 300, 600]) {
+    const clicks = Array.from({ length: 5000 / (gap + 50) }, () => [[0.2, 50], [0.002, gap]]);
+    expect(follow([0.002, 500], ...(clicks.flat() as [number, number][])).at(-1)).toBe("waiting");
+  }
   expect(follow([0.04, 4000])).toEqual(["waiting"]);
   expect(follow([0.04, 1000], [0.3, 1000], [0.04, 1600])).toEqual(["waiting", "talking", "done"]);
 });
 
+test("a short haan is enough", () => {
+  expect(follow([0.002, 500], [0.2, 250], [0.002, 1600])).toEqual(["waiting", "talking", "done"]);
+});
+
 /** A call in which the microphone hears `loudness`, which can change on the way. */
-async function onCall(room: { loudness: number }) {
-  const track = fakeMicrophone();
+async function onCall(room: { loudness: number }, allowed = true) {
+  const track = fakeMicrophone(allowed);
   vi.spyOn(sound, "unlock").mockImplementation(() => {});
   vi.spyOn(sound, "meter").mockReturnValue(() => room.loudness);
   const listen = vi.fn(async () => Response.json({ text: "Haan, dekhti hoon" }));
@@ -392,7 +402,9 @@ async function onCall(room: { loudness: number }) {
   );
   const { rerender } = render(show(false));
   await pass();
-  return { track, listen, onAnswer, turn: (...now: Parameters<typeof show>) => rerender(show(...now)) };
+  const type = (value: string) =>
+    fireEvent.change(screen.getByRole("textbox"), { target: { value } });
+  return { track, listen, onAnswer, type, turn: (...now: Parameters<typeof show>) => rerender(show(...now)) };
 }
 
 test("after the question you just talk, without a single tap", async () => {
@@ -411,6 +423,69 @@ test("after the question you just talk, without a single tap", async () => {
   turn(false, "thinking");
   expect(screen.getByText("Haan, dekhti hoon")).toBeTruthy();
   expect(screen.getByRole("status").textContent).toContain("real yes");
+});
+
+test("typing closes the microphone, so a TV can't answer for you", async () => {
+  const room = { loudness: 0.002 };
+  const { track, listen, onAnswer, type, turn } = await onCall(room);
+  turn(true);
+  await pass(500);
+  room.loudness = 0.2;
+  await pass(500);
+  type("N");
+  expect(track.stop).toHaveBeenCalled();
+  room.loudness = 0.002;
+  await pass(3000);
+  expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe("N");
+  expect([listen.mock.calls.length, onAnswer.mock.calls.length]).toEqual([0, 0]);
+});
+
+test("typing while your voice is written down keeps what you type", async () => {
+  const room = { loudness: 0.002 };
+  const { listen, onAnswer, type, turn } = await onCall(room);
+  const writing = later<Response>();
+  listen.mockImplementation(writing.wait);
+  turn(true);
+  await pass(500);
+  room.loudness = 0.2;
+  await pass(1000);
+  room.loudness = 0.002;
+  await pass(1600);
+  expect(screen.getByRole("button", { name: "Writing it down" })).toBeTruthy();
+  type("Nahi");
+  writing.finish(Response.json({ text: "Haan" }));
+  await pass();
+  expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe("Nahi");
+  expect(onAnswer).not.toHaveBeenCalled();
+});
+
+test("if you type during the question, the microphone never opens by itself", async () => {
+  const { type, turn } = await onCall({ loudness: 0.002 });
+  type("Nahi");
+  turn(true);
+  await pass(100);
+  expect(screen.getByRole("button", { name: "Speak" })).toBeTruthy();
+});
+
+test("a no to the microphone is not an error, and it only asks again after a tap", async () => {
+  const { turn } = await onCall({ loudness: 0.002 }, false);
+  const asked = vi.spyOn(navigator.mediaDevices, "getUserMedia");
+  turn(true);
+  await pass(100);
+  expect(asked).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  // The next call in the same visit.
+  cleanup();
+  const next = await onCall({ loudness: 0.002 }, false);
+  const askedAgain = vi.spyOn(navigator.mediaDevices, "getUserMedia");
+  next.turn(true);
+  await pass(100);
+  expect(askedAgain).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Speak" }));
+  await pass();
+  expect(askedAgain).toHaveBeenCalledOnce();
+  expect(screen.getByRole("alert").textContent).toContain("type it instead");
 });
 
 test("if nobody talks, it closes and sends nothing", async () => {

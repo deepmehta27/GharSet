@@ -124,9 +124,10 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 - Only our own scripts run in the page, and other websites can't frame it or send requests to it.
 - Voice and translation have their own daily limit in rupees. After that you can still type.
 - Nobody can make the app say their own words. It only speaks the lines of the call.
-- In a call the microphone opens by itself after the question, once you have allowed it in your
-  browser. It closes when you stop talking. If nobody talks, nothing is sent. With the sound off
-  it never opens by itself.
+- In a call the microphone opens by itself after the question. The first time, your browser asks if
+  that is OK. If you say no, you can type, and it doesn't ask by itself again until you reload the
+  page. It closes when you stop talking or start typing. If nobody talks, nothing is sent. With the
+  sound off it never opens by itself.
 - Requests, replies and recordings are sent to Sarvam. We don't keep recordings. Please don't share
   real phone numbers or private things.
 

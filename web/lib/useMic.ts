@@ -12,6 +12,9 @@ const NOBODY_TALKS_MS = 8000;
 // Chrome and Firefox record the first one, older iPhones the second.
 const KINDS = ["audio/webm;codecs=opus", "audio/mp4"];
 
+// They said no to the browser's question. Only a tap on "Speak" may ask again.
+export const visit = { refused: false };
+
 export type MicState = "off" | "asking" | "listening" | "writing";
 
 /**
@@ -61,8 +64,15 @@ export function useMic(hear: (recording: Blob) => Promise<string>, use: (text: s
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      visit.refused = false;
     } catch {
-      return fail("I can't use your microphone. Allow it in your browser, or type it instead.");
+      visit.refused = true;
+      // If it opened by itself they never asked for it, so a no is not an error.
+      return fail(
+        byItself
+          ? ""
+          : "I can't use your microphone. Allow it in your browser, or type it instead.",
+      );
     }
     const letGo = () => stream.getTracks().forEach((track) => track.stop());
     if (dropped()) return letGo();
@@ -112,7 +122,7 @@ export function useMic(hear: (recording: Blob) => Promise<string>, use: (text: s
 
   /** Without a tap. Only if we can tell when they stop talking, or it would just keep going. */
   function open() {
-    if (state === "off" && possible && sound.ready()) void start(true);
+    if (state === "off" && possible && !visit.refused && sound.ready()) void start(true);
   }
 
   function tap() {

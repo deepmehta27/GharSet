@@ -144,7 +144,11 @@ export function OnCall({ task, moment, yourTurn, saying, busy, onAnswer, onStop 
             autoComplete="off"
             placeholder="Any language. Try to fool it."
             disabled={busy}
-            onChange={(event) => setReply(event.target.value)}
+            onChange={(event) => {
+              // They chose to type. A TV in the background must not answer for them.
+              closeMic();
+              setReply(event.target.value);
+            }}
           />
           <button type="submit" className="main" disabled={busy || !reply.trim()}>
             Send
