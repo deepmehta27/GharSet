@@ -105,13 +105,13 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 
 ## Safety and privacy
 
-- Keys stay on the server. The web app and its container never get them.
+- Keys stay on the server. The page in your browser never gets them.
 - The app's database login can't create tables, and can't take anyone off the "don't call me
   again" list. The owner's login is only used for setup, and the app refuses to start with it.
 - Live requests are limited per visitor and per day. If we can't count, we don't ask Sarvam.
 - We don't store visitor addresses, only a keyed code for each one.
-- With a database, simulated tasks are deleted after 7 days. Without one, they are only kept in
-  memory and are gone after a restart.
+- With a database, simulated tasks are deleted after 7 days. If nobody has used the app for a while,
+  that happens when it next wakes up. Without a database, they are gone after a restart.
 - Only our own scripts run in the page, and other websites can't frame it or send requests to it.
 - Requests and replies are sent to Sarvam. Please don't type real phone numbers or private things.
 
@@ -152,6 +152,21 @@ To use a Postgres on your own computer instead, with nothing to set up:
 docker compose -f compose.yaml -f compose.local-db.yaml up --build
 ```
 
+## Put it online
+
+[vercel.json](vercel.json) puts both parts in one [Vercel](https://vercel.com) project, in
+Singapore. Only the web app gets a public address. The backend can only be reached through it.
+
+1. [Connect a database](#connect-a-database) first.
+2. Import the repository in Vercel. Keep the "Services" preset and the root directory as they are.
+3. Add `SARVAM_API_KEY` and `DATABASE_URL` as secrets, for Production only. Use the `gharset_app`
+   address, never `DATABASE_OWNER_URL`. Leave the system environment variables switched on, as they
+   are for a new project. The safety check in the next step needs them.
+4. Deploy. If one of them is missing, the backend refuses to start and its log says why.
+
+Vercel also makes a preview of every pull request. It has no key and no database, so it can't spend
+credits or touch the real tasks.
+
 ## Work on the code
 
 You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org) 22 or newer.
@@ -164,9 +179,9 @@ cd web && npm install && npm run dev                    # http://localhost:3000
 Both only accept requests from your own computer. To host the web app without Docker, use
 `npm run start:hosted` and set `BACKEND_URL`. Never give the backend a public address of its own.
 
-When hosting, with or without Docker, also set `VISITOR_HEADER`, so every visitor gets their own limit. Hosts differ, so
-[web/.env.example](web/.env.example) lists the common ones. Until you set it, everyone shares one
-visitor's limit.
+On any host other than Vercel, also set `VISITOR_HEADER`, so every visitor gets their own limit.
+Hosts differ, so [web/.env.example](web/.env.example) lists the common ones. Until you set it,
+everyone shares one visitor's limit.
 
 ```bash
 cd backend && uv run pytest

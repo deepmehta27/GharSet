@@ -35,7 +35,8 @@ async function readShort(request: Request): Promise<string | null> {
  * visitor sends can be made up, so we only trust the place we were told about.
  */
 function visitorAddress(request: Request): string | undefined {
-  const name = process.env.VISITOR_HEADER;
+  // Vercel replaces whatever the visitor sent in this one.
+  const name = process.env.VISITOR_HEADER || (process.env.VERCEL && "x-forwarded-for");
   if (!name) return undefined;
   const fromEnd = Number(process.env.VISITOR_FROM_END || 1);
   // With a typo here we would read an address the visitor made up. Trust none instead.
