@@ -46,7 +46,7 @@ test("before you accept it, the other time is shown as it is", () => {
 });
 
 test("only a simulated call is called simulated", () => {
-  const props = { moment: "ringing", saying: null, busy: false, onAnswer: nothing, onStop: nothing } as const;
+  const props = { moment: "ringing", yourTurn: false, saying: null, busy: false, onAnswer: nothing, onStop: nothing } as const;
   const { rerender } = render(<OnCall task={calling()} {...props} />);
   expect(screen.getByText("Simulated call")).toBeTruthy();
   rerender(<OnCall task={calling({ simulated: false })} {...props} />);
@@ -55,7 +55,7 @@ test("only a simulated call is called simulated", () => {
 
 test("the call can be stopped while the reply is judged", () => {
   const stop = vi.fn();
-  render(<OnCall task={calling()} moment="thinking" saying={null} busy onAnswer={nothing} onStop={stop} />);
+  render(<OnCall task={calling()} moment="thinking" yourTurn={false} saying={null} busy onAnswer={nothing} onStop={stop} />);
   fireEvent.click(screen.getByRole("button", { name: "Stop the call" }));
   expect(stop).toHaveBeenCalledOnce();
 });

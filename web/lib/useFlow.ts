@@ -22,8 +22,8 @@ import type { CallMoment } from "./scene";
 import { sound } from "./sound";
 
 const RINGING_MS = 2200;
-// Keep ringing a little longer if the voice isn't here yet, then go on without it.
-const LONGEST_RINGING_MS = 6000;
+// If a voice isn't here by then, we go on without it.
+const LONGEST_WAIT_MS = 6000;
 const LOOK_AGAIN_MS = 2000;
 // Longer than the backend ever judges (JUDGE_SECONDS there). If the backend stopped halfway, it
 // gives the reply back much sooner and we stop looking.
@@ -80,6 +80,8 @@ export function useFlow() {
   const [moment, setMoment] = useState<CallMoment>("ringing");
   // The scripted answer while it is being spoken. The verdict comes right after.
   const [saying, setSaying] = useState<Call | null>(null);
+  // The call in which the caller has finished asking, so now the helper can talk.
+  const [asked, setAsked] = useState<string>();
   const [quiet, setQuiet] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -108,14 +110,12 @@ export function useFlow() {
     setMoment("ringing");
     const voice = speak(now, call, "question");
     if (!quietNow.current) sound.ring();
-    void Promise.all([
-      wait(RINGING_MS),
-      Promise.race([voice, wait(LONGEST_RINGING_MS).then(() => undefined)]),
-    ]).then(([, spoken]) => {
+    void Promise.all([wait(RINGING_MS), voice]).then(async ([, spoken]) => {
       if (over) return;
       sound.hush();
       setMoment((before) => (before === "ringing" ? "talking" : before));
-      if (spoken && !quietNow.current) void sound.play(spoken);
+      if (spoken && !quietNow.current) await sound.play(spoken);
+      if (!over) setAsked(callId);
     });
     return () => {
       over = true;
@@ -123,10 +123,16 @@ export function useFlow() {
     };
   }, [callId]);
 
-  /** Nothing if the sound is off or the voice can't be loaded. The words are on the screen too. */
+  /**
+   * Nothing if the sound is off, or if the voice can't be loaded or takes too long. The words
+   * are on the screen too, so a voice never holds up the call or the verdict.
+   */
   async function speak(task: Task, call: Call, line: "question" | "reply") {
     if (quietNow.current || !sound.ready()) return;
-    return loadVoice(task, call, line).catch(() => undefined);
+    return Promise.race([
+      loadVoice(task, call, line).catch(() => undefined),
+      wait(LONGEST_WAIT_MS).then(() => undefined),
+    ]);
   }
 
   function toggleSound() {
@@ -311,6 +317,8 @@ export function useFlow() {
     task,
     callId,
     moment,
+    // With the sound off, the microphone doesn't open by itself either.
+    yourTurn: !!callId && asked === callId && moment === "talking" && !busy && !quiet,
     saying,
     quiet,
     toggleSound,

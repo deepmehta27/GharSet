@@ -3,7 +3,7 @@ import type { useMic } from "@/lib/useMic";
 const WORDS = {
   off: "Speak",
   asking: "Allow the microphone",
-  listening: "Listening. Tap when done",
+  listening: "Listening. Just talk",
   writing: "Writing it down",
 };
 

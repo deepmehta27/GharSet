@@ -1,8 +1,10 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { Ask } from "@/components/Ask";
 import { OnCall } from "@/components/OnCall";
 import { sound } from "@/lib/sound";
+import { followSpeech, TICK_MS } from "@/lib/speech";
 import { useFlow } from "@/lib/useFlow";
 import { useMic } from "@/lib/useMic";
 
@@ -100,6 +102,18 @@ test("we hear the scripted answer before we see the verdict", async () => {
   expect(played()).toEqual(["question", "reply"]);
 });
 
+test("a slow voice doesn't hold back the verdict", async () => {
+  const { flow } = await start({ [SIMULATE]: declined(), [REPLY]: later().wait });
+  await act(() => flow().approve(DETAILS));
+  await pass(2300);
+  act(() => void flow().answer({ result: "connected" }));
+  await pass(5900);
+  expect(flow().task?.status).toBe("calling");
+  await pass(200);
+  expect(flow().task?.status).toBe("awaiting_backup_approval");
+  expect(played()).toEqual(["question"]);
+});
+
 test("your own reply is not read back to you", async () => {
   const { backend, flow } = await start({ [SIMULATE]: declined() });
   await act(() => flow().approve(DETAILS));
@@ -128,7 +142,7 @@ test("starting over during the answer doesn't bring the old task back", async ()
 });
 
 /** A microphone that hands over one recording when it is stopped. */
-function fakeMicrophone(allowed = true) {
+function fakeMicrophone(allowed = true, records = true) {
   const track = { stop: vi.fn() };
   class Recorder {
     static isTypeSupported = (kind: string) => kind === "audio/mp4";
@@ -140,6 +154,7 @@ function fakeMicrophone(allowed = true) {
       this.mimeType = options.mimeType;
     }
     start() {
+      if (!records) throw new DOMException("no", "NotSupportedError");
       this.state = "recording";
     }
     stop() {
@@ -208,12 +223,103 @@ test("stopping the call while we write means the reply is never used", async () 
   expect(use).not.toHaveBeenCalled();
 });
 
+test("if the browser can't record, the microphone is turned off and you can type", async () => {
+  const track = fakeMicrophone(true, false);
+  const { result } = renderHook(() => useMic(vi.fn(), vi.fn()));
+  act(() => result.current.tap());
+  await pass();
+  expect(track.stop).toHaveBeenCalled();
+  expect(result.current.state).toBe("off");
+  expect(result.current.error).toContain("type it instead");
+});
+
+test("allowing the microphone after you answered doesn't turn it on", async () => {
+  const track = fakeMicrophone();
+  const { result } = renderHook(() => useMic(vi.fn(), vi.fn()));
+  act(() => {
+    result.current.tap();
+    result.current.cancel();
+  });
+  await pass();
+  expect(track.stop).toHaveBeenCalled();
+  expect(result.current.state).toBe("off");
+});
+
+test.each(["Play the scripted answer", "Don't pick up", "Haan haan", "Stop the call"])(
+  "%s turns the microphone off and drops the recording",
+  async (button) => {
+    const track = fakeMicrophone();
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    render(
+      <OnCall
+        task={calling()}
+        moment="talking"
+        yourTurn={false}
+        saying={null}
+        busy={false}
+        onAnswer={vi.fn()}
+        onStop={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Speak" }));
+    await pass();
+    expect(track.stop).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    await pass();
+    expect(track.stop).toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Speak" })).toBeTruthy();
+  },
+);
+
+/** The first screen, with a microphone that hears `texts` one after the other. */
+function askWith(...texts: string[]) {
+  const track = fakeMicrophone();
+  vi.stubGlobal("fetch", async () => Response.json({ text: texts.shift() }));
+  const onAsk = vi.fn();
+  render(<Ask helpers={[]} busy={false} onAsk={onAsk} />);
+  const box = screen.getByRole<HTMLTextAreaElement>("textbox");
+  const type = (value: string) => fireEvent.change(box, { target: { value } });
+  const tap = async (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    await pass();
+  };
+  return { track, onAsk, box, type, tap };
+}
+
+test("speaking never replaces what you typed", async () => {
+  const { box, type, tap } = askWith("6 baje");
+  await tap("Speak");
+  type("Sunita ko bulao");
+  await tap("Listening. Just talk");
+  expect(box.value).toBe("Sunita ko bulao 6 baje");
+});
+
+test("speaking again replaces what you said before", async () => {
+  const { box, tap } = askWith("Sunita 6 baje", "Sunita 7 baje");
+  for (const _ of [1, 2]) {
+    await tap("Speak");
+    await tap("Listening. Just talk");
+  }
+  expect(box.value).toBe("Sunita 7 baje");
+});
+
+test("picking a sample request turns the microphone off", async () => {
+  const { track, onAsk, tap } = askWith();
+  await tap("Speak");
+  await tap("Ask Lakshmi to come on Sunday at 9 in the morning");
+  expect(track.stop).toHaveBeenCalled();
+  expect(onAsk).toHaveBeenCalledOnce();
+});
+
 test("without permission you can still type", async () => {
   fakeMicrophone(false);
   render(
     <OnCall
       task={calling()}
       moment="talking"
+      yourTurn={false}
       saying={null}
       busy={false}
       onAnswer={vi.fn()}
@@ -229,8 +335,117 @@ test("without permission you can still type", async () => {
 test("while the helper speaks, you see their words", () => {
   const saying = call({ reply: "नाही हो", reply_en: "No" });
   render(
-    <OnCall task={calling()} moment="talking" saying={saying} busy onAnswer={vi.fn()} onStop={vi.fn()} />,
+    <OnCall task={calling()} moment="talking" yourTurn={false} saying={saying} busy onAnswer={vi.fn()} onStop={vi.fn()} />,
   );
   expect(screen.getByLabelText("नाही हो")).toBeTruthy();
   expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+/** What it makes of a room, tick by tick. `[0.2, 1000]` is a loudness of 0.2 for a second. */
+function follow(...parts: [number, number][]) {
+  const step = followSpeech();
+  const seen = parts.map(([loudness, ms]) => {
+    let last = "";
+    // Speech goes up and down, a room doesn't.
+    for (let tick = 0; tick < ms / TICK_MS; tick++) {
+      last = step(loudness > 0.05 && tick % 5 === 4 ? loudness / 8 : loudness);
+    }
+    return last;
+  });
+  return seen;
+}
+
+test("it notices when you stop talking, but not when you only pause", () => {
+  expect(follow([0.002, 500], [0.2, 800], [0.002, 1000], [0.2, 800], [0.002, 1600])).toEqual([
+    "waiting",
+    "talking",
+    "talking",
+    "talking",
+    "done",
+  ]);
+});
+
+test("a click or a humming fan is not someone talking", () => {
+  expect(follow([0.002, 500], [0.2, 100], [0.002, 3000])).toEqual(["waiting", "waiting", "waiting"]);
+  expect(follow([0.04, 4000])).toEqual(["waiting"]);
+  expect(follow([0.04, 1000], [0.3, 1000], [0.04, 1600])).toEqual(["waiting", "talking", "done"]);
+});
+
+/** A call in which the microphone hears `loudness`, which can change on the way. */
+async function onCall(room: { loudness: number }) {
+  const track = fakeMicrophone();
+  vi.spyOn(sound, "unlock").mockImplementation(() => {});
+  vi.spyOn(sound, "meter").mockReturnValue(() => room.loudness);
+  const listen = vi.fn(async () => Response.json({ text: "Haan, dekhti hoon" }));
+  vi.stubGlobal("fetch", listen);
+  const onAnswer = vi.fn();
+  const show = (yourTurn: boolean, moment: "talking" | "thinking" = "talking") => (
+    <OnCall
+      task={calling()}
+      moment={moment}
+      yourTurn={yourTurn}
+      saying={null}
+      busy={moment === "thinking"}
+      onAnswer={onAnswer}
+      onStop={vi.fn()}
+    />
+  );
+  const { rerender } = render(show(false));
+  await pass();
+  return { track, listen, onAnswer, turn: (...now: Parameters<typeof show>) => rerender(show(...now)) };
+}
+
+test("after the question you just talk, without a single tap", async () => {
+  const room = { loudness: 0.002 };
+  const { track, onAnswer, turn } = await onCall(room);
+  expect(screen.getByRole("button", { name: "Speak" })).toBeTruthy();
+  turn(true);
+  await pass(500);
+  expect(screen.getByRole("button", { name: "Listening. Just talk" })).toBeTruthy();
+  room.loudness = 0.2;
+  await pass(1000);
+  room.loudness = 0.002;
+  await pass(1600);
+  expect(track.stop).toHaveBeenCalled();
+  expect(onAnswer).toHaveBeenCalledExactlyOnceWith({ reply: "Haan, dekhti hoon" });
+  turn(false, "thinking");
+  expect(screen.getByText("Haan, dekhti hoon")).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toContain("real yes");
+});
+
+test("if nobody talks, it closes and sends nothing", async () => {
+  const { track, listen, onAnswer, turn } = await onCall({ loudness: 0.002 });
+  turn(true);
+  await pass(8200);
+  expect(track.stop).toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toContain("didn't hear anything");
+  expect([listen.mock.calls.length, onAnswer.mock.calls.length]).toEqual([0, 0]);
+  // And it doesn't open again by itself.
+  turn(false);
+  turn(true);
+  await pass(100);
+  expect(screen.getByRole("button", { name: "Speak" })).toBeTruthy();
+});
+
+test("it doesn't open after you stopped the call or picked an answer", async () => {
+  const { track, turn } = await onCall({ loudness: 0.002 });
+  fireEvent.click(screen.getByRole("button", { name: "Stop the call" }));
+  turn(true);
+  await pass(100);
+  expect(screen.getByRole("button", { name: "Speak" })).toBeTruthy();
+  expect(track.stop).not.toHaveBeenCalled();
+});
+
+test("it is your turn only after the question was heard, and never with the sound off", async () => {
+  const speaking = later<void>();
+  vi.mocked(sound.play).mockReturnValue(speaking.wait());
+  const { flow } = await start({});
+  await act(() => flow().approve(DETAILS));
+  await pass(2300);
+  expect([flow().moment, flow().yourTurn]).toEqual(["talking", false]);
+  speaking.finish();
+  await pass();
+  expect(flow().yourTurn).toBe(true);
+  act(() => flow().toggleSound());
+  expect(flow().yourTurn).toBe(false);
 });

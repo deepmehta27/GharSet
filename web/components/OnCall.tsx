@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { type Call, hearReply, type Task } from "@/lib/api";
 import type { CallMoment } from "@/lib/scene";
@@ -11,6 +11,8 @@ import { Mic, MicNote } from "./Mic";
 interface Props {
   task: Task;
   moment: CallMoment;
+  /** The caller has asked, so the microphone can open. */
+  yourTurn: boolean;
   /** The scripted answer, while we hear it. */
   saying: Call | null;
   busy: boolean;
@@ -37,15 +39,41 @@ function Spoken({ text }: { text: string }) {
   );
 }
 
-export function OnCall({ task, moment, saying, busy, onAnswer, onStop }: Props) {
+export function OnCall({ task, moment, yourTurn, saying, busy, onAnswer, onStop }: Props) {
   const [reply, setReply] = useState("");
   const call = task.calls[task.calls.length - 1];
   const { name, language } = call.helper;
   // Like on the phone: what you said is said. The next screen shows what we heard.
   const mic = useMic(
     (recording) => hearReply(task, call, recording),
-    (reply) => onAnswer({ reply }),
+    (heard) => {
+      setReply(heard);
+      onAnswer({ reply: heard });
+    },
   );
+
+  // It opens by itself once in every call, and never after they already did something.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!yourTurn || opened.current) return;
+    opened.current = true;
+    mic.open();
+  }, [yourTurn, mic]);
+
+  const closeMic = () => {
+    opened.current = true;
+    mic.cancel();
+  };
+  // Any other answer replaces what they were saying.
+  const answer: Props["onAnswer"] = (other) => {
+    closeMic();
+    setReply(other.reply ?? "");
+    onAnswer(other);
+  };
+  const stop = () => {
+    closeMic();
+    onStop();
+  };
 
   if (moment === "ringing") {
     return (
@@ -53,7 +81,7 @@ export function OnCall({ task, moment, saying, busy, onAnswer, onStop }: Props) 
         <p className="eyebrow">{kindOfCall(call)}</p>
         <h1>Calling {name}</h1>
         <p className="lead">In {language}</p>
-        <button type="button" className="quiet" onClick={onStop}>
+        <button type="button" className="quiet" onClick={stop}>
           Stop the call
         </button>
       </div>
@@ -73,6 +101,26 @@ export function OnCall({ task, moment, saying, busy, onAnswer, onStop }: Props) 
     );
   }
 
+  if (moment === "thinking") {
+    return (
+      <>
+        <p className="eyebrow">{reply ? `${name} said` : `${name} is answering`}</p>
+        {reply && <p className="spoken">{reply}</p>}
+        <p className="lead checking" role="status">
+          {reply ? "Checking if that's a real yes" : "One moment"}
+          <span aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+        </p>
+        <button type="button" className="quiet" onClick={stop}>
+          Stop the call
+        </button>
+      </>
+    );
+  }
+
   return (
     <>
       <p className="eyebrow">
@@ -84,7 +132,7 @@ export function OnCall({ task, moment, saying, busy, onAnswer, onStop }: Props) 
         className="card play"
         onSubmit={(event) => {
           event.preventDefault();
-          if (reply.trim()) onAnswer({ reply: reply.trim() });
+          if (reply.trim()) answer({ reply: reply.trim() });
         }}
       >
         <label htmlFor="reply">You are {name}. What do you say?</label>
@@ -110,12 +158,12 @@ export function OnCall({ task, moment, saying, busy, onAnswer, onStop }: Props) 
               key={sample}
               type="button"
               disabled={busy}
-              onClick={() => onAnswer({ reply: sample })}
+              onClick={() => answer({ reply: sample })}
             >
               {sample}
             </button>
           ))}
-          <button type="button" disabled={busy} onClick={() => onAnswer({ result: "no_answer" })}>
+          <button type="button" disabled={busy} onClick={() => answer({ result: "no_answer" })}>
             Don&apos;t pick up
           </button>
         </div>
@@ -123,16 +171,15 @@ export function OnCall({ task, moment, saying, busy, onAnswer, onStop }: Props) 
           type="button"
           className="second"
           disabled={busy}
-          onClick={() => onAnswer({ result: "connected" })}
+          onClick={() => answer({ result: "connected" })}
         >
           Play the scripted answer
         </button>
       </form>
       <div className="row">
-        <button type="button" className="quiet" onClick={onStop}>
+        <button type="button" className="quiet" onClick={stop}>
           Stop the call
         </button>
-        <span aria-live="polite">{moment === "thinking" && `Did ${name} really agree?`}</span>
       </div>
     </>
   );

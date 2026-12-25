@@ -59,6 +59,22 @@ export const sound = {
     });
   },
 
+  /** How loud a microphone is at this moment. Nothing if this browser can't tell. */
+  meter(stream: MediaStream): (() => number) | undefined {
+    if (!context || !sound.ready()) return;
+    try {
+      const listener = new AnalyserNode(context, { fftSize: 2048 });
+      context.createMediaStreamSource(stream).connect(listener);
+      const wave = new Float32Array(listener.fftSize);
+      return () => {
+        listener.getFloatTimeDomainData(wave);
+        return Math.sqrt(wave.reduce((sum, value) => sum + value * value, 0) / wave.length);
+      };
+    } catch {
+      return;
+    }
+  },
+
   hush() {
     const stop = stopPlaying;
     stopPlaying = () => {};

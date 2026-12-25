@@ -70,6 +70,7 @@ export function App() {
                 <OnCall
                   task={task}
                   moment={moment}
+                  yourTurn={flow.yourTurn}
                   saying={saying}
                   busy={busy}
                   onAnswer={flow.answer}

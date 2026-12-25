@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { type Helper, hearRequest } from "@/lib/api";
 import { useMic } from "@/lib/useMic";
@@ -12,6 +12,8 @@ const SAMPLES = [
   "Ask Lakshmi to come on Sunday at 9 in the morning",
 ];
 
+const MAX_TEXT = 400;
+
 interface Props {
   helpers: Helper[];
   busy: boolean;
@@ -20,8 +22,21 @@ interface Props {
 
 export function Ask({ helpers, busy, onAsk }: Props) {
   const [text, setText] = useState("");
-  // They see what we heard before anything happens with it.
-  const mic = useMic(hearRequest, setText);
+  const spoken = useRef("");
+  // They see what we heard before anything happens with it. Speaking again replaces what they
+  // said before, but never what they typed.
+  const mic = useMic(hearRequest, (heard) => {
+    const before = spoken.current;
+    spoken.current = heard;
+    setText((now) => {
+      const typed = now.trim();
+      return typed && typed !== before ? `${typed} ${heard}`.slice(0, MAX_TEXT) : heard;
+    });
+  });
+  const ask = (request: string) => {
+    mic.cancel();
+    onAsk(request);
+  };
   return (
     <>
       <h1>
@@ -37,14 +52,14 @@ export function Ask({ helpers, busy, onAsk }: Props) {
         className="card ask"
         onSubmit={(event) => {
           event.preventDefault();
-          if (text.trim()) onAsk(text.trim());
+          if (text.trim()) ask(text.trim());
         }}
       >
         <label htmlFor="request">Who should come, and when?</label>
         <textarea
           id="request"
           rows={2}
-          maxLength={400}
+          maxLength={MAX_TEXT}
           placeholder="Hindi, Marathi, English or a mix"
           value={text}
           onChange={(event) => setText(event.target.value)}
@@ -68,7 +83,7 @@ export function Ask({ helpers, busy, onAsk }: Props) {
       <div className="samples">
         <p>Or try one of these</p>
         {SAMPLES.map((sample) => (
-          <button key={sample} type="button" disabled={busy} onClick={() => onAsk(sample)}>
+          <button key={sample} type="button" disabled={busy} onClick={() => ask(sample)}>
             {sample}
           </button>
         ))}
