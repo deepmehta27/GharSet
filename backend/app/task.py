@@ -80,6 +80,7 @@ class Call(BaseModel):
     question: str = ""
     question_en: str = ""
     reply: str | None = None
+    replied_at: datetime | None = None
     reply_en: str | None = None
     result: CallResult | None = None
     verdict: Verdict | None = None
@@ -147,7 +148,13 @@ def act(
         if _is_settled(verdict):
             _confirm(task)
             return None
-    helper = next_backup(task, helpers) if action == Action.CALL_BACKUP else task.helper
+    if action == Action.CALL_BACKUP:
+        helper = next_backup(task, helpers)
+    else:
+        # Look them up again. They may have asked for no more calls since the task was made.
+        helper = next((h for h in helpers if h.id == task.helper.id), None)
+    if helper is None:
+        raise TaskError("That helper is not in your list.")
     return _place_call(task, helper, now)
 
 

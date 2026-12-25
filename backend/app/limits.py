@@ -1,0 +1,85 @@
+"""Limits, so one visitor or one busy day can't use up the Sarvam credits.
+
+When a limit on live requests is reached, the sample request and the scripted answers still work,
+with saved answers. If we can't count, we don't ask Sarvam either.
+"""
+
+import hmac
+from datetime import datetime, timedelta
+from ipaddress import ip_address, ip_network
+from typing import Annotated
+
+from fastapi import Depends, Request
+
+from app.config import Settings, get_settings
+from app.sarvam import SarvamError
+from app.store import Store
+from app.when import now_ist
+
+TOO_FAST = "That was a lot at once. Please wait a minute and try again."
+STILL_WORKS = "The sample request and the scripted answers still work."
+
+
+class LimitReached(SarvamError):
+    pass
+
+
+def get_store(request: Request) -> Store:
+    return request.app.state.store
+
+
+class Limits:
+    def __init__(self, store: Store, settings: Settings, visitor: str, now: datetime) -> None:
+        self._store, self._settings, self._visitor = store, settings, visitor
+        self._minute, self._today = f"{now:%Y-%m-%d %H:%M}", f"{now:%Y-%m-%d}"
+        self._until = now + timedelta(days=1)
+
+    async def one_change(self) -> None:
+        """Before anything is written."""
+        name = f"change {self._minute} {self._visitor}"
+        [used] = await self._store.count_uses([name], self._until)
+        if used > self._settings.changes_per_minute:
+            raise LimitReached(TOO_FAST)
+
+    async def one_live_request(self) -> None:
+        """Right before asking Sarvam something."""
+        names = [f"live {self._minute} {self._visitor}", f"live {self._today} {self._visitor}"]
+        minute, today = await self._store.count_uses(names, self._until)
+        if minute > self._settings.live_per_minute:
+            raise LimitReached(TOO_FAST)
+        if today > self._settings.live_per_day:
+            raise LimitReached(f"You have used all your live tries for today. {STILL_WORKS}")
+        # Counted last, so a visitor over their own limit can't use up everyone's.
+        [everyone] = await self._store.count_uses([f"live {self._today}"], self._until)
+        if everyone > self._settings.live_per_day_for_everyone:
+            raise LimitReached(f"GharSet has used all its live tries for today. {STILL_WORKS}")
+
+
+def fingerprint(address: str, settings: Settings) -> str:
+    """A code for this visitor. Without our keys, no one can turn it back into the address."""
+    try:
+        ip = ip_address(address.strip())
+    except ValueError:
+        return "unknown"
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    if ip.version == 6:
+        # One home gets a whole block of these, so count the block.
+        ip = ip_network(f"{ip}/64", strict=False)
+    secret = settings.sarvam_api_key.get_secret_value() + settings.database_url.get_secret_value()
+    return hmac.new(f"visitor {secret}".encode(), str(ip).encode(), "sha256").hexdigest()[:24]
+
+
+def get_limits(
+    request: Request,
+    store: Annotated[Store, Depends(get_store)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    now: Annotated[datetime, Depends(now_ist)],
+) -> Limits:
+    # The web app tells us who is asking. That is only safe while nobody else can reach the
+    # backend, so never give it a public address of its own.
+    address = request.headers.get("x-visitor") or (request.client.host if request.client else "")
+    return Limits(store, settings, fingerprint(address, settings), now)
+
+
+async def limit_changes(limits: Annotated[Limits, Depends(get_limits)]) -> None:
+    await limits.one_change()

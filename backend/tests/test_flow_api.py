@@ -1,16 +1,19 @@
+import asyncio
 import json
-from datetime import datetime
+from concurrent.futures import CancelledError
+from datetime import datetime, timedelta
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings, get_settings
+from app import main, tasks_api
+from app.config import get_settings
 from app.demo import SAMPLE_REQUEST, SCRIPT
 from app.household import DEMO_HELPERS
 from app.main import app
 from app.phrases import PHRASES, opening_line
 from app.sarvam import Sarvam, get_sarvam
-from app.store import TaskStore, get_store
 from app.when import IST, now_ist
 
 NOW = datetime(2026, 12, 25, 18, 0, tzinfo=IST)
@@ -20,15 +23,15 @@ SIX = json.dumps({"hour": 6, "minute": None, "period": "not_stated", "day": "not
 
 
 @pytest.fixture
-def client():
-    store = TaskStore()
+def client(settings, monkeypatch):
+    monkeypatch.setattr(main, "get_settings", lambda: settings)
     app.dependency_overrides = {
-        get_store: lambda: store,
         now_ist: lambda: NOW,
-        get_settings: lambda: Settings(_env_file=None, demo_mode=True),
+        get_settings: lambda: settings,
         get_sarvam: lambda: Sarvam(None),  # No key, so Sarvam can't be reached.
     }
-    yield TestClient(app)
+    with TestClient(app) as client:
+        yield client
     app.dependency_overrides = {}
 
 
@@ -95,8 +98,40 @@ def test_a_double_tap_is_refused_in_plain_words(client):
     assert len(client.get(f"/api/tasks/{task['id']}").json()["calls"]) == 1
 
 
-def test_real_mode_does_not_pretend(client):
-    app.dependency_overrides[get_settings] = lambda: Settings(_env_file=None, demo_mode=False)
+def test_a_plan_that_is_sent_twice_is_one_task(client):
+    # The app never heard back after "Call Sunita", so it sends the same approval again.
+    plan = PLAN | {"id": str(uuid4())}
+    task = client.post("/api/tasks", json=plan).json()
+    calling = press(client, task, "call").json()
+    assert client.post("/api/tasks", json=plan).json() == calling
+    assert len(calling["calls"]) == 1
+
+
+def test_a_reply_the_server_forgot_can_be_sent_again(client, fake_sarvam):
+    # The server stopped while judging. The call must not hang forever.
+    sarvam, fake = fake_sarvam(answer=NO, chat=SIX)
+    app.dependency_overrides[get_sarvam] = lambda: sarvam
+    task = client.post("/api/tasks", json=PLAN).json()
+    task = press(client, task, "call").json()
+
+    async def stopped(*args):
+        raise asyncio.CancelledError
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(tasks_api, "judge_reply", stopped)
+        patch.setattr(tasks_api, "give_reply_back", stopped)
+        with pytest.raises((asyncio.CancelledError, CancelledError)):
+            simulate(client, task, reply="Kal nahi hoga")
+
+    waiting = simulate(client, task, reply="Kal nahi hoga").json()
+    assert (waiting["status"], len(fake.decision_requests)) == ("calling", 0)
+    app.dependency_overrides[now_ist] = lambda: NOW + timedelta(minutes=4)
+    done = simulate(client, task, reply="Kal nahi hoga").json()
+    assert done["calls"][0]["verdict"]["outcome"] == "declined"
+
+
+def test_real_mode_does_not_pretend(client, settings):
+    settings.demo_mode = False
     response = client.post("/api/tasks", json=PLAN)
     assert response.status_code == 409
     assert "not connected yet" in response.json()["error"]

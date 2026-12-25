@@ -1,9 +1,21 @@
+import os
+
+# These win over backend/.env, so a test can never use your real key or your real database.
+os.environ.update(SARVAM_API_KEY="", DATABASE_URL="", DATABASE_OWNER_URL="", DEMO_MODE="true")
+
 import socket
 from types import SimpleNamespace
 
+import psycopg
 import pytest
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
+from app.config import Settings
 from app.sarvam import Sarvam
+from app.setup_database import set_up
+
+# The owner's address of an empty local database. Tests delete everything in it.
+OWNER_URL = os.environ.get("TEST_DATABASE_URL", "")
 
 
 @pytest.fixture(autouse=True)
@@ -15,6 +27,39 @@ def no_network(monkeypatch):
 
     monkeypatch.setattr(socket.socket, "connect", blocked)
     monkeypatch.setattr(socket, "getaddrinfo", blocked)
+
+
+def pytest_configure():
+    host = conninfo_to_dict(OWNER_URL).get("host", "")
+    if OWNER_URL and host not in ("localhost", "127.0.0.1"):
+        pytest.exit("Tests erase their database, so TEST_DATABASE_URL must be on this computer.", 2)
+
+
+@pytest.fixture(scope="session")
+def app_url():
+    """The app's own login on the test database, made by the real setup."""
+    if not OWNER_URL:
+        pytest.skip("Set TEST_DATABASE_URL to also test with Postgres")
+    url = make_conninfo(OWNER_URL, user="gharset_app", password="only-for-tests")
+    set_up(OWNER_URL, url)
+    return url
+
+
+@pytest.fixture
+def owner_db(app_url):
+    with psycopg.connect(OWNER_URL, autocommit=True) as db:
+        db.execute("TRUNCATE tasks, do_not_call, uses")
+        yield db
+
+
+@pytest.fixture(params=["memory", "postgres"])
+def settings(request):
+    """Everything that uses this runs twice: in memory and with a real Postgres."""
+    url = ""
+    if request.param == "postgres":
+        request.getfixturevalue("owner_db")
+        url = request.getfixturevalue("app_url")
+    return Settings(_env_file=None, demo_mode=True, database_url=url)
 
 
 class FakeClient:

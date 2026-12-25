@@ -15,9 +15,10 @@ class Helper(BaseModel):
     agreed_to_calls: bool = False
 
 
+DEMO_HOUSEHOLD = "demo"
 DEMO_OWNER = "Asha"
 DEMO_HELPERS = [
-    Helper(id=id, household_id="demo", agreed_to_calls=True, **details)
+    Helper(id=id, household_id=DEMO_HOUSEHOLD, agreed_to_calls=True, **details)
     for id, details in {
         "h1": {"name": "Sunita", "role": "cook", "language": "Marathi", "backup_order": 1},
         "h2": {"name": "Rekha", "role": "cook", "language": "Hindi", "backup_order": 2},

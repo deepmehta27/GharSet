@@ -13,6 +13,15 @@ class Settings(BaseSettings):
     # SecretStr keeps the key out of logs and error messages.
     sarvam_api_key: SecretStr = SecretStr("")
 
+    # Postgres, with the app's own limited login. Leave it empty to keep tasks in memory.
+    database_url: SecretStr = SecretStr("")
+
+    # Per visitor. People in one office can share an address, so leave some room.
+    changes_per_minute: int = 60
+    live_per_minute: int = 20
+    live_per_day: int = 300
+    live_per_day_for_everyone: int = 2000
+
     # Safe by default: real calls need an explicit DEMO_MODE=false.
     demo_mode: bool = True
 

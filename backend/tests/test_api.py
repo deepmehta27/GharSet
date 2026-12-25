@@ -7,7 +7,8 @@ from app.sarvam import SarvamError, get_sarvam
 
 @pytest.fixture
 def client():
-    yield TestClient(app)
+    with TestClient(app) as client:
+        yield client
     app.dependency_overrides.clear()
 
 
