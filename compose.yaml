@@ -39,6 +39,9 @@ services:
     # The web app gets no keys and no database address.
     environment:
       BACKEND_URL: http://backend:8000
+      # Only when hosting. See web/.env.example.
+      VISITOR_HEADER: ${VISITOR_HEADER:-}
+      VISITOR_FROM_END: ${VISITOR_FROM_END:-1}
     ports:
       # Only this computer can open it.
       - "127.0.0.1:${PORT:-3000}:3000"

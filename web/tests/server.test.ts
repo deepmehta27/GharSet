@@ -49,6 +49,10 @@ test.each([
   ["the host adds itself last", "x-forwarded-for", "2", `${MADE_UP}, ${VISITOR}, ${PROXY}`, VISITOR],
   ["the header is shorter than expected", "x-forwarded-for", "2", VISITOR, null],
   ["the host uses another header", "x-real-ip", undefined, MADE_UP, null],
+  ["the position is 0", "x-forwarded-for", "0", `${MADE_UP}, ${VISITOR}`, null],
+  ["the position is negative", "x-forwarded-for", "-1", `${MADE_UP}, ${VISITOR}`, null],
+  ["the position is not whole", "x-forwarded-for", "0.5", `${MADE_UP}, ${VISITOR}`, null],
+  ["the position is a typo", "x-forwarded-for", "last", `${MADE_UP}, ${VISITOR}`, null],
 ])("the visitor's address when %s", async (_, header, fromEnd, forwarded, expected) => {
   if (header) vi.stubEnv("VISITOR_HEADER", header);
   if (fromEnd) vi.stubEnv("VISITOR_FROM_END", fromEnd);

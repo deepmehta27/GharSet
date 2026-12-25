@@ -38,6 +38,8 @@ function visitorAddress(request: Request): string | undefined {
   const name = process.env.VISITOR_HEADER;
   if (!name) return undefined;
   const fromEnd = Number(process.env.VISITOR_FROM_END || 1);
+  // With a typo here we would read an address the visitor made up. Trust none instead.
+  if (!Number.isInteger(fromEnd) || fromEnd < 1) return undefined;
   return request.headers.get(name)?.split(",").at(-fromEnd)?.trim();
 }
 

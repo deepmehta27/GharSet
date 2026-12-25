@@ -72,6 +72,7 @@ jobs:
     timeout-minutes: 15
     env:
       COMPOSE_FILE: compose.yaml:compose.local-db.yaml
+      VISITOR_HEADER: x-forwarded-for
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -84,6 +85,8 @@ jobs:
             http://127.0.0.1:3000/api/helpers
           curl --fail --silent --show-error http://127.0.0.1:3000/api/tasks \
             --json "{\"helper_id\": \"h1\", \"day\": \"$(date -d tomorrow +%F)\", \"arrive_at\": \"18:00\"}"
+      - name: The hosting settings reach the web app
+        run: test "$(docker compose exec -T web printenv VISITOR_HEADER)" = x-forwarded-for
       - name: What went wrong
         if: failure()
         run: docker compose ps --all; docker compose logs
