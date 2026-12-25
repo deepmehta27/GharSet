@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { GET, POST } from "@/app/api/[...path]/route";
 import { scriptRules } from "@/proxy";
+import vercel from "../../vercel.json";
 
 const backend = vi.fn();
 const JSON_TYPE = { "Content-Type": "application/json" };
@@ -58,6 +59,26 @@ test.each([
   if (fromEnd) vi.stubEnv("VISITOR_FROM_END", fromEnd);
   await post({ ...JSON_TYPE, "X-Forwarded-For": forwarded, "X-Visitor": MADE_UP });
   expect(backend.mock.calls[0][1].headers.get("X-Visitor")).toBe(expected);
+});
+
+test("on Vercel, everyone gets their own limit without extra settings", async () => {
+  const madeUp = { ...JSON_TYPE, "X-Forwarded-For": MADE_UP, "X-Visitor": MADE_UP };
+  vi.stubEnv("VERCEL", "1");
+  await post({ ...madeUp, "X-Vercel-Forwarded-For": VISITOR });
+  expect(backend.mock.calls[0][1].headers.get("X-Visitor")).toBe(VISITOR);
+
+  // Anywhere else a visitor could send this header themselves.
+  vi.stubEnv("VERCEL", undefined);
+  await post({ ...madeUp, "X-Vercel-Forwarded-For": MADE_UP });
+  expect(backend.mock.calls[1][1].headers.get("X-Visitor")).toBeNull();
+});
+
+test("on Vercel, only the web app has a public address", () => {
+  const everything = { source: "/(.*)", destination: { service: "web" } };
+  expect(vercel.rewrites).toEqual([everything]);
+  expect(vercel.services.web.bindings).toEqual([
+    { type: "service", service: "backend", format: "url", env: "BACKEND_URL" },
+  ]);
 });
 
 test("something very long never reaches the backend", async () => {
