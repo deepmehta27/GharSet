@@ -208,7 +208,11 @@ async def in_english(sarvam: Sarvam, limits: Limits, reply: str | None) -> str |
         async with asyncio.timeout(TRANSLATE_SECONDS):
             await limits.spend_on_voice(len(reply) * RUPEES_PER_CHARACTER)
             english = await sarvam.in_english(reply)
-    except (SarvamError, TimeoutError, Error):
+    except (SarvamError, TimeoutError):
+        return None
+    except Exception as error:  # noqa: BLE001
+        # Whatever it is, it must not cost them the verdict.
+        log.warning("Could not translate a reply: %s", type(error).__name__)
         return None
     return english if english.casefold() != reply.casefold() else None
 

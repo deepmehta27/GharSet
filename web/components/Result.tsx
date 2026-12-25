@@ -117,7 +117,7 @@ export function Result({ task, busy, onPress, onStartAgain }: Props) {
           {call.reply_en && (
             <p className="meaning">
               {call.reply_en}
-              {call.translated && <small> By Sarvam Translate</small>}
+              {call.translated && <small> Translated by Sarvam Mayura</small>}
             </p>
           )}
           <h2>{agreed ? "A yes you both agreed on" : callTitle(call)}</h2>

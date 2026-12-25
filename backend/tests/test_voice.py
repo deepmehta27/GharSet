@@ -155,15 +155,15 @@ def test_voice_stops_at_its_own_limit_and_typing_still_works(client, live, setti
 
 def test_everyone_together_has_a_limit_too(client, live, settings):
     live(heard="Haan")
-    # One recording is counted as 13 paise.
+    # One recording is counted as 25 paise.
     settings.voice_rupees_per_day_for_everyone = 1
     codes = [
         client.post(
             "/api/listen", content=b"x", headers=WEBM | {"X-Visitor": f"203.0.113.{i}"}
         ).status_code
-        for i in range(9)
+        for i in range(6)
     ]
-    assert codes == [200] * 7 + [429] * 2
+    assert codes == [200] * 4 + [429] * 2
 
 
 def test_a_typed_reply_is_shown_in_english(client, live):
@@ -183,6 +183,20 @@ def test_our_own_meaning_is_not_called_a_translation(client, live):
     reply = client.post(f"{call(client)}/simulate", json={}).json()["calls"][0]
     assert reply["reply_en"].startswith("No, I have to go")
     assert (reply["translated"], sent) == (False, [])
+
+
+def test_a_strange_translation_error_does_not_cost_the_verdict(client, fake_sarvam):
+    sarvam, _ = fake_sarvam(answer=NO, chat=SIX)
+
+    async def strange(text):
+        raise AttributeError("something new")
+
+    sarvam.in_english = strange
+    app.dependency_overrides[get_sarvam] = lambda: sarvam
+    response = client.post(f"{call(client)}/simulate", json={"reply": "Nahi"})
+    assert response.status_code == 200
+    kept = response.json()["calls"][0]
+    assert (kept["verdict"]["outcome"], kept["reply_en"]) == ("declined", None)
 
 
 def test_a_slow_translation_does_not_hold_up_the_verdict(client, live, monkeypatch, fake_sarvam):

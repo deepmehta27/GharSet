@@ -24,8 +24,9 @@ SarvamDep = Annotated[Sarvam, Depends(get_sarvam)]
 
 # What browsers record.
 KINDS = {"audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav"}
-# The app stops after 15 seconds. Sarvam refuses anything over 30.
-LISTEN_SECONDS = 15
+# The app stops after 15 seconds, but someone could send a longer recording without it. Sarvam
+# refuses anything over 30, so we count every recording as that long.
+LISTEN_SECONDS = 30
 MAX_BYTES = 1_000_000
 MAX_TEXT = 400
 
