@@ -9,17 +9,18 @@ Built for the Sarvam Year-End Hackathon, Stop Procrastinating track.
 
 ## Status
 
-Day 1. The two decisions at the heart of GharSet work: reading a request, and
-judging a reply. It does not make phone calls yet. Nothing below is built until
-it is ticked.
+Day 1. The whole flow works in the backend with **simulated** calls: read the
+request, call, judge the reply, ask you, call the backup. It does not make real
+phone calls yet, and there are no screens yet. Nothing below is built until it is
+ticked.
 
 - [x] Backend skeleton with a health check
 - [x] Turn one request into a plan (Sarvam 105B)
 - [x] Judge if the helper really agreed (Sarvam Prism)
 - [ ] Accuracy report on 30 replies the prompts were not tuned on
-- [ ] Demo mode with simulated calls
+- [x] Demo mode with simulated calls
+- [x] Backup flow
 - [ ] Real phone calls (Sarvam Voice Agents)
-- [ ] Backup flow
 - [ ] Web app
 
 ## When is a yes really a yes?
@@ -29,7 +30,8 @@ only when all three checks pass:
 
 1. Sarvam Prism is at least 85% sure the reply is a clear yes.
 2. Prism finds no contradiction, like "haan aaungi... nahi, gaon jaana hai".
-3. The helper said the time back, and plain code finds the day and time match.
+3. The helper said the time back, plain code finds the day and time match, and
+   Prism agrees that they didn't offer another time.
 
 | Helper says (asked for 6 PM) | Result |
 | --- | --- |
@@ -39,9 +41,24 @@ only when all three checks pass:
 | Haan, dekhti hoon | Unclear |
 | Haan haan | Unclear, no time said back |
 
-Sarvam 105B only reads out the time in the reply. It is never shown the time we
-asked for, because in an early run it copied that time into a bare "haan haan"
-and we got a false "confirmed".
+Sarvam 105B only reads out the time in the reply, and we don't take its word for
+it. In early runs it copied our own "6 baje" into a bare "haan haan", and once read
+"8 बजे" as 6. So now it never sees the time we asked for, it has to quote the words
+it read, and code drops anything that isn't in the reply. If it and Prism disagree,
+the answer is unclear.
+
+## Rules for calling people
+
+- You approve every call. A backup is never called on its own.
+- Only helpers who agreed to calls are called, and never again in that task once
+  they ask us to stop.
+- At most 2 calls per helper for one task.
+- Real calls only between 8 AM and 9 PM, Indian time.
+- The caller says it is an AI and who it is calling for.
+- A double tap or a repeated call result never places a second call.
+
+These live in [backend/app/task.py](backend/app/task.py), which has no model or
+network code in it, so every path is tested.
 
 ## Run the backend
 
@@ -55,7 +72,12 @@ uv run uvicorn app.main:app --reload
 ```
 
 Open http://localhost:8000/health to check it is running, and
-http://localhost:8000/docs to try the plan and the verdict from your browser.
+http://localhost:8000/docs to try it from your browser.
+
+Demo mode is on by default. No phone rings, and every call is marked `simulated`.
+You can type any reply as the helper and Sarvam judges it live. Without an API key,
+only the sample request and the scripted replies work, using answers saved from a
+real run and marked `saved`.
 
 ## Tests
 

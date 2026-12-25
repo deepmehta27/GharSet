@@ -28,10 +28,14 @@ class SarvamError(Exception):
 
 
 class Sarvam:
-    def __init__(self, client: Any):
+    def __init__(self, client: Any | None):
         self._client = client
         self.requests = 0
         self.rupees = 0.0
+
+    def _need_key(self) -> None:
+        if self._client is None:
+            raise SarvamError("No Sarvam API key is set on the server.")
 
     def _log_cost(self, model: str, usage: Any, input_field: str, output_field: str) -> None:
         tokens_in = getattr(usage, input_field, 0) or 0
@@ -44,6 +48,7 @@ class Sarvam:
 
     async def extract(self, name: str, system: str, user: str, schema: dict) -> dict:
         """Ask sarvam-105b for JSON that follows the schema."""
+        self._need_key()
         try:
             response = await self._client.chat.completions_v2(
                 model=CHAT_MODEL,
@@ -51,7 +56,7 @@ class Sarvam:
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
                 ],
-                temperature=0.1,
+                temperature=0,
                 max_tokens=2000,
                 response_format={
                     "type": "json_schema",
@@ -71,6 +76,7 @@ class Sarvam:
 
     async def decide(self, state: dict, questions: dict) -> dict[str, Any]:
         """Ask Sarvam Prism typed questions about one input."""
+        self._need_key()
         try:
             response = await self._client.decisions.create(
                 model=DECISION_MODEL,
@@ -98,6 +104,4 @@ def _friendly(error: Exception) -> SarvamError:
 @lru_cache
 def get_sarvam() -> Sarvam:
     key = get_settings().sarvam_api_key.get_secret_value()
-    if not key:
-        raise SarvamError("No Sarvam API key is set on the server.")
-    return Sarvam(AsyncSarvamAI(api_subscription_key=key))
+    return Sarvam(AsyncSarvamAI(api_subscription_key=key) if key else None)

@@ -1,5 +1,7 @@
 """Dates and times. Plain code decides these, never the model."""
 
+import re
+import unicodedata
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -51,6 +53,51 @@ def closest_time(hour: int, minute: int | None, period: str, planned: time) -> t
     planned_minutes = planned.hour * 60 + planned.minute
     options = [time(hour % 12, minute or 0), time(hour % 12 + 12, minute or 0)]
     return min(options, key=lambda t: abs(t.hour * 60 + t.minute - planned_minutes))
+
+
+def keep_what_was_said(raw: dict, text: str) -> dict:
+    """The model has to quote the words it read. Drop anything it can't back up.
+
+    We need this because it once read "8 baje" as 6, and once made up a day.
+    """
+    kept = dict(raw)
+    if not _is_quote(raw["day_words"], text):
+        kept["day"] = "not_stated"
+    if "period_words" in raw and not _is_quote(raw["period_words"], text):
+        kept["period"] = "not_stated"
+    if not _is_quote(raw["time_words"], text):
+        kept["hour"] = kept["minute"] = None
+        return kept
+
+    # \d and int() also understand digits like ६ and ೬.
+    numbers = [
+        (int(hour), int(minute) if minute else None)
+        for hour, minute in re.findall(r"(\d{1,2})(?:[:.](\d{2}))?", raw["time_words"])
+    ]
+    if not numbers:
+        return kept  # The time was said in words, like "aath baje".
+    for hour, minute in numbers:
+        if raw["hour"] is None:
+            break
+        if (raw["hour"] - hour) % 12 == 0:
+            kept["minute"] = raw["minute"] if minute is None else minute
+            return kept
+        # "paune 7" is 6:45.
+        if minute is None and raw["minute"] == 45 and (raw["hour"] + 1 - hour) % 12 == 0:
+            return kept
+    if len(numbers) == 1 and not raw["minute"]:
+        kept["hour"], kept["minute"] = numbers[0]
+    else:
+        kept["hour"] = kept["minute"] = None
+    return kept
+
+
+def _is_quote(words: str | None, text: str) -> bool:
+    return bool(words and words.strip()) and _plain(words) in _plain(text)
+
+
+def _plain(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", text).casefold().split())
 
 
 def now_ist() -> datetime:

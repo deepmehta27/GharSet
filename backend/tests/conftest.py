@@ -20,7 +20,14 @@ def no_network(monkeypatch):
 class FakeClient:
     """Stands in for the Sarvam SDK and replays saved answers."""
 
-    def __init__(self, chat: str = "{}", answer: dict | None = None, contradiction: float = 0.0):
+    def __init__(
+        self,
+        chat: str = "{}",
+        answer: dict | None = None,
+        contradiction: float = 0.0,
+        other_time: float = 0.0,
+        no_more_calls: float = 0.0,
+    ):
         self.chat_requests: list[dict] = []
         self.decision_requests: list[dict] = []
 
@@ -36,6 +43,8 @@ class FakeClient:
                 answers={
                     "answer": SimpleNamespace(probabilities=answer),
                     "contradiction": SimpleNamespace(noul=contradiction),
+                    "other_time": SimpleNamespace(noul=other_time),
+                    "no_more_calls": SimpleNamespace(noul=no_more_calls),
                 },
                 usage=SimpleNamespace(input_tokens=500, output_tokens=0),
             )

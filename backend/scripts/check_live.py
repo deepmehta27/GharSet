@@ -55,11 +55,15 @@ async def replies(only: list[str]) -> None:
     )
     right = 0
     for row, verdict in zip(rows, results, strict=True):
-        ok = verdict.outcome == row["expected"]
+        # Some replies are only there to check that we notice "don't call me again".
+        expected = row.get("expected", verdict.outcome)
+        stop = row.get("no_more_calls", False)
+        ok = verdict.outcome == expected and verdict.asked_not_to_call == stop
         right += ok
         scores = " ".join(f"{k}={v:.2f}" for k, v in verdict.probabilities.items())
         print(f"{'OK   ' if ok else 'WRONG'} {row['reply']}")
-        print(f"      got={verdict.outcome} expected={row['expected']} | {scores}")
+        print(f"      got={verdict.outcome} expected={expected} | {scores}")
+        print(f"      asked not to be called: got={verdict.asked_not_to_call} expected={stop}")
         print(f"      {verdict.reason} | {[c.detail for c in verdict.checks[1:]]}")
     print(f"\n{right} of {len(rows)} right on the tuning set")
 

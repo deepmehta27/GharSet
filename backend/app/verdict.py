@@ -10,7 +10,14 @@ from enum import StrEnum
 from pydantic import BaseModel
 
 from app.sarvam import Sarvam
-from app.when import DAY_WORDS, PERIODS, closest_time, resolve_day, say_time
+from app.when import (
+    DAY_WORDS,
+    PERIODS,
+    closest_time,
+    keep_what_was_said,
+    resolve_day,
+    say_time,
+)
 
 # Starting values. They get tuned on evals/replies_dev.json, never on the final test set.
 CONFIRM_AT = 0.85
@@ -18,6 +25,8 @@ DECLINE_AT = 0.60
 # Lower than CONFIRM_AT because a different day or time is never booked, only passed on.
 OFFER_AT = 0.60
 CONTRADICTION_AT = 0.50
+OTHER_TIME_AT = 0.50
+NO_MORE_CALLS_AT = 0.50
 
 QUESTIONS = {
     "answer": {
@@ -45,30 +54,56 @@ QUESTIONS = {
             "saying yes and then no? Offering a different time is not a contradiction."
         ),
     },
+    "other_time": {
+        "type": "noul",
+        "instructions": (
+            "Does the helper offer to come on a different day or at a different time than the "
+            "caller asked for?"
+        ),
+    },
+    "no_more_calls": {
+        "type": "noul",
+        "instructions": "Does the helper ask not to be phoned again, or to stop these calls?",
+    },
 }
 
 # The caller's question is left out on purpose. When the model could see it, it copied the
 # caller's time into a bare "haan haan" and we got a false "confirmed".
 TIME_SYSTEM = """You get one reply from a house helper in India who was asked to come to work.
-Fill in the JSON using only words that are in the reply.
+Read the time and the day the helper says they WILL come. Fill in the JSON.
 
-- hour and minute: the time the helper says they WILL come, exactly as they said it.
-  "6 vajta" is hour 6. Ignore a time they reject: in "6 nahi, 7 baje" the hour is 7.
-  Use null if the reply has no time in it.
-- period: the part of the day, only if the reply says it. Otherwise not_stated.
-- day: the day the helper says they WILL come. aaj for today, kal (Marathi: udya) for
-  tomorrow, parso (Marathi: parva) for the day after tomorrow, or a weekday. Ignore a day
-  they reject. Use not_stated if the reply has no day in it."""
+Always copy the exact words from the reply first, then say what they mean. If the reply has no
+such words, use null for the words. Most replies have no day in them.
 
+- time_words: the words with the clock time. If they reject one time and offer another, copy
+  only the one they offer.
+- hour and minute: the time in time_words, exactly as said. Null if there is no time.
+- period_words and period: the part of the day, or null and not_stated.
+- day_words and day: aaj for today, kal (Marathi: udya) for tomorrow, parso (Marathi: parva)
+  for the day after tomorrow, or a weekday. Ignore a day they reject. If the reply has no day,
+  use null and not_stated."""
+
+_WORDS = {"type": ["string", "null"]}
 TIME_SCHEMA = {
     "type": "object",
     "properties": {
+        "time_words": _WORDS,
         "hour": {"type": ["integer", "null"]},
         "minute": {"type": ["integer", "null"]},
+        "period_words": _WORDS,
         "period": {"type": "string", "enum": PERIODS},
+        "day_words": _WORDS,
         "day": {"type": "string", "enum": DAY_WORDS},
     },
-    "required": ["hour", "minute", "period", "day"],
+    "required": [
+        "time_words",
+        "hour",
+        "minute",
+        "period_words",
+        "period",
+        "day_words",
+        "day",
+    ],
     "additionalProperties": False,
 }
 
@@ -91,13 +126,20 @@ class Verdict(BaseModel):
     reason: str
     checks: list[Check]
     probabilities: dict[str, float]
+    # A sure yes with no contradiction, whatever day and time it was for.
+    firm: bool = False
     offered_day: date | None = None
     offered_time: time | None = None
+    # The helper wants no more calls. We have to respect that, whatever else they said.
+    asked_not_to_call: bool = False
+    # True if Sarvam was not reachable and this is a saved answer to a demo line.
+    saved: bool = False
 
 
 def decide(
     probabilities: dict[str, float],
     contradiction: float,
+    other_time_score: float,
     heard: dict | None,
     planned: datetime,
     today: date,
@@ -118,7 +160,12 @@ def decide(
 
     def verdict(outcome: Outcome, reason: str, **offer) -> Verdict:
         return Verdict(
-            outcome=outcome, reason=reason, checks=checks, probabilities=probabilities, **offer
+            outcome=outcome,
+            reason=reason,
+            checks=checks,
+            probabilities=probabilities,
+            firm=clear_yes and consistent,
+            **offer,
         )
 
     if label == "declined" and score >= DECLINE_AT:
@@ -141,6 +188,12 @@ def decide(
 
     if not clear_yes and not (score >= OFFER_AT and (other_day or other_time)):
         return verdict(Outcome.UNCLEAR, "It sounded like a yes, but not a sure one.")
+    if (other_day or other_time) != (other_time_score >= OTHER_TIME_AT):
+        # sarvam-105b and Prism heard different things, so we don't trust either.
+        checks.append(
+            Check(name="Same day and time", passed=False, detail="Our two checks disagree")
+        )
+        return verdict(Outcome.UNCLEAR, "I'm not sure which time they meant.")
     if other_day:
         day_name = f"{offered_day:%A}"
         checks.append(Check(name="Same day and time", passed=False, detail=f"They said {day_name}"))
@@ -170,5 +223,9 @@ async def judge_reply(
 
     heard = None
     if max(probabilities, key=probabilities.get) == "confirmed":
-        heard = await sarvam.extract("agreed_time", TIME_SYSTEM, f"Reply: {reply}", TIME_SCHEMA)
-    return decide(probabilities, contradiction, heard, planned, today)
+        raw = await sarvam.extract("agreed_time", TIME_SYSTEM, f"Reply: {reply}", TIME_SCHEMA)
+        heard = keep_what_was_said(raw, reply)
+    other_time_score = answers["other_time"].noul
+    verdict = decide(probabilities, contradiction, other_time_score, heard, planned, today)
+    verdict.asked_not_to_call = answers["no_more_calls"].noul >= NO_MORE_CALLS_AT
+    return verdict

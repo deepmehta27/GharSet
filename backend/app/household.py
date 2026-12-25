@@ -11,26 +11,19 @@ class Helper(BaseModel):
     language: str
     # 1 is called first. 2 is the backup, and so on.
     backup_order: int
+    # No one is ever called without this.
+    agreed_to_calls: bool = False
 
 
+DEMO_OWNER = "Asha"
 DEMO_HELPERS = [
-    Helper(
-        id="h1", household_id="demo", name="Sunita", role="cook", language="Marathi", backup_order=1
-    ),
-    Helper(
-        id="h2", household_id="demo", name="Rekha", role="cook", language="Hindi", backup_order=2
-    ),
-    Helper(
-        id="h3",
-        household_id="demo",
-        name="Lakshmi",
-        role="maid",
-        language="Kannada",
-        backup_order=1,
-    ),
-    Helper(
-        id="h4", household_id="demo", name="Ramesh", role="driver", language="Hindi", backup_order=1
-    ),
+    Helper(id=id, household_id="demo", agreed_to_calls=True, **details)
+    for id, details in {
+        "h1": {"name": "Sunita", "role": "cook", "language": "Marathi", "backup_order": 1},
+        "h2": {"name": "Rekha", "role": "cook", "language": "Hindi", "backup_order": 2},
+        "h3": {"name": "Lakshmi", "role": "maid", "language": "Kannada", "backup_order": 1},
+        "h4": {"name": "Ramesh", "role": "driver", "language": "Hindi", "backup_order": 1},
+    }.items()
 ]
 
 

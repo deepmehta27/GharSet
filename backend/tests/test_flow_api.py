@@ -1,0 +1,127 @@
+import json
+from datetime import datetime
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import Settings, get_settings
+from app.demo import SAMPLE_REQUEST, SCRIPT
+from app.household import DEMO_HELPERS
+from app.main import app
+from app.phrases import PHRASES, opening_line
+from app.sarvam import Sarvam, get_sarvam
+from app.store import TaskStore, get_store
+from app.when import IST, now_ist
+
+NOW = datetime(2026, 12, 25, 18, 0, tzinfo=IST)
+PLAN = {"helper_id": "h1", "day": "2026-12-26", "arrive_at": "18:00", "occasion": "dinner"}
+NO = {"confirmed": 0.02, "declined": 0.95, "unclear": 0.03}
+SIX = json.dumps({"hour": 6, "minute": None, "period": "not_stated", "day": "not_stated"})
+
+
+@pytest.fixture
+def client():
+    store = TaskStore()
+    app.dependency_overrides = {
+        get_store: lambda: store,
+        now_ist: lambda: NOW,
+        get_settings: lambda: Settings(_env_file=None, demo_mode=True),
+        get_sarvam: lambda: Sarvam(None),  # No key, so Sarvam can't be reached.
+    }
+    yield TestClient(app)
+    app.dependency_overrides = {}
+
+
+def press(client, task, action):
+    body = {"action": action, "version": task["version"]}
+    return client.post(f"/api/tasks/{task['id']}/actions", json=body)
+
+
+def simulate(client, task, **body):
+    call_id = task["calls"][-1]["id"]
+    return client.post(f"/api/tasks/{task['id']}/calls/{call_id}/simulate", json=body)
+
+
+def test_the_whole_story_works_without_a_key_and_says_the_answers_are_saved(client):
+    task = client.post("/api/tasks", json=PLAN).json()
+    task = press(client, task, "call").json()
+    assert task["calls"][0]["simulated"] is True
+    assert "AI" in task["calls"][0]["question"]
+
+    task = simulate(client, task).json()
+    assert task["headline"] == "Sunita can't come. Call Rekha, your backup?"
+    assert task["calls"][0]["verdict"]["saved"] is True
+
+    task = press(client, task, "call_backup").json()
+    task = simulate(client, task).json()
+    assert task["headline"] == "Dinner sorted. Rekha, 6 PM, confirmed."
+    assert client.get(f"/api/tasks/{task['id']}").json() == task
+
+
+def test_a_typed_reply_is_judged_live_once(client, fake_sarvam):
+    sarvam, fake = fake_sarvam(answer=NO, chat=SIX)
+    app.dependency_overrides[get_sarvam] = lambda: sarvam
+    task = client.post("/api/tasks", json=PLAN).json()
+    task = press(client, task, "call").json()
+    first = simulate(client, task, reply="Kal nahi hoga").json()
+    again = simulate(client, task, reply="Kal nahi hoga").json()
+    assert first == again
+    assert first["calls"][0]["verdict"]["saved"] is False
+    assert len(fake.decision_requests) == 1
+
+
+def test_a_typed_reply_is_never_given_a_saved_answer(client):
+    task = client.post("/api/tasks", json=PLAN).json()
+    task = press(client, task, "call").json()
+    assert simulate(client, task, reply="Haan").status_code == 503
+    # The call is still open, so they can try again.
+    after = client.get(f"/api/tasks/{task['id']}").json()
+    assert (after["status"], after["calls"][0]["reply"]) == ("calling", None)
+
+
+def test_no_answer(client):
+    task = client.post("/api/tasks", json=PLAN).json()
+    task = press(client, task, "call").json()
+    task = simulate(client, task, result="no_answer").json()
+    assert task["headline"] == "Sunita didn't pick up."
+
+
+def test_a_double_tap_is_refused_in_plain_words(client):
+    task = client.post("/api/tasks", json=PLAN).json()
+    assert press(client, task, "call").status_code == 200
+    second = press(client, task, "call")
+    assert second.status_code == 409
+    assert second.json() == {"error": "Something changed since you looked. Please check again."}
+    assert len(client.get(f"/api/tasks/{task['id']}").json()["calls"]) == 1
+
+
+def test_real_mode_does_not_pretend(client):
+    app.dependency_overrides[get_settings] = lambda: Settings(_env_file=None, demo_mode=False)
+    response = client.post("/api/tasks", json=PLAN)
+    assert response.status_code == 409
+    assert "not connected yet" in response.json()["error"]
+
+
+def test_unknown_task(client):
+    assert client.get("/api/tasks/nope").status_code == 404
+
+
+@pytest.mark.parametrize("change", [{"arrive_at": "18:00Z"}, {"people": 0}, {"day": "soon"}])
+def test_bad_plans_are_refused(client, change):
+    assert client.post("/api/tasks", json=PLAN | change).status_code == 422
+
+
+def test_only_the_sample_request_has_a_saved_plan(client):
+    assert client.post("/api/plan", json={"text": "Rekha ko bulao"}).status_code == 503
+    plan = client.post("/api/plan", json={"text": SAMPLE_REQUEST}).json()
+    assert (plan["helper"]["name"], plan["ready"], plan["saved"]) == ("Sunita", True, True)
+
+
+def test_every_demo_helper_can_be_called():
+    for helper in DEMO_HELPERS:
+        assert helper.id in SCRIPT
+        for hour in range(24):
+            when = datetime(2026, 12, 30, hour, 30)
+            line = opening_line(helper.language, helper.name, "Asha", when, NOW.date())
+            assert "AI" in line and "Asha" in line and "{" not in line
+    assert all(len(words.weekdays) == 7 for words in PHRASES.values())

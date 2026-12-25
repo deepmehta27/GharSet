@@ -14,6 +14,8 @@
     {"reply": "6 nahi, 7 baje aaungi", "language": "Hindi", "expected": "counter_offer"},
     {"reply": "Ho, 6 vajta yete", "language": "Marathi", "expected": "confirmed"},
     {"reply": "Kal nahi, parso aaungi", "language": "Hindi", "expected": "counter_offer"},
-    {"reply": "Haan, pakka aa jaungi", "language": "Hindi", "expected": "unclear"}
+    {"reply": "Haan, pakka aa jaungi", "language": "Hindi", "expected": "unclear"},
+    {"reply": "Nahi aaungi. Aur mujhe dobara phone mat karna", "language": "Hindi", "expected": "declined", "no_more_calls": true},
+    {"reply": "Mala parat phone karu naka", "language": "Marathi", "no_more_calls": true}
   ]
 }

@@ -1,0 +1,311 @@
+"""Step 3: the call flow. One task goes from "approved" to "sorted" or "no one left".
+
+Plain rules only. There is no model, network or phone in this file, so every path can be tested.
+
+    awaiting_approval -> calling -> confirmed
+                                 -> awaiting_backup_approval -> calling (next helper)
+                                 -> needs_decision           -> calling (same helper) or confirmed
+                                 -> failed
+
+The user can stop at any point. Every single call needs their approval.
+"""
+
+from datetime import date, datetime, time, timedelta
+from enum import StrEnum
+from uuid import uuid4
+
+from pydantic import BaseModel, Field, computed_field
+
+from app.household import Helper
+from app.verdict import Outcome, Verdict
+from app.when import IST, say_time
+
+MAX_ATTEMPTS = 2
+CALLS_FROM = time(8)
+CALLS_UNTIL = time(21)
+DAYS_AHEAD = 7
+
+
+class TaskError(Exception):
+    """This step is not allowed. The message is safe to show on screen."""
+
+
+class Status(StrEnum):
+    AWAITING_APPROVAL = "awaiting_approval"
+    CALLING = "calling"
+    AWAITING_BACKUP_APPROVAL = "awaiting_backup_approval"
+    NEEDS_DECISION = "needs_decision"
+    CONFIRMED = "confirmed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class Action(StrEnum):
+    CALL = "call"
+    CALL_AGAIN = "call_again"
+    CALL_BACKUP = "call_backup"
+    ACCEPT_OFFER = "accept_offer"
+    STOP = "stop"
+
+
+class CallResult(StrEnum):
+    CONNECTED = "connected"
+    NO_ANSWER = "no_answer"
+    BUSY = "busy"
+    FAILED = "failed"
+
+
+NOT_REACHED = {
+    CallResult.NO_ANSWER: "{name} didn't pick up.",
+    CallResult.BUSY: "{name}'s phone was busy.",
+    CallResult.FAILED: "The call to {name} didn't go through.",
+}
+
+
+class Option(BaseModel):
+    """One button the user can press now."""
+
+    action: Action
+    label: str
+
+
+class Call(BaseModel):
+    id: str = Field(default_factory=lambda: uuid4().hex)
+    helper: Helper
+    attempt: int
+    simulated: bool
+    planned_for: datetime
+    started_at: datetime
+    ended_at: datetime | None = None
+    question: str = ""
+    question_en: str = ""
+    reply: str | None = None
+    reply_en: str | None = None
+    result: CallResult | None = None
+    verdict: Verdict | None = None
+
+
+class Task(BaseModel):
+    id: str = Field(default_factory=lambda: uuid4().hex)
+    # Goes up on every change. A button press must name the version the user was looking at,
+    # so a double tap can never place two calls.
+    version: int = 1
+    simulated: bool
+    helper: Helper
+    day: date
+    arrive_at: time
+    occasion: str | None = None
+    people: int | None = None
+    message: str = ""
+    status: Status = Status.AWAITING_APPROVAL
+    headline: str = ""
+    options: list[Option] = []
+    calls: list[Call] = []
+
+    @computed_field
+    @property
+    def planned_for(self) -> datetime:
+        """Indian time, without a timezone, like every time in this app."""
+        return datetime.combine(self.day, self.arrive_at)
+
+    def _move(self, status: Status, headline: str, options: list[Option] | None = None) -> None:
+        self.status, self.headline, self.options = status, headline, options or []
+        self.version += 1
+
+
+def new_task(task: Task, now: datetime) -> Task:
+    """Check the approved plan and put the first question to the user."""
+    _check_time(task.planned_for, now)
+    if task.day > now.date() + timedelta(days=DAYS_AHEAD):
+        raise TaskError(f"I can plan up to {DAYS_AHEAD} days ahead.")
+    _check_consent(task, task.helper)
+    task.status = Status.AWAITING_APPROVAL
+    task.headline = f"Call {task.helper.name} in {task.helper.language}?"
+    task.options = [
+        Option(action=Action.CALL, label=f"Call {task.helper.name}"),
+        Option(action=Action.STOP, label="Not now"),
+    ]
+    return task
+
+
+def act(
+    task: Task, action: Action, version: int, helpers: list[Helper], now: datetime
+) -> Call | None:
+    """The user pressed a button. Returns the new call if one has to be placed."""
+    if version != task.version:
+        raise TaskError("Something changed since you looked. Please check again.")
+    if action not in [option.action for option in task.options]:
+        raise TaskError("That is not possible right now.")
+
+    if action == Action.STOP:
+        task._move(Status.CANCELLED, "Stopped. No one is booked.")
+        return None
+    if action == Action.ACCEPT_OFFER:
+        verdict = task.calls[-1].verdict
+        task.day = verdict.offered_day
+        task.arrive_at = verdict.offered_time or task.arrive_at
+        if _is_settled(verdict):
+            _confirm(task)
+            return None
+    helper = next_backup(task, helpers) if action == Action.CALL_BACKUP else task.helper
+    return _place_call(task, helper, now)
+
+
+def finish_call(
+    task: Task,
+    call_id: str,
+    result: CallResult,
+    verdict: Verdict | None,
+    helpers: list[Helper],
+    now: datetime,
+) -> None:
+    """A call ended. Safe to run twice: a repeated result changes nothing."""
+    call = find_call(task, call_id)
+    if call.ended_at:
+        return
+    call.ended_at, call.result, call.verdict = now, result, verdict
+    if task.status == Status.CALLING:
+        _next_step(task, call, helpers, now)
+    elif verdict and verdict.outcome == Outcome.CONFIRMED:
+        # Stopped during the call, but the helper had already agreed.
+        task._move(Status.CANCELLED, f"Stopped, but {call.helper.name} said yes. Please tell them.")
+
+
+def find_call(task: Task, call_id: str) -> Call:
+    call = next((c for c in task.calls if c.id == call_id), None)
+    if call is None:
+        raise TaskError("There is no such call.")
+    return call
+
+
+def next_backup(task: Task, helpers: list[Helper]) -> Helper | None:
+    """The next helper with the same job who agreed to calls and wasn't tried yet."""
+    tried = {call.helper.id for call in task.calls}
+    left = [
+        h
+        for h in helpers
+        if h.household_id == task.helper.household_id
+        and h.role == task.helper.role
+        and h.agreed_to_calls
+        and h.id not in tried
+    ]
+    return min(left, key=lambda h: h.backup_order, default=None)
+
+
+def _next_step(task: Task, call: Call, helpers: list[Helper], now: datetime) -> None:
+    name = call.helper.name
+    verdict = call.verdict
+    outcome = verdict.outcome if verdict else None
+    if outcome == Outcome.CONFIRMED:
+        return _confirm(task)
+
+    backup = next_backup(task, helpers)
+    can_retry = _attempts(task, call.helper) < MAX_ATTEMPTS and not _said_stop(task, call.helper)
+    options = []
+    status = Status.NEEDS_DECISION
+
+    if outcome == Outcome.COUNTER_OFFER:
+        offer = datetime.combine(verdict.offered_day, verdict.offered_time or task.arrive_at)
+        said = _say_offer(offer, task.planned_for)
+        headline = f"{name} can come {said}."
+        if offer > now.replace(tzinfo=None):
+            if _is_settled(verdict):
+                options.append(Option(action=Action.ACCEPT_OFFER, label=f"OK, {said}"))
+            elif can_retry:
+                label = f"Call {name} again to fix {offer:%A}, {say_time(offer.time())}"
+                options.append(Option(action=Action.ACCEPT_OFFER, label=label))
+    elif outcome == Outcome.UNCLEAR:
+        headline = f"No clear answer from {name}."
+        if can_retry:
+            options.append(Option(action=Action.CALL_AGAIN, label=f"Call {name} once more"))
+    elif outcome == Outcome.DECLINED:
+        headline = f"{name} can't come."
+        status = Status.AWAITING_BACKUP_APPROVAL
+    else:
+        headline = NOT_REACHED[call.result].format(name=name)
+        status = Status.AWAITING_BACKUP_APPROVAL
+        if can_retry:
+            options.append(Option(action=Action.CALL_AGAIN, label=f"Try {name} again"))
+
+    if _said_stop(task, call.helper):
+        headline += " They asked me not to call again, so I won't."
+    if backup:
+        options.append(Option(action=Action.CALL_BACKUP, label=f"Call {backup.name}"))
+    if not options:
+        return task._move(Status.FAILED, f"{headline} There is no one else to call.")
+
+    if options[0].action == Action.CALL_BACKUP:
+        status = Status.AWAITING_BACKUP_APPROVAL
+        headline += f" Call {backup.name}, your backup?"
+    elif not backup:
+        status = Status.NEEDS_DECISION
+    options.append(Option(action=Action.STOP, label="Stop here"))
+    task._move(status, headline, options)
+
+
+def _place_call(task: Task, helper: Helper, now: datetime) -> Call:
+    """The last gate before a phone rings. Every rule about calling people is checked here."""
+    _check_consent(task, helper)
+    _check_time(task.planned_for, now)
+    if _attempts(task, helper) >= MAX_ATTEMPTS:
+        raise TaskError(f"I already called {helper.name} {MAX_ATTEMPTS} times.")
+    # A simulated call rings no one, so judges can try the demo at night.
+    if not task.simulated and not CALLS_FROM <= now.time() < CALLS_UNTIL:
+        raise TaskError("I only call people between 8 AM and 9 PM.")
+
+    call = Call(
+        helper=helper,
+        attempt=_attempts(task, helper) + 1,
+        simulated=task.simulated,
+        planned_for=task.planned_for,
+        started_at=now,
+    )
+    task.calls.append(call)
+    task.helper = helper
+    task._move(
+        Status.CALLING,
+        f"Calling {helper.name} in {helper.language}.",
+        [Option(action=Action.STOP, label="Stop the call")],
+    )
+    return call
+
+
+def _confirm(task: Task) -> None:
+    what = f"{task.occasion[0].upper()}{task.occasion[1:]} sorted." if task.occasion else "Sorted."
+    task._move(
+        Status.CONFIRMED, f"{what} {task.helper.name}, {say_time(task.arrive_at)}, confirmed."
+    )
+
+
+def _is_settled(verdict: Verdict) -> bool:
+    """A sure yes to an exact time. If the user agrees too, there is nothing left to ask."""
+    return verdict.firm and verdict.offered_time is not None
+
+
+def _say_offer(offer: datetime, planned: datetime) -> str:
+    clock = say_time(offer.time())
+    if offer.date() == planned.date():
+        return f"at {clock}"
+    return f"on {offer:%A}" if offer.time() == planned.time() else f"on {offer:%A} at {clock}"
+
+
+def _attempts(task: Task, helper: Helper) -> int:
+    return sum(call.helper.id == helper.id for call in task.calls)
+
+
+def _said_stop(task: Task, helper: Helper) -> bool:
+    return any(
+        call.verdict and call.verdict.asked_not_to_call
+        for call in task.calls
+        if call.helper.id == helper.id
+    )
+
+
+def _check_consent(task: Task, helper: Helper) -> None:
+    if not helper.agreed_to_calls or _said_stop(task, helper):
+        raise TaskError(f"{helper.name} has not agreed to these calls.")
+
+
+def _check_time(planned: datetime, now: datetime) -> None:
+    if planned.replace(tzinfo=IST) <= now:
+        raise TaskError("That time has already passed.")
