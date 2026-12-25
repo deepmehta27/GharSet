@@ -39,16 +39,57 @@ test("the backend sees the real content type, so it can refuse a plain form", as
   expect(backend.mock.calls[0][1].headers.get("Content-Type")).toBe("text/plain");
 });
 
-test("a visitor can't make up their own address", async () => {
-  await post({ ...JSON_TYPE, "X-Forwarded-For": "1.1.1.1, 203.0.113.7", "X-Visitor": "1.1.1.1" });
-  expect(backend.mock.calls[0][1].headers.get("X-Visitor")).toBe("203.0.113.7");
-  await post({ ...JSON_TYPE, "X-Visitor": "1.1.1.1" });
-  expect(backend.mock.calls[1][1].headers.get("X-Visitor")).toBeNull();
+const MADE_UP = "1.1.1.1";
+const VISITOR = "203.0.113.7";
+const PROXY = "10.0.0.1";
+
+test.each([
+  ["nothing is set", undefined, undefined, `${MADE_UP}, ${VISITOR}`, null],
+  ["the host adds the visitor last", "x-forwarded-for", undefined, `${MADE_UP}, ${VISITOR}`, VISITOR],
+  ["the host adds itself last", "x-forwarded-for", "2", `${MADE_UP}, ${VISITOR}, ${PROXY}`, VISITOR],
+  ["the header is shorter than expected", "x-forwarded-for", "2", VISITOR, null],
+  ["the host uses another header", "x-real-ip", undefined, MADE_UP, null],
+])("the visitor's address when %s", async (_, header, fromEnd, forwarded, expected) => {
+  if (header) vi.stubEnv("VISITOR_HEADER", header);
+  if (fromEnd) vi.stubEnv("VISITOR_FROM_END", fromEnd);
+  await post({ ...JSON_TYPE, "X-Forwarded-For": forwarded, "X-Visitor": MADE_UP });
+  expect(backend.mock.calls[0][1].headers.get("X-Visitor")).toBe(expected);
 });
 
 test("something very long never reaches the backend", async () => {
   expect((await post(JSON_TYPE, "a".repeat(10_001))).status).toBe(413);
   expect(backend).not.toHaveBeenCalled();
+});
+
+test("an endless upload is refused after the first few bytes", async () => {
+  let sent = 0;
+  const body = new ReadableStream({
+    pull(stream) {
+      sent += 4_000;
+      stream.enqueue(new Uint8Array(4_000));
+    },
+  });
+  const init = { method: "POST", headers: JSON_TYPE, body, duplex: "half" };
+  const response = await POST(new Request("http://gharset.test/api/plan", init));
+  expect(response.status).toBe(413);
+  expect(sent).toBeLessThan(30_000);
+  expect(backend).not.toHaveBeenCalled();
+});
+
+test("Indian scripts arrive in one piece", async () => {
+  const text = JSON.stringify({ text: "नाही हो, मला गावी जायचं आहे. ".repeat(12) });
+  const bytes = new TextEncoder().encode(text);
+  const body = new ReadableStream({
+    start(stream) {
+      // Cut in the middle of a letter.
+      stream.enqueue(bytes.slice(0, 12));
+      stream.enqueue(bytes.slice(12));
+      stream.close();
+    },
+  });
+  const init = { method: "POST", headers: JSON_TYPE, body, duplex: "half" };
+  await POST(new Request("http://gharset.test/api/plan", init));
+  expect(backend.mock.calls[0][1].body).toBe(text);
 });
 
 test("a backend that is down gives a plain message", async () => {

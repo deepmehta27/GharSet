@@ -20,11 +20,17 @@ import type { CallMoment } from "./scene";
 
 const RINGING_MS = 2200;
 const LOOK_AGAIN_MS = 2000;
-const LOOKS = 75;
+// Longer than the backend ever judges (JUDGE_SECONDS there). If the backend stopped halfway, it
+// gives the reply back much sooner and we stop looking.
+const LOOKS = 40;
 
 const canStop = (task: Task) => task.options.some((option) => option.action === "stop");
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const newId = () => crypto.randomUUID().replaceAll("-", "");
+/** Like crypto.randomUUID, which browsers only have on https and localhost. */
+const newId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
 const isMissing = (problem: unknown) => problem instanceof Problem && problem.status === 404;
 /** The request may have worked, but the answer never came back. */
 const isLost = (problem: unknown) =>

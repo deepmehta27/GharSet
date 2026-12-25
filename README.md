@@ -110,7 +110,7 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
   again" list. The owner's login is only used for setup, and the app refuses to start with it.
 - Live requests are limited per visitor and per day. If we can't count, we don't ask Sarvam.
 - We don't store visitor addresses, only a keyed code for each one.
-- Simulated tasks older than 7 days are deleted when the server starts.
+- Simulated tasks are deleted after 7 days.
 - Only our own scripts run in the page, and other websites can't frame it or send requests to it.
 - Requests and replies are sent to Sarvam. Please don't type real phone numbers or private things.
 
@@ -162,6 +162,10 @@ cd web && npm install && npm run dev                    # http://localhost:3000
 
 Both only accept requests from your own computer. To host the web app without Docker, use
 `npm run start:hosted` and set `BACKEND_URL`. Never give the backend a public address of its own.
+
+When hosting, also set `VISITOR_HEADER`, so every visitor gets their own limit. Hosts differ, so
+[web/.env.example](web/.env.example) lists the common ones. Until you set it, everyone shares one
+visitor's limit.
 
 ```bash
 cd backend && uv run pytest

@@ -6,27 +6,57 @@
 // Longer than the backend ever needs, so we never report a failure while it is still working.
 const TIMEOUT_MS = 150_000;
 // Nothing the app sends comes close to this.
-const MAX_LENGTH = 10_000;
+const MAX_BYTES = 10_000;
 
 const refuse = (status: number, error: string) => Response.json({ error }, { status });
 
+/** Reads the request, but stops as soon as it is too long. */
+async function readShort(request: Request): Promise<string | null> {
+  if (Number(request.headers.get("Content-Length")) > MAX_BYTES) return null;
+  const reader = request.body?.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let bytes = 0;
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    if (bytes > MAX_BYTES) {
+      void reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
+/**
+ * The visitor's address, for the limits. Every host puts it somewhere else, and anything a
+ * visitor sends can be made up, so we only trust the place we were told about.
+ */
+function visitorAddress(request: Request): string | undefined {
+  const name = process.env.VISITOR_HEADER;
+  if (!name) return undefined;
+  const fromEnd = Number(process.env.VISITOR_FROM_END || 1);
+  return request.headers.get(name)?.split(",").at(-fromEnd)?.trim();
+}
+
 async function forward(request: Request): Promise<Response> {
   const headers = new Headers();
-  let body: string | undefined;
+  let body: string | null | undefined;
 
   if (request.method !== "GET") {
     // Another website must not be able to spend our credits through a visitor's browser.
     const from = request.headers.get("Sec-Fetch-Site");
     if (from && from !== "same-origin") return refuse(403, "Please use GharSet itself.");
-    if (Number(request.headers.get("Content-Length")) > MAX_LENGTH) return refuse(413, "Too long.");
-    body = await request.text();
-    if (body.length > MAX_LENGTH) return refuse(413, "Too long.");
+    body = await readShort(request);
+    if (body === null) return refuse(413, "Too long.");
     // Pass on what they really sent. The backend only accepts JSON.
     headers.set("Content-Type", request.headers.get("Content-Type") ?? "text/plain");
   }
 
-  // The host adds the visitor's address at the end. Anything before it could be made up.
-  const visitor = request.headers.get("X-Forwarded-For")?.split(",").at(-1)?.trim();
+  // Without it, the backend counts everyone as one visitor. Strict, but nobody can cheat.
+  const visitor = visitorAddress(request);
   if (visitor) headers.set("X-Visitor", visitor);
 
   const backend = (process.env.BACKEND_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");

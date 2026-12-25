@@ -295,3 +295,42 @@ test("a yes that comes in after leaving is not lost", async () => {
   expect(flow().note).toContain("Sunita had already said yes");
   expect(flow().task).toBeNull();
 });
+
+test("calls work over plain http, where browsers have no randomUUID", async () => {
+  vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+  const { backend, flow } = await start({ [`${TASK}/actions call`]: calling() });
+  await act(() => flow().approve(DETAILS));
+  expect(flow().task?.status).toBe("calling");
+  expect(backend.ids[0]).toMatch(/^[0-9a-f]{32}$/);
+});
+
+test("a server that stopped while judging lets you try again", async () => {
+  const { backend, flow } = await start({
+    [`${TASK}/actions call`]: calling(),
+    [REPLY]: problem(502, "Not answering"),
+    [TASK]: calling({ reply: "Nahi" }),
+  });
+  await act(() => flow().approve(DETAILS));
+  await pass(3000);
+  act(() => void flow().answer({ reply: "Nahi" }));
+  await pass(20_000);
+  expect(flow().moment).toBe("thinking");
+  backend.routes[TASK] = calling(); // The backend noticed, and gave the reply back.
+  await pass(2000);
+  expect([flow().moment, flow().busy, flow().error]).toEqual(["talking", false, "Not answering"]);
+});
+
+test("we wait longer than the backend ever judges, but not forever", async () => {
+  const { flow } = await start({
+    [`${TASK}/actions call`]: calling(),
+    [REPLY]: problem(502, "Too slow"),
+    [TASK]: calling({ reply: "Nahi" }),
+  });
+  await act(() => flow().approve(DETAILS));
+  await pass(3000);
+  act(() => void flow().answer({ reply: "Nahi" }));
+  await pass(65_000);
+  expect(flow().moment).toBe("thinking");
+  await pass(25_000);
+  expect([flow().moment, flow().busy]).toEqual(["talking", false]);
+});
