@@ -66,13 +66,13 @@ has to quote the words it read, and code drops anything that isn't in the reply.
 ```mermaid
 flowchart LR
     you([You]) -- "one sentence" --> plan["Plan<br/><small>sarvam-105b</small>"]
-    plan -- "you approve" --> call["Call the helper<br/><small>simulated for now</small>"]
-    call -- "their reply" --> judge{"Really a yes?<br/><small>sarvam-prism + sarvam-105b</small>"}
+    plan -- "you approve" --> phone["Call the helper<br/><small>simulated for now</small>"]
+    phone -- "their reply" --> judge{"Really a yes?<br/><small>sarvam-prism + sarvam-105b</small>"}
     judge -- "yes" --> done([Sorted])
     judge -- "no" --> ask["Call the backup?"]
     judge -- "unclear, or another time" --> choose["You decide"]
-    ask -- "you approve" --> call
-    choose --> call
+    ask -- "you approve" --> phone
+    choose --> phone
     choose --> done
 ```
 
