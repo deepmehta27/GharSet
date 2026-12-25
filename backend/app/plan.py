@@ -36,7 +36,8 @@ The request can be in Hindi, Hinglish, Marathi, English or a mix. Fill in the JS
 CLOCK_TIME = re.compile(r"\d\s*(am|pm|a\.m|p\.m|baje|o'?clock)|\d[:.]\d\d", re.IGNORECASE)
 
 # "Dinner for four" next to "4 people" would say it twice.
-FOR_HOW_MANY = re.compile(r"\s+for\s+(\d+|\w+)(\s+(people|guests|persons))?$", re.IGNORECASE)
+NUMBERS = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty"
+FOR_HOW_MANY = re.compile(rf"\s+for\s+(\d+|{NUMBERS})(\s+(people|guests|persons))?$", re.IGNORECASE)
 
 SCHEMA = {
     "type": "object",

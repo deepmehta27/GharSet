@@ -1,0 +1,67 @@
+/**
+ * The ringing tone and the voices. Browsers only allow sound after a tap, so `unlock` has to run
+ * inside one. Sound is never needed: if it can't play, the call just goes on in silence.
+ */
+
+let context: AudioContext | undefined;
+let stopPlaying = () => {};
+
+export const sound = {
+  /** Call this directly from a tap. */
+  unlock() {
+    if (typeof AudioContext === "undefined") return;
+    context ??= new AudioContext();
+    if (context.state !== "running") void context.resume().catch(() => {});
+  },
+
+  ready: () => context?.state === "running",
+
+  /** The Indian ringing tone: 0.4s on, 0.2s off, 0.4s on, 2s off. */
+  ring() {
+    sound.hush();
+    if (!context || !sound.ready()) return;
+    const tone = new OscillatorNode(context, { frequency: 400 });
+    const volume = new GainNode(context, { gain: 0 });
+    tone.connect(volume).connect(context.destination);
+    const start = context.currentTime;
+    for (let round = 0; round < 4; round++) {
+      for (const beep of [0, 0.6]) {
+        const at = start + round * 3 + beep;
+        volume.gain.setTargetAtTime(0.07, at, 0.01);
+        volume.gain.setTargetAtTime(0, at + 0.4, 0.01);
+      }
+    }
+    tone.start();
+    stopPlaying = () => tone.stop();
+  },
+
+  /** Finishes when the voice does, or right away if it can't be played or is hushed. */
+  async play(voice: ArrayBuffer): Promise<void> {
+    sound.hush();
+    if (!context || !sound.ready()) return;
+    // A tap on "stop" while we unpack it counts too.
+    let hushed = false;
+    stopPlaying = () => (hushed = true);
+    const buffer = await context.decodeAudioData(voice).catch(() => null);
+    if (!buffer || hushed) return;
+    const source = new AudioBufferSourceNode(context, { buffer });
+    source.connect(context.destination);
+    await new Promise<void>((done) => {
+      // A phone call or a locked screen can freeze the sound. Never wait for it forever.
+      const timer = setTimeout(done, buffer.duration * 1000 + 1000);
+      stopPlaying = () => {
+        source.stop();
+        clearTimeout(timer);
+        done();
+      };
+      source.onended = stopPlaying;
+      source.start();
+    });
+  },
+
+  hush() {
+    const stop = stopPlaying;
+    stopPlaying = () => {};
+    stop();
+  },
+};

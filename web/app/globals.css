@@ -124,6 +124,18 @@ button:disabled {
   white-space: nowrap;
 }
 
+.top .tag {
+  /* Bricks fly behind these. */
+  backdrop-filter: blur(10px);
+}
+
+.top div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .column {
   position: relative;
   z-index: 1;
@@ -273,6 +285,48 @@ h2 {
   border-radius: 10px;
   font-weight: 650;
   background: rgb(107 74 16 / 12%);
+}
+
+.speak {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.speak .main {
+  flex: 1;
+}
+
+.mic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.mic svg {
+  width: 20px;
+  margin-top: -3px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.mic rect {
+  fill: currentcolor;
+}
+
+.mic[data-state="listening"],
+.mic[data-state="listening"]:hover {
+  color: #ffffff;
+  background: var(--red);
+}
+
+.mic-note {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--grey);
 }
 
 /* Ask */

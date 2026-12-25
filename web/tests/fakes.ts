@@ -49,6 +49,7 @@ export function call(changes: Partial<Call> = {}): Call {
     question_en: "Hello Sunita.",
     reply: null,
     reply_en: null,
+    translated: false,
     result: null,
     verdict: null,
     ...changes,
@@ -108,7 +109,7 @@ export function fakeBackend(routes: Record<string, Reply>) {
     const body = init.body ? JSON.parse(String(init.body)) : {};
     // The app picks the id. Here every task is called t1, so the tests stay readable.
     const plain = ids.reduce((text, id) => text.replace(id, "t1"), path.replace("/api", ""));
-    const name = [plain, body.action].filter(Boolean).join(" ");
+    const name = [plain, body.action ?? body.line].filter(Boolean).join(" ");
     sent.push(name);
     if (name === "/tasks") ids.push(body.id);
     if (!(name in routes)) throw new Error(`Unexpected request: ${name}`);

@@ -1,13 +1,18 @@
 import { motion } from "motion/react";
 import { useState } from "react";
 
-import type { Task } from "@/lib/api";
+import { type Call, hearReply, type Task } from "@/lib/api";
 import type { CallMoment } from "@/lib/scene";
+import { useMic } from "@/lib/useMic";
 import { kindOfCall, sampleReplies } from "@/lib/words";
+
+import { Mic, MicNote } from "./Mic";
 
 interface Props {
   task: Task;
   moment: CallMoment;
+  /** The scripted answer, while we hear it. */
+  saying: Call | null;
   busy: boolean;
   onAnswer: (answer: { reply?: string; result?: string }) => void;
   onStop: () => void;
@@ -32,10 +37,15 @@ function Spoken({ text }: { text: string }) {
   );
 }
 
-export function OnCall({ task, moment, busy, onAnswer, onStop }: Props) {
+export function OnCall({ task, moment, saying, busy, onAnswer, onStop }: Props) {
   const [reply, setReply] = useState("");
   const call = task.calls[task.calls.length - 1];
   const { name, language } = call.helper;
+  // Like on the phone: what you said is said. The next screen shows what we heard.
+  const mic = useMic(
+    (recording) => hearReply(task, call, recording),
+    (reply) => onAnswer({ reply }),
+  );
 
   if (moment === "ringing") {
     return (
@@ -47,6 +57,19 @@ export function OnCall({ task, moment, busy, onAnswer, onStop }: Props) {
           Stop the call
         </button>
       </div>
+    );
+  }
+
+  if (saying) {
+    return (
+      <>
+        <p className="eyebrow">{name} says</p>
+        <Spoken text={saying.reply ?? ""} />
+        <p className="lead">{saying.reply_en}</p>
+        <button type="button" className="quiet" onClick={onStop}>
+          Stop here
+        </button>
+      </>
     );
   }
 
@@ -76,9 +99,11 @@ export function OnCall({ task, moment, busy, onAnswer, onStop }: Props) {
             onChange={(event) => setReply(event.target.value)}
           />
           <button type="submit" className="main" disabled={busy || !reply.trim()}>
-            Say it
+            Send
           </button>
         </div>
+        <Mic mic={mic} disabled={busy} />
+        <MicNote mic={mic} />
         <div className="chips">
           {sampleReplies(task.arrive_at).map((sample) => (
             <button

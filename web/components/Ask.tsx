@@ -1,6 +1,9 @@
 import { useState } from "react";
 
-import type { Helper } from "@/lib/api";
+import { type Helper, hearRequest } from "@/lib/api";
+import { useMic } from "@/lib/useMic";
+
+import { Mic, MicNote } from "./Mic";
 
 // The first one also works when Sarvam can't be reached, with an answer saved from a real run.
 const SAMPLES = [
@@ -17,6 +20,8 @@ interface Props {
 
 export function Ask({ helpers, busy, onAsk }: Props) {
   const [text, setText] = useState("");
+  // They see what we heard before anything happens with it.
+  const mic = useMic(hearRequest, setText);
   return (
     <>
       <h1>
@@ -52,9 +57,13 @@ export function Ask({ helpers, busy, onAsk }: Props) {
             }
           }}
         />
-        <button type="submit" className="main" disabled={busy || !text.trim()}>
-          {busy ? "Reading it" : "Make a plan"}
-        </button>
+        <div className="speak">
+          <Mic mic={mic} disabled={busy} />
+          <button type="submit" className="main" disabled={busy || !text.trim()}>
+            {busy ? "Reading it" : "Make a plan"}
+          </button>
+        </div>
+        <MicNote mic={mic} />
       </form>
       <div className="samples">
         <p>Or try one of these</p>

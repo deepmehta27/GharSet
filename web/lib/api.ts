@@ -40,6 +40,8 @@ export interface Call {
   question_en: string;
   reply: string | null;
   reply_en: string | null;
+  /** Sarvam wrote `reply_en`. */
+  translated: boolean;
   result: "connected" | "no_answer" | "busy" | "failed" | null;
   verdict: Verdict | null;
 }
@@ -86,22 +88,32 @@ export class Problem extends Error {
   }
 }
 
-async function request<T>(path: string, body?: unknown): Promise<T> {
+async function send(path: string, body?: unknown): Promise<Response> {
+  const recording = body instanceof Blob;
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       method: body === undefined ? "GET" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { "Content-Type": recording ? body.type : "application/json" },
+      body: body === undefined || recording ? body : JSON.stringify(body),
     });
   } catch {
     throw new Problem("I can't reach GharSet. Check your internet and try again.");
   }
+  if (response.ok) return response;
   const data = await response.json().catch(() => null);
-  if (response.ok && data) return data as T;
   if (response.status === 422) throw new Problem("Something in there doesn't look right.", 422);
   const message = data?.error ?? "GharSet isn't answering right now. Please try again.";
   throw new Problem(message, response.status);
+}
+
+async function request<T>(path: string, body?: unknown): Promise<T> {
+  const response = await send(path, body);
+  try {
+    return (await response.json()) as T;
+  } catch {
+    throw new Problem("GharSet isn't answering right now. Please try again.", response.status);
+  }
 }
 
 export const getHelpers = () => request<Helper[]>("/helpers");
@@ -119,4 +131,18 @@ export const pressButton = (task: Task, action: Action) =>
 
 /** Without a reply, the helper says their scripted line. */
 export const playHelper = (task: Task, call: Call, answer: { reply?: string; result?: string }) =>
-  request<Task>(`/tasks/${task.id}/calls/${call.id}/simulate`, answer);
+  request<Task>(`${callPath(task, call)}/simulate`, answer);
+
+const callPath = (task: Task, call: Call) => `/tasks/${task.id}/calls/${call.id}`;
+
+/** One line of the call, spoken. An MP3. */
+export const loadVoice = async (task: Task, call: Call, line: "question" | "reply") =>
+  (await send(`${callPath(task, call)}/voice`, { line })).arrayBuffer();
+
+/** What they said while playing the helper. */
+export const hearReply = async (task: Task, call: Call, recording: Blob) =>
+  (await request<{ text: string }>(`${callPath(task, call)}/listen`, recording)).text;
+
+/** Who should come, and when. */
+export const hearRequest = async (recording: Blob) =>
+  (await request<{ text: string }>("/listen", recording)).text;

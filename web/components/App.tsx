@@ -14,7 +14,7 @@ import { Stage } from "./Stage";
 
 export function App() {
   const flow = useFlow();
-  const { task, plan, callId, moment, busy, error } = flow;
+  const { task, plan, callId, moment, saying, busy, error } = flow;
 
   const scene = useMemo(() => sceneFor(task, moment), [task, moment]);
   const screen = !task ? (plan ? "plan" : "ask") : (callId ?? `${task.id}-${task.version}`);
@@ -32,7 +32,12 @@ export function App() {
           <button type="button" className="brand" onClick={flow.startAgain}>
             GharSet
           </button>
-          {(task?.simulated ?? true) && <span className="tag">Demo. No phone rings.</span>}
+          <div>
+            <button type="button" className="tag" aria-pressed={!flow.quiet} onClick={flow.toggleSound}>
+              {flow.quiet ? "Sound off" : "Sound on"}
+            </button>
+            {(task?.simulated ?? true) && <span className="tag">Demo. No phone rings.</span>}
+          </div>
         </header>
         <div className="column">
           {flow.note && (
@@ -65,6 +70,7 @@ export function App() {
                 <OnCall
                   task={task}
                   moment={moment}
+                  saying={saying}
                   busy={busy}
                   onAnswer={flow.answer}
                   onStop={flow.stop}
