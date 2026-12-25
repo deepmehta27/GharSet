@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -5,6 +6,10 @@ from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+class WrongSettings(Exception):
+    pass
 
 
 class Settings(BaseSettings):
@@ -22,8 +27,22 @@ class Settings(BaseSettings):
     live_per_day: int = 300
     live_per_day_for_everyone: int = 2000
 
+    # Set by Vercel itself. "production" is the public site.
+    vercel_env: str = ""
+
     # Safe by default: real calls need an explicit DEMO_MODE=false.
     demo_mode: bool = True
+
+    def check_public_site(self) -> None:
+        """The public site must not run half set up, for example forgetting who said "don't call"."""
+        if self.vercel_env != "production":
+            return
+        if not self.sarvam_api_key.get_secret_value() or not self.database_url.get_secret_value():
+            raise WrongSettings("The public site needs both SARVAM_API_KEY and DATABASE_URL.")
+        if os.environ.get("DATABASE_OWNER_URL"):
+            raise WrongSettings(
+                "Remove DATABASE_OWNER_URL. The owner's login stays off the server."
+            )
 
 
 @lru_cache

@@ -27,7 +27,9 @@ log = logging.getLogger("gharset")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    async with open_store(get_settings().database_url.get_secret_value()) as store:
+    settings = get_settings()
+    settings.check_public_site()
+    async with open_store(settings.database_url.get_secret_value()) as store:
         app.state.store = store
         yield
 
