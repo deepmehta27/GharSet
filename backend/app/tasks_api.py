@@ -17,7 +17,7 @@ from app.demo import saved_verdict, scripted_reply
 from app.household import DEMO_HELPERS, DEMO_HOUSEHOLD, DEMO_OWNER, Helper
 from app.limits import Limits, get_limits, get_store, limit_changes
 from app.phrases import opening_line
-from app.sarvam import Sarvam, SarvamError, get_sarvam
+from app.sarvam import RUPEES_PER_CHARACTER, Sarvam, SarvamError, get_sarvam
 from app.store import Store
 from app.task import (
     Action,
@@ -45,6 +45,8 @@ JUDGE_SECONDS = 60
 # While judging, the server says "still here" this often. If it goes quiet for longer than
 # QUIET_LIMIT it has stopped halfway, and the reply can be sent again.
 STILL_HERE_SECONDS = 5
+# The verdict doesn't wait longer than this for the English version.
+TRANSLATE_SECONDS = 3
 QUIET_LIMIT = timedelta(seconds=20)
 
 
@@ -146,16 +148,20 @@ async def simulate_call(
     if body.result != CallResult.CONNECTED:
         return await record_result(store, task_id, call, body.result, None, now)
 
-    verdict = None
+    verdict = meaning = None
     try:
         await limits.one_live_request()
         async with still_here(store, task_id, call_id):
+            meaning = asyncio.create_task(in_english(sarvam, limits, body.reply))
             verdict = await judge_in_time(sarvam, call, now.date())
+            call.reply_en = await meaning or call.reply_en
     except SarvamError:
         if body.reply is not None:
             raise
         verdict = saved_verdict(call.helper.id, call.planned_for, now.date())
     finally:
+        if meaning:
+            meaning.cancel()
         if verdict is None:
             await give_reply_back(store, task_id, call_id)
     return await record_result(store, task_id, call, CallResult.CONNECTED, verdict, now)
@@ -194,6 +200,23 @@ async def judge_in_time(sarvam: Sarvam, call: Call, today: date) -> Verdict:
         raise SarvamError("Sarvam is taking too long right now. Please try again.") from None
 
 
+async def in_english(sarvam: Sarvam, limits: Limits, reply: str | None) -> str | None:
+    """For the user, who may not know the helper's language. Nice to have, so it never fails."""
+    if not reply:
+        return None
+    try:
+        async with asyncio.timeout(TRANSLATE_SECONDS):
+            await limits.spend_on_voice(len(reply) * RUPEES_PER_CHARACTER)
+            english = await sarvam.in_english(reply)
+    except (SarvamError, TimeoutError):
+        return None
+    except Exception as error:  # noqa: BLE001
+        # Whatever it is, it must not cost them the verdict.
+        log.warning("Could not translate a reply: %s", type(error).__name__)
+        return None
+    return english if english.casefold() != reply.casefold() else None
+
+
 async def give_reply_back(store: Store, task_id: str, call_id: str) -> None:
     """We couldn't judge it, so the user can answer again."""
     async with store.change(task_id) as task:
@@ -218,6 +241,9 @@ async def record_result(
     # The user may have pressed stop in the meantime, so this reads the task again.
     async with store.change(task_id) as task:
         finish_call(task, call.id, result, verdict, _helpers(task, blocked), now)
+        kept = find_call(task, call.id)
+        if call.reply_en and not kept.reply_en:
+            kept.reply_en, kept.translated = call.reply_en, True
     return task
 
 

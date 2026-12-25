@@ -20,6 +20,7 @@ from app.task import TaskError
 from app.tasks_api import router as tasks_router
 from app.text import Text
 from app.verdict import Verdict, judge_reply
+from app.voice_api import router as voice_router
 from app.when import now_ist
 
 log = logging.getLogger("gharset")
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="GharSet API", lifespan=lifespan)
 app.include_router(tasks_router)
+app.include_router(voice_router)
 
 SarvamDep = Annotated[Sarvam, Depends(get_sarvam)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]

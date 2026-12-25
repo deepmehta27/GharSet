@@ -86,6 +86,25 @@ test("something very long never reaches the backend", async () => {
   expect(backend).not.toHaveBeenCalled();
 });
 
+test("a recording may be bigger, but only where we listen", async () => {
+  const send = (path: string, bytes: number) =>
+    POST(
+      new Request(`http://gharset.test/api${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "audio/webm" },
+        body: new Uint8Array(bytes).fill(200),
+      }),
+    );
+  expect((await send("/listen", 200_000)).status).toBe(200);
+  expect(new Uint8Array(backend.mock.calls[0][1].body)).toEqual(new Uint8Array(200_000).fill(200));
+  expect(backend.mock.calls[0][1].headers.get("Content-Type")).toBe("audio/webm");
+  expect((await send("/tasks/t1/calls/c1/listen", 200_000)).status).toBe(200);
+  expect((await send("/listen", 1_000_001)).status).toBe(413);
+  expect((await send("/plan", 10_001)).status).toBe(413);
+  expect((await send("/plan?x=/listen", 10_001)).status).toBe(413);
+  expect(backend).toHaveBeenCalledTimes(2);
+});
+
 test("an endless upload is refused after the first few bytes", async () => {
   let sent = 0;
   const body = new ReadableStream({
@@ -114,7 +133,7 @@ test("Indian scripts arrive in one piece", async () => {
   });
   const init = { method: "POST", headers: JSON_TYPE, body, duplex: "half" };
   await POST(new Request("http://gharset.test/api/plan", init));
-  expect(backend.mock.calls[0][1].body).toBe(text);
+  expect(new TextDecoder().decode(backend.mock.calls[0][1].body)).toBe(text);
 });
 
 test("a backend that is down gives a plain message", async () => {

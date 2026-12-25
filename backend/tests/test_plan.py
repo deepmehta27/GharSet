@@ -95,3 +95,17 @@ async def test_make_plan_sends_the_request_once(fake_sarvam):
     assert len(client.chat_requests) == 1
     assert client.chat_requests[0]["model"] == "sarvam-105b"
     assert sarvam.rupees == pytest.approx(0.0125)
+
+
+@pytest.mark.parametrize(
+    ("occasion", "people", "expected"),
+    [
+        ("dinner for four", 4, "dinner"),
+        ("dinner for 10 guests", 10, "dinner"),
+        ("flowers for puja", 4, "flowers for puja"),
+        ("dinner for four", None, "dinner for four"),
+        (None, 4, None),
+    ],
+)
+def test_the_number_of_people_is_not_said_twice(occasion, people, expected):
+    assert plan_for(occasion=occasion, people=people).occasion == expected

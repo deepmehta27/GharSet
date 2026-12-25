@@ -7,6 +7,7 @@ import {
   capital,
   CHECKS,
   dayNumber,
+  keepTimes,
   kindOfCall,
   passed,
   sayDay,
@@ -73,7 +74,7 @@ export function Result({ task, busy, onPress, onStartAgain }: Props) {
           </span>
         </div>
       </div>
-      <h1 aria-live="polite">{task.headline}</h1>
+      <h1 aria-live="polite">{keepTimes(task.headline)}</h1>
       <div className="actions">
         {task.options.map(({ action, label }, index) => (
           <button
@@ -113,7 +114,12 @@ export function Result({ task, busy, onPress, onStartAgain }: Props) {
             </span>
           </header>
           {call.reply && <blockquote>“{call.reply}”</blockquote>}
-          {call.reply_en && <p className="meaning">{call.reply_en}</p>}
+          {call.reply_en && (
+            <p className="meaning">
+              {call.reply_en}
+              {call.translated && <small> Translated by Sarvam Mayura</small>}
+            </p>
+          )}
           <h2>{agreed ? "A yes you both agreed on" : callTitle(call)}</h2>
           {call.verdict && <p className="reason">{call.verdict.reason}</p>}
           <Checks call={call} agreed={agreed} />

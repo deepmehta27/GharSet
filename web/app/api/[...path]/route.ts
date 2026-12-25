@@ -7,27 +7,34 @@
 const TIMEOUT_MS = 150_000;
 // Nothing the app sends comes close to this.
 const MAX_BYTES = 10_000;
+// Except a recording. 15 seconds is far below this, also on phones that hardly compress.
+const MAX_RECORDING_BYTES = 1_000_000;
 
 const refuse = (status: number, error: string) => Response.json({ error }, { status });
 
 /** Reads the request, but stops as soon as it is too long. */
-async function readShort(request: Request): Promise<string | null> {
-  if (Number(request.headers.get("Content-Length")) > MAX_BYTES) return null;
+async function readShort(request: Request, most: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (Number(request.headers.get("Content-Length")) > most) return null;
   const reader = request.body?.getReader();
-  const decoder = new TextDecoder();
-  let text = "";
+  const parts: Uint8Array[] = [];
   let bytes = 0;
   while (reader) {
     const { done, value } = await reader.read();
     if (done) break;
     bytes += value.byteLength;
-    if (bytes > MAX_BYTES) {
+    if (bytes > most) {
       void reader.cancel();
       return null;
     }
-    text += decoder.decode(value, { stream: true });
+    parts.push(value);
   }
-  return text + decoder.decode();
+  const all = new Uint8Array(bytes);
+  let at = 0;
+  for (const part of parts) {
+    all.set(part, at);
+    at += part.byteLength;
+  }
+  return all;
 }
 
 /**
@@ -46,16 +53,18 @@ function visitorAddress(request: Request): string | undefined {
 
 async function forward(request: Request): Promise<Response> {
   const headers = new Headers();
-  let body: string | null | undefined;
+  let body: Uint8Array<ArrayBuffer> | null | undefined;
 
   if (request.method !== "GET") {
     // Another website must not be able to spend our credits through a visitor's browser.
     const from = request.headers.get("Sec-Fetch-Site");
     if (from && from !== "same-origin") return refuse(403, "Please use GharSet itself.");
-    body = await readShort(request);
+    const kind = request.headers.get("Content-Type") ?? "text/plain";
+    const recording = kind.startsWith("audio/") && request.url.split("?")[0].endsWith("/listen");
+    body = await readShort(request, recording ? MAX_RECORDING_BYTES : MAX_BYTES);
     if (body === null) return refuse(413, "Too long.");
-    // Pass on what they really sent. The backend only accepts JSON.
-    headers.set("Content-Type", request.headers.get("Content-Type") ?? "text/plain");
+    // Pass on what they really sent. The backend only accepts JSON and recordings.
+    headers.set("Content-Type", kind);
   }
 
   // Without it, the backend counts everyone as one visitor. Strict, but nobody can cheat.

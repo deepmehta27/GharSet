@@ -1,0 +1,104 @@
+"""Hearing and speaking in the demo.
+
+Speech costs credits, so nobody can make us say their own text. We only speak the lines that
+belong to a call. Recordings go to Sarvam to be written down. We never keep them.
+"""
+
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel
+
+from app.demo import scripted_reply
+from app.household import DEMO_HELPERS
+from app.limits import Limits, get_limits, limit_changes
+from app.sarvam import RUPEES_PER_MINUTE, Sarvam, get_sarvam
+from app.task import Call, TaskError, find_call
+from app.tasks_api import StoreDep
+from app.voice import CALLER, HELPERS, say
+
+router = APIRouter(prefix="/api", dependencies=[Depends(limit_changes)])
+
+LimitsDep = Annotated[Limits, Depends(get_limits)]
+SarvamDep = Annotated[Sarvam, Depends(get_sarvam)]
+
+# What browsers record.
+KINDS = {"audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav"}
+# The app stops after 15 seconds, but someone could send a longer recording without it. Sarvam
+# refuses anything over 30, so we count every recording as that long.
+LISTEN_SECONDS = 30
+MAX_BYTES = 1_000_000
+MAX_TEXT = 400
+
+
+class Line(BaseModel):
+    line: Literal["question", "reply"]
+
+
+class Heard(BaseModel):
+    text: str
+
+
+@router.post("/tasks/{task_id}/calls/{call_id}/voice")
+async def speak_line(
+    task_id: str, call_id: str, body: Line, store: StoreDep, sarvam: SarvamDep, limits: LimitsDep
+) -> Response:
+    call = _simulated(find_call(await store.get(task_id), call_id))
+    helper = call.helper
+    text, voice = call.question, CALLER[helper.language]
+    if body.line == "reply":
+        text, voice = scripted_reply(helper.id, call.planned_for)[0], HELPERS[helper.id]
+        if call.reply != text:
+            raise TaskError("I only speak the scripted answers.")
+    return Response(await say(sarvam, limits, text, helper, voice), media_type="audio/mpeg")
+
+
+@router.post("/tasks/{task_id}/calls/{call_id}/listen")
+async def hear_reply(
+    task_id: str,
+    call_id: str,
+    request: Request,
+    store: StoreDep,
+    sarvam: SarvamDep,
+    limits: LimitsDep,
+) -> Heard:
+    """What the user said while playing the helper. It is judged in the next step."""
+    if _simulated(find_call(await store.get(task_id), call_id)).ended_at:
+        raise TaskError("This call is already over.")
+    audio, kind = await _recording(request)
+    await limits.spend_on_voice(LISTEN_SECONDS / 60 * RUPEES_PER_MINUTE)
+    return _heard(await sarvam.hear(audio, kind))
+
+
+@router.post("/listen")
+async def hear_request(request: Request, sarvam: SarvamDep, limits: LimitsDep) -> Heard:
+    """Who should come, and when. The user sees the text before anything happens with it."""
+    audio, kind = await _recording(request)
+    await limits.spend_on_voice(LISTEN_SECONDS / 60 * RUPEES_PER_MINUTE)
+    return _heard(await sarvam.take_dictation(audio, kind, [h.name for h in DEMO_HELPERS]))
+
+
+def _simulated(call: Call) -> Call:
+    if not call.simulated:
+        raise TaskError("This is a real call.")
+    return call
+
+
+async def _recording(request: Request) -> tuple[bytes, str]:
+    kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if kind not in KINDS:
+        raise TaskError("I can't play that recording. Please type it instead.")
+    audio = bytearray()
+    async for part in request.stream():
+        audio += part
+        if len(audio) > MAX_BYTES:
+            raise TaskError("That was too long. Please keep it short.")
+    if not audio:
+        raise TaskError("I didn't hear anything. Please try again, or type it.")
+    return bytes(audio), kind
+
+
+def _heard(text: str) -> Heard:
+    if not text:
+        raise TaskError("I didn't hear anything. Please try again, or type it.")
+    return Heard(text=text[:MAX_TEXT])

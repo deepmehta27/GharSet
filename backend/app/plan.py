@@ -35,6 +35,10 @@ The request can be in Hindi, Hinglish, Marathi, English or a mix. Fill in the JS
 # The helper must only hear the day and time that the user approved.
 CLOCK_TIME = re.compile(r"\d\s*(am|pm|a\.m|p\.m|baje|o'?clock)|\d[:.]\d\d", re.IGNORECASE)
 
+# "Dinner for four" next to "4 people" would say it twice.
+NUMBERS = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty"
+FOR_HOW_MANY = re.compile(rf"\s+for\s+(\d+|{NUMBERS})(\s+(people|guests|persons))?$", re.IGNORECASE)
+
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -107,7 +111,7 @@ def build_plan(raw: dict, text: str, helpers: list[Helper], now: datetime) -> Pl
         helper=helper,
         day=day,
         arrive_at=clock,
-        occasion=raw["occasion"],
+        occasion=_occasion(raw["occasion"], raw["people"]),
         people=raw["people"],
         message=message,
     )
@@ -136,6 +140,10 @@ def build_plan(raw: dict, text: str, helpers: list[Helper], now: datetime) -> Pl
     if day and clock and datetime.combine(day, clock, tzinfo=now.tzinfo) <= now:
         plan.questions.append("That time has already passed. When should they come?")
     return plan
+
+
+def _occasion(occasion: str | None, people: int | None) -> str | None:
+    return FOR_HOW_MANY.sub("", occasion) if occasion and people else occasion
 
 
 async def make_plan(sarvam: Sarvam, text: str, helpers: list[Helper], now: datetime) -> Plan:

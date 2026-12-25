@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import type { Helper } from "@/lib/api";
+import { type Helper, hearRequest } from "@/lib/api";
+import { useMic } from "@/lib/useMic";
+
+import { Mic, MicNote } from "./Mic";
 
 // The first one also works when Sarvam can't be reached, with an answer saved from a real run.
 const SAMPLES = [
@@ -8,6 +11,8 @@ const SAMPLES = [
   "कल सुबह 8 बजे ड्राइवर को बोलो एयरपोर्ट जाना है",
   "Ask Lakshmi to come on Sunday at 9 in the morning",
 ];
+
+const MAX_TEXT = 400;
 
 interface Props {
   helpers: Helper[];
@@ -17,6 +22,21 @@ interface Props {
 
 export function Ask({ helpers, busy, onAsk }: Props) {
   const [text, setText] = useState("");
+  const spoken = useRef("");
+  // They see what we heard before anything happens with it. Speaking again replaces what they
+  // said before, but never what they typed.
+  const mic = useMic(hearRequest, (heard) => {
+    const before = spoken.current;
+    spoken.current = heard;
+    setText((now) => {
+      const typed = now.trim();
+      return typed && typed !== before ? `${typed} ${heard}`.slice(0, MAX_TEXT) : heard;
+    });
+  });
+  const ask = (request: string) => {
+    mic.cancel();
+    onAsk(request);
+  };
   return (
     <>
       <h1>
@@ -32,14 +52,14 @@ export function Ask({ helpers, busy, onAsk }: Props) {
         className="card ask"
         onSubmit={(event) => {
           event.preventDefault();
-          if (text.trim()) onAsk(text.trim());
+          if (text.trim()) ask(text.trim());
         }}
       >
         <label htmlFor="request">Who should come, and when?</label>
         <textarea
           id="request"
           rows={2}
-          maxLength={400}
+          maxLength={MAX_TEXT}
           placeholder="Hindi, Marathi, English or a mix"
           value={text}
           onChange={(event) => setText(event.target.value)}
@@ -52,14 +72,18 @@ export function Ask({ helpers, busy, onAsk }: Props) {
             }
           }}
         />
-        <button type="submit" className="main" disabled={busy || !text.trim()}>
-          {busy ? "Reading it" : "Make a plan"}
-        </button>
+        <div className="speak">
+          <Mic mic={mic} disabled={busy} />
+          <button type="submit" className="main" disabled={busy || !text.trim()}>
+            {busy ? "Reading it" : "Make a plan"}
+          </button>
+        </div>
+        <MicNote mic={mic} />
       </form>
       <div className="samples">
         <p>Or try one of these</p>
         {SAMPLES.map((sample) => (
-          <button key={sample} type="button" disabled={busy} onClick={() => onAsk(sample)}>
+          <button key={sample} type="button" disabled={busy} onClick={() => ask(sample)}>
             {sample}
           </button>
         ))}

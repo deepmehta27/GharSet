@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     live_per_minute: int = 20
     live_per_day: int = 300
     live_per_day_for_everyone: int = 2000
+    # Voice and translation cost far more than text, so they have their own limits, in rupees.
+    voice_rupees_per_day: int = 10
+    voice_rupees_per_day_for_everyone: int = 70
 
     # Set by Vercel itself. "production" is the public site.
     vercel_env: str = ""

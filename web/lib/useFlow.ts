@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 
 import {
   type Action,
+  type Call,
   createTask,
   getHelpers,
   type Helper,
+  loadVoice,
   makePlan,
   type Plan,
   playHelper,
@@ -17,8 +19,11 @@ import {
   type TaskDetails,
 } from "./api";
 import type { CallMoment } from "./scene";
+import { sound } from "./sound";
 
 const RINGING_MS = 2200;
+// If a voice isn't here by then, we go on without it.
+const LONGEST_WAIT_MS = 6000;
 const LOOK_AGAIN_MS = 2000;
 // Longer than the backend ever judges (JUDGE_SECONDS there). If the backend stopped halfway, it
 // gives the reply back much sooner and we stop looking.
@@ -73,6 +78,11 @@ export function useFlow() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [task, setTask] = useState<Task | null>(null);
   const [moment, setMoment] = useState<CallMoment>("ringing");
+  // The scripted answer while it is being spoken. The verdict comes right after.
+  const [saying, setSaying] = useState<Call | null>(null);
+  // The call in which the caller has finished asking, so now the helper can talk.
+  const [asked, setAsked] = useState<string>();
+  const [quiet, setQuiet] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Something about a task the user already left. It stays until they close it.
@@ -82,6 +92,8 @@ export function useFlow() {
   // The approval we sent last. Until we hear back, that task may already be calling someone.
   const sent = useRef<{ id: string; plan: string; name: string } | null>(null);
 
+  const quietNow = useRef(false);
+
   const callId = task?.status === "calling" ? task.calls.at(-1)?.id : undefined;
 
   useEffect(() => {
@@ -89,19 +101,50 @@ export function useFlow() {
     getHelpers().then(setHelpers, () => {});
   }, []);
 
-  // Let the phone ring for a moment before they pick up.
+  // Let the phone ring for a moment before they pick up. Meanwhile we fetch the caller's voice.
   useEffect(() => {
-    if (!callId) return;
+    const now = shown.current;
+    const call = now?.calls.find((item) => item.id === callId);
+    if (!now || !call) return;
+    let over = false;
     setMoment("ringing");
-    const timer = setTimeout(
-      () => setMoment((now) => (now === "ringing" ? "talking" : now)),
-      RINGING_MS,
-    );
-    return () => clearTimeout(timer);
+    const voice = speak(now, call, "question");
+    if (!quietNow.current) sound.ring();
+    void Promise.all([wait(RINGING_MS), voice]).then(async ([, spoken]) => {
+      if (over) return;
+      sound.hush();
+      setMoment((before) => (before === "ringing" ? "talking" : before));
+      if (spoken && !quietNow.current) await sound.play(spoken);
+      if (!over) setAsked(callId);
+    });
+    return () => {
+      over = true;
+      sound.hush();
+    };
   }, [callId]);
+
+  /**
+   * Nothing if the sound is off, or if the voice can't be loaded or takes too long. The words
+   * are on the screen too, so a voice never holds up the call or the verdict.
+   */
+  async function speak(task: Task, call: Call, line: "question" | "reply") {
+    if (quietNow.current || !sound.ready()) return;
+    return Promise.race([
+      loadVoice(task, call, line).catch(() => undefined),
+      wait(LONGEST_WAIT_MS).then(() => undefined),
+    ]);
+  }
+
+  function toggleSound() {
+    sound.unlock();
+    sound.hush();
+    quietNow.current = !quietNow.current;
+    setQuiet(quietNow.current);
+  }
 
   async function run(work: (gone: () => boolean) => Promise<void>) {
     if (busy) return;
+    sound.unlock();
     const mine = visit.current;
     const gone = () => visit.current !== mine;
     setBusy(true);
@@ -205,6 +248,7 @@ export function useFlow() {
     run(async (gone) => {
       const call = task?.calls.at(-1);
       if (!task || !call) return;
+      sound.hush();
       setMoment("thinking");
       let problem = new Error("That took too long. Please try again.");
       try {
@@ -215,6 +259,15 @@ export function useFlow() {
         // Keep looking even if the user has left. The helper may have said yes.
         const now = await judged(next, call.id);
         const done = now.calls.find((item) => item.id === call.id);
+        // First we hear the scripted answer, then we see if it was a yes.
+        const spoken = done?.ended_at && done.reply && !reply.reply && !gone();
+        const voice = spoken ? await speak(now, done, "reply") : undefined;
+        if (done && voice && !gone()) {
+          setSaying(done);
+          setMoment("talking");
+          await sound.play(voice);
+          setSaying(null);
+        }
         if (!gone()) show(now);
         else if (done?.verdict?.outcome === "confirmed") setNote(saidYes(call.helper.name));
         if (done?.ended_at) return;
@@ -230,6 +283,7 @@ export function useFlow() {
   /** Works at any moment, also while a reply is being judged. */
   async function stop() {
     if (!task) return;
+    sound.hush();
     const mine = visit.current;
     try {
       const stopped = await stopTask(task);
@@ -243,6 +297,8 @@ export function useFlow() {
 
   function startAgain() {
     visit.current++;
+    sound.hush();
+    setSaying(null);
     // While we are busy, the step that is running cleans up after itself.
     const unseen = !task && !busy ? sent.current : null;
     shown.current = null;
@@ -261,6 +317,11 @@ export function useFlow() {
     task,
     callId,
     moment,
+    // With the sound off, the microphone doesn't open by itself either.
+    yourTurn: !!callId && asked === callId && moment === "talking" && !busy && !quiet,
+    saying,
+    quiet,
+    toggleSound,
     busy,
     error,
     note,

@@ -25,6 +25,9 @@ export function sayTime(time: string): string {
   return `${clock} ${hour < 12 ? "AM" : "PM"}`;
 }
 
+/** "6 PM" never breaks over two lines. */
+export const keepTimes = (text: string) => text.replace(/(\d) (AM|PM)/g, "$1\u00a0$2");
+
 export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function title(occasion: string | null, people: number | null, helper: Helper): string {

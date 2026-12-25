@@ -26,6 +26,18 @@ test("an accepted offer doesn't show a red no", () => {
   expect(screen.queryByText("No")).toBeNull();
 });
 
+test("a time never breaks over two lines", () => {
+  render(
+    <Result
+      task={task({ headline: "Dinner sorted. Rekha, 6 PM, confirmed." })}
+      busy={false}
+      onPress={nothing}
+      onStartAgain={nothing}
+    />,
+  );
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("6\u00a0PM");
+});
+
 test("before you accept it, the other time is shown as it is", () => {
   const open = task({ status: "needs_decision", calls: [call({ verdict: SEVEN })] });
   render(<Result task={open} busy={false} onPress={nothing} onStartAgain={nothing} />);
@@ -34,7 +46,7 @@ test("before you accept it, the other time is shown as it is", () => {
 });
 
 test("only a simulated call is called simulated", () => {
-  const props = { moment: "ringing", busy: false, onAnswer: nothing, onStop: nothing } as const;
+  const props = { moment: "ringing", yourTurn: false, saying: null, busy: false, onAnswer: nothing, onStop: nothing } as const;
   const { rerender } = render(<OnCall task={calling()} {...props} />);
   expect(screen.getByText("Simulated call")).toBeTruthy();
   rerender(<OnCall task={calling({ simulated: false })} {...props} />);
@@ -43,7 +55,7 @@ test("only a simulated call is called simulated", () => {
 
 test("the call can be stopped while the reply is judged", () => {
   const stop = vi.fn();
-  render(<OnCall task={calling()} moment="thinking" busy onAnswer={nothing} onStop={stop} />);
+  render(<OnCall task={calling()} moment="thinking" yourTurn={false} saying={null} busy onAnswer={nothing} onStop={stop} />);
   fireEvent.click(screen.getByRole("button", { name: "Stop the call" }));
   expect(stop).toHaveBeenCalledOnce();
 });

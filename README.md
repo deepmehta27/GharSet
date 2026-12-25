@@ -16,10 +16,13 @@ your backup?" You tap yes. _Dinner sorted. Rekha, 6 PM, confirmed._
 Built for the Sarvam Year-End Hackathon, Stop Procrastinating track.
 
 > [!NOTE]
-> Calls are **simulated** for now. No phone rings, and you play the helper by typing the reply.
-> Live Sarvam models read your request and judge the reply. Real phone calls come next.
+> Calls are **simulated** for now. No phone rings. You hear the call in your browser and play the
+> helper, by speaking or typing. Live Sarvam models read your request and judge the reply. Real
+> phone calls come next.
 
-## Try it
+**Try it now: https://gharset.vercel.app** (turn your sound on)
+
+## Run it yourself
 
 You need [Docker](https://docs.docker.com/get-docker/).
 
@@ -29,8 +32,9 @@ docker compose up --build
 
 Open http://localhost:3000 and tap the first sample request. Without a key, the sample request
 and the scripted answers work with answers saved from a real run, and are marked "saved answer".
+You can hear that story too, because its voices are saved as well.
 
-To type your own requests and replies, add a [Sarvam API key](https://dashboard.sarvam.ai):
+To speak or type your own requests and replies, add a [Sarvam API key](https://dashboard.sarvam.ai):
 
 ```bash
 cp backend/.env.example backend/.env    # then add your key
@@ -78,9 +82,13 @@ flowchart LR
 
 | Step | Sarvam service |
 | --- | --- |
+| Write down what you ask for, with your helpers' names spelled right | Dictate |
 | Turn your sentence into a plan | `sarvam-105b` |
+| Speak as the caller and the helpers, in Marathi, Hindi and Kannada | Bulbul, `bulbul:v4-flash` |
+| Write down a spoken reply | Saaras, `saaras:v4` |
 | Judge if they really agreed | `sarvam-prism` |
 | Read the day and time in the reply | `sarvam-105b` |
+| Show the reply in English | Mayura, `mayura:v1` |
 | Real phone calls | Voice Agents, not built yet |
 
 | Where | What |
@@ -88,6 +96,7 @@ flowchart LR
 | [backend/app/task.py](backend/app/task.py) | The call flow and every rule about calling people. No model or network code, so every path is tested |
 | [backend/app/verdict.py](backend/app/verdict.py) | Is it really a yes? |
 | [backend/app/plan.py](backend/app/plan.py) | One sentence to a plan |
+| [backend/app/voice.py](backend/app/voice.py) | Who sounds like what, and the saved voices |
 | [backend/app/store.py](backend/app/store.py) | Tasks in Postgres, or in memory |
 | [web/lib/useFlow.ts](web/lib/useFlow.ts) | What happens between "what do you need" and "sorted" |
 | [web/lib/stage.ts](web/lib/stage.ts) | The brick house, in Three.js |
@@ -113,7 +122,14 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 - With a database, simulated tasks are deleted after 7 days. If nobody has used the app for a while,
   that happens when it next wakes up. Without a database, they are gone after a restart.
 - Only our own scripts run in the page, and other websites can't frame it or send requests to it.
-- Requests and replies are sent to Sarvam. Please don't type real phone numbers or private things.
+- Voice and translation have their own daily limit in rupees. After that you can still type.
+- Nobody can make the app say their own words. It only speaks the lines of the call.
+- In a call the microphone opens by itself after the question. The first time, your browser asks if
+  that is OK. If you say no, you can type, and it doesn't ask by itself again until you reload the
+  page. It closes when you stop talking or start typing. If nobody talks, nothing is sent. With the
+  sound off it never opens by itself.
+- Requests, replies and recordings are sent to Sarvam. We don't keep recordings. Please don't share
+  real phone numbers or private things.
 
 ## Limits
 
@@ -190,4 +206,5 @@ cd web && npm test
 
 Tests never call anyone and never spend credits. Set `TEST_DATABASE_URL` to an empty Postgres on
 your own computer to test with that too. To try the real models on the example replies, which
-spends a little credit: `uv run python -m scripts.check_live replies`.
+spends a little credit: `uv run python -m scripts.check_live replies`. If you change a line of the
+sample story, record its voice again with `uv run python -m scripts.save_clips`.
