@@ -1,3 +1,4 @@
+import base64
 import os
 
 # These win over backend/.env, so a test can never use your real key or your real database.
@@ -72,9 +73,20 @@ class FakeClient:
         contradiction: float = 0.0,
         other_time: float = 0.0,
         no_more_calls: float = 0.0,
+        heard: str = "",
+        english: str = "",
     ):
         self.chat_requests: list[dict] = []
         self.decision_requests: list[dict] = []
+        # Speaking, listening and translating.
+        self.voice_requests: list[dict] = []
+
+        def voice(**answer):
+            async def respond(**kwargs):
+                self.voice_requests.append(kwargs)
+                return SimpleNamespace(**answer)
+
+            return respond
 
         async def completions_v2(**kwargs):
             self.chat_requests.append(kwargs)
@@ -96,6 +108,12 @@ class FakeClient:
 
         self.chat = SimpleNamespace(completions_v2=completions_v2)
         self.decisions = SimpleNamespace(create=create)
+        spoken = base64.b64encode(b"new mp3").decode()
+        self.text_to_speech = SimpleNamespace(convert=voice(audios=[spoken]))
+        self.speech_to_text = SimpleNamespace(transcribe=voice(transcript=heard))
+        self.text = SimpleNamespace(translate=voice(translated_text=english))
+        usage = SimpleNamespace(audio_duration_s=4.0)
+        self.dictate = SimpleNamespace(transcribe=voice(text=heard, usage=usage))
 
 
 @pytest.fixture

@@ -50,8 +50,8 @@ class Store(Protocol):
     def change(self, task_id: str) -> AbstractAsyncContextManager[Task]:
         """Lock the task, let the caller change it, then save it."""
 
-    async def count_uses(self, names: list[str], until: datetime) -> list[int]:
-        """Add one to each counter and return the new totals. They are forgotten after `until`."""
+    async def count_uses(self, names: list[str], until: datetime, amount: int = 1) -> list[int]:
+        """Add to each counter and return the new totals. They are forgotten after `until`."""
 
     async def stop_calling(self, helper: Helper) -> None:
         """The helper asked for no more calls. This is kept for good."""
@@ -87,9 +87,9 @@ class MemoryStore:
         yield task
         self._save(task)
 
-    async def count_uses(self, names: list[str], until: datetime) -> list[int]:
+    async def count_uses(self, names: list[str], until: datetime, amount: int = 1) -> list[int]:
         for name in names:
-            self._uses[name] = self._uses.get(name, 0) + 1
+            self._uses[name] = self._uses.get(name, 0) + amount
             self._uses.move_to_end(name)
         while len(self._uses) > self.MAX_COUNTERS:
             self._uses.popitem(last=False)
@@ -143,14 +143,15 @@ class PostgresStore:
                 (_to_json(task), task_id),
             )
 
-    async def count_uses(self, names: list[str], until: datetime) -> list[int]:
+    async def count_uses(self, names: list[str], until: datetime, amount: int = 1) -> list[int]:
         # Always in the same order, so two requests can't wait for each other forever.
         async with self._pool.connection() as db:
             rows = await db.execute(
                 "INSERT INTO uses (name, uses, until) "
-                "SELECT name, 1, %s FROM unnest(%s::text[]) AS name ORDER BY name "
-                "ON CONFLICT (name) DO UPDATE SET uses = uses.uses + 1 RETURNING name, uses",
-                (until, names),
+                "SELECT name, %s, %s FROM unnest(%s::text[]) AS name ORDER BY name "
+                "ON CONFLICT (name) DO UPDATE SET uses = uses.uses + EXCLUDED.uses "
+                "RETURNING name, uses",
+                (amount, until, names),
             )
             totals = dict(await rows.fetchall())
         return [totals[name] for name in names]

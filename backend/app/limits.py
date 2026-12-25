@@ -5,6 +5,7 @@ with saved answers. If we can't count, we don't ask Sarvam either.
 """
 
 import hmac
+import math
 from datetime import datetime, timedelta
 from ipaddress import ip_address, ip_network
 from typing import Annotated
@@ -18,6 +19,7 @@ from app.when import now_ist
 
 TOO_FAST = "That was a lot at once. Please wait a minute and try again."
 STILL_WORKS = "The sample request and the scripted answers still work."
+VOICE_USED_UP = "Voice is used up for today. You can still type."
 
 
 class LimitReached(SarvamError):
@@ -53,6 +55,18 @@ class Limits:
         [everyone] = await self._store.count_uses([f"live {self._today}"], self._until)
         if everyone > self._settings.live_per_day_for_everyone:
             raise LimitReached(f"GharSet has used all its live tries for today. {STILL_WORKS}")
+
+    async def spend_on_voice(self, rupees: float) -> None:
+        """Right before we speak, listen or translate. Counted in paise, rounded up."""
+        paise = math.ceil(rupees * 100)
+        [mine] = await self._store.count_uses(
+            [f"voice {self._today} {self._visitor}"], self._until, paise
+        )
+        if mine > self._settings.voice_rupees_per_day * 100:
+            raise LimitReached(VOICE_USED_UP)
+        [everyone] = await self._store.count_uses([f"voice {self._today}"], self._until, paise)
+        if everyone > self._settings.voice_rupees_per_day_for_everyone * 100:
+            raise LimitReached(VOICE_USED_UP)
 
 
 def fingerprint(address: str, settings: Settings) -> str:

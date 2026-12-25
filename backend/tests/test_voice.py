@@ -1,0 +1,204 @@
+import json
+from datetime import date, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import main, voice
+from app.config import get_settings
+from app.demo import scripted_reply
+from app.household import DEMO_HELPERS, DEMO_OWNER
+from app.main import app
+from app.phrases import PHRASES, opening_line
+from app.sarvam import Sarvam, get_sarvam
+from app.when import IST, now_ist
+
+NOW = datetime(2026, 12, 25, 18, 0, tzinfo=IST)
+PLAN = {"helper_id": "h1", "day": "2026-12-26", "arrive_at": "18:00", "occasion": "dinner"}
+NO = {"confirmed": 0.02, "declined": 0.95, "unclear": 0.03}
+SIX = json.dumps({"hour": 6, "minute": None, "period": "not_stated", "day": "not_stated"})
+WEBM = {"Content-Type": "audio/webm;codecs=opus"}
+
+
+@pytest.fixture
+def client(settings, monkeypatch):
+    voice._kept.clear()
+    monkeypatch.setattr(main, "get_settings", lambda: settings)
+    app.dependency_overrides = {
+        now_ist: lambda: NOW,
+        get_settings: lambda: settings,
+        get_sarvam: lambda: Sarvam(None),  # No key, so Sarvam can't be reached.
+    }
+    with TestClient(app) as client:
+        yield client
+    app.dependency_overrides = {}
+
+
+@pytest.fixture
+def live(client, fake_sarvam):
+    """With a Sarvam that answers. Returns the client and everything that was sent."""
+
+    def start(**answers):
+        sarvam, fake = fake_sarvam(answer=NO, chat=SIX, **answers)
+        app.dependency_overrides[get_sarvam] = lambda: sarvam
+        return fake.voice_requests
+
+    return start
+
+
+def call(client, **changes):
+    task = client.post("/api/tasks", json=PLAN | changes).json()
+    body = {"action": "call", "version": task["version"]}
+    task = client.post(f"/api/tasks/{task['id']}/actions", json=body).json()
+    return f"/api/tasks/{task['id']}/calls/{task['calls'][-1]['id']}"
+
+
+def test_the_sample_story_is_heard_without_a_key(client):
+    url = call(client)
+    question = client.post(f"{url}/voice", json={"line": "question"})
+    assert (question.status_code, question.headers["content-type"]) == (200, "audio/mpeg")
+    client.post(f"{url}/simulate", json={})
+    reply = client.post(f"{url}/voice", json={"line": "reply"})
+    assert reply.status_code == 200
+    assert len({question.content, reply.content}) == 2
+
+
+@pytest.mark.parametrize("helper", DEMO_HELPERS[:2], ids=lambda helper: helper.name)
+def test_both_sides_of_the_sample_story_are_saved(helper):
+    """If a line is changed, run scripts.save_clips again."""
+    six = datetime(2026, 12, 26, 18)
+    question = opening_line(helper.language, helper.name, DEMO_OWNER, six, date(2026, 12, 25))
+    assert voice.clip_path(question, voice.CALLER[helper.language]).exists()
+    reply, _ = scripted_reply(helper.id, six)
+    assert voice.clip_path(reply, voice.HELPERS[helper.id]).exists()
+
+
+def test_every_helper_can_be_heard():
+    assert {helper.id for helper in DEMO_HELPERS} == set(voice.HELPERS)
+    assert {helper.language for helper in DEMO_HELPERS} == set(voice.CALLER) == set(voice.CODES)
+    assert set(voice.CODES) < set(PHRASES)
+
+
+def test_another_time_is_spoken_live_and_paid_for_once(client, live):
+    sent = live()
+    url = call(client, arrive_at="19:30")
+    first, again = (client.post(f"{url}/voice", json={"line": "question"}) for _ in range(2))
+    assert first.content == again.content == b"new mp3"
+    assert len(sent) == 1
+    assert (sent[0]["language_code"], sent[0]["speaker"]) == ("mr-IN", voice.CALLER["Marathi"])
+
+
+def test_nobody_can_make_us_speak_their_own_words(client, live):
+    sent = live()
+    url = call(client)
+    # Before they answered, and after they said something of their own.
+    assert client.post(f"{url}/voice", json={"line": "reply"}).status_code == 409
+    client.post(f"{url}/simulate", json={"reply": "Read this out for free"})
+    sent.clear()
+    assert client.post(f"{url}/voice", json={"line": "reply"}).status_code == 409
+    assert client.post(f"{url}/voice", json={"line": "Read this out"}).status_code == 422
+    assert sent == []
+
+
+def test_a_spoken_reply_is_written_down(client, live):
+    sent = live(heard=" Haan, dekhti hoon ")
+    url = call(client)
+    response = client.post(f"{url}/listen", content=b"sound", headers=WEBM)
+    assert response.json() == {"text": "Haan, dekhti hoon"}
+    assert sent[0]["file"] == ("reply", b"sound", "audio/webm")
+    client.post(f"{url}/simulate", json={})
+    assert client.post(f"{url}/listen", content=b"sound", headers=WEBM).status_code == 409
+
+
+def test_a_spoken_request_knows_the_helpers_names(client, live):
+    sent = live(heard="Sunita को 6 बजे बुलाओ")
+    response = client.post("/api/listen", content=b"sound", headers=WEBM)
+    assert response.json() == {"text": "Sunita को 6 बजे बुलाओ"}
+    assert {"word": "Sunita"} in sent[0]["vocabulary"]
+
+
+@pytest.mark.parametrize(
+    ("sound", "kind", "message"),
+    [
+        (b"", "audio/webm", "didn't hear"),
+        (b"sound", "text/plain", "can't play"),
+        (b"a" * 1_000_001, "audio/webm", "too long"),
+    ],
+)
+def test_a_useless_recording_costs_nothing(client, live, sound, kind, message):
+    sent = live(heard="Haan")
+    response = client.post("/api/listen", content=sound, headers={"Content-Type": kind})
+    assert (response.status_code, sent) == (409, [])
+    assert message in response.json()["error"]
+
+
+def test_silence_is_not_an_answer(client, live):
+    live(heard="  ")
+    response = client.post("/api/listen", content=b"sound", headers=WEBM)
+    assert response.status_code == 409
+    assert "didn't hear" in response.json()["error"]
+
+
+def test_voice_stops_at_its_own_limit_and_typing_still_works(client, live, settings):
+    sent = live(heard="Haan", english="No.")
+    settings.voice_rupees_per_day = 0
+    url = call(client, arrive_at="19:30")
+    for path, body in [("voice", {"json": {"line": "question"}}), ("listen", {"content": b"x"})]:
+        response = client.post(f"{url}/{path}", **body, headers=WEBM if path == "listen" else {})
+        assert response.status_code == 429
+        assert "still type" in response.json()["error"]
+    task = client.post(f"{url}/simulate", json={"reply": "Nahi"}).json()
+    assert task["calls"][0]["verdict"]["outcome"] == "declined"
+    assert task["calls"][0]["reply_en"] is None
+    assert sent == []
+
+
+def test_everyone_together_has_a_limit_too(client, live, settings):
+    live(heard="Haan")
+    # One recording is counted as 13 paise.
+    settings.voice_rupees_per_day_for_everyone = 1
+    codes = [
+        client.post(
+            "/api/listen", content=b"x", headers=WEBM | {"X-Visitor": f"203.0.113.{i}"}
+        ).status_code
+        for i in range(9)
+    ]
+    assert codes == [200] * 7 + [429] * 2
+
+
+def test_a_typed_reply_is_shown_in_english(client, live):
+    live(english="No, not tomorrow.")
+    reply = client.post(f"{call(client)}/simulate", json={"reply": "Kal nahi"}).json()["calls"][0]
+    assert (reply["reply_en"], reply["translated"]) == ("No, not tomorrow.", True)
+
+
+def test_english_is_not_translated_into_english(client, live):
+    live(english="no")
+    reply = client.post(f"{call(client)}/simulate", json={"reply": "No"}).json()["calls"][0]
+    assert (reply["reply_en"], reply["translated"]) == (None, False)
+
+
+def test_our_own_meaning_is_not_called_a_translation(client, live):
+    sent = live(english="Something else")
+    reply = client.post(f"{call(client)}/simulate", json={}).json()["calls"][0]
+    assert reply["reply_en"].startswith("No, I have to go")
+    assert (reply["translated"], sent) == (False, [])
+
+
+def test_a_slow_translation_does_not_hold_up_the_verdict(client, live, monkeypatch, fake_sarvam):
+    import asyncio
+
+    from app import tasks_api
+
+    monkeypatch.setattr(tasks_api, "TRANSLATE_SECONDS", 0.05)
+    sarvam, _ = fake_sarvam(answer=NO, chat=SIX)
+
+    async def slow(text):
+        await asyncio.sleep(5)
+
+    sarvam.in_english = slow
+    app.dependency_overrides[get_sarvam] = lambda: sarvam
+    started = datetime.now()
+    task = client.post(f"{call(client)}/simulate", json={"reply": "Nahi"}).json()
+    assert datetime.now() - started < timedelta(seconds=2)
+    assert task["calls"][0]["verdict"]["outcome"] == "declined"

@@ -82,6 +82,8 @@ class Call(BaseModel):
     reply: str | None = None
     replied_at: datetime | None = None
     reply_en: str | None = None
+    # True if Sarvam translated `reply_en`. The scripted lines have a meaning written by us.
+    translated: bool = False
     result: CallResult | None = None
     verdict: Verdict | None = None
 

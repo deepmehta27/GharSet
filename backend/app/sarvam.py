@@ -1,5 +1,6 @@
 """The only place that talks to Sarvam's model APIs."""
 
+import base64
 import json
 import logging
 from functools import lru_cache
@@ -15,9 +16,15 @@ log = logging.getLogger("gharset.sarvam")
 
 CHAT_MODEL = "sarvam-105b"
 DECISION_MODEL = "sarvam-prism"
+SPEAKING_MODEL = "bulbul:v4-flash"
+LISTENING_MODEL = "saaras:v4"
+TRANSLATION_MODEL = "mayura:v1"
 
 # Rupees per 1 million tokens, from docs.sarvam.ai pricing on 25 Dec 2026.
 RATES = {CHAT_MODEL: (10.0, 25.0), DECISION_MODEL: (4.0, 0.0)}
+
+RUPEES_PER_CHARACTER = 0.002  # Speaking and translating
+RUPEES_PER_MINUTE = 0.5  # Listening, with Saaras or Dictate
 
 # One retry at most, so a bad moment never turns into a loop of paid calls.
 REQUEST_OPTIONS = {"max_retries": 1, "timeout_in_seconds": 30}
@@ -88,6 +95,77 @@ class Sarvam:
             raise _friendly(error) from None
         self._log_cost(DECISION_MODEL, response.usage, "input_tokens", "output_tokens")
         return response.answers
+
+    async def speak(self, text: str, language: str, voice: str) -> bytes:
+        """Bulbul reads the text aloud. Returns an MP3."""
+        self._need_key()
+        try:
+            response = await self._client.text_to_speech.convert(
+                model=SPEAKING_MODEL,
+                text=text,
+                language_code=language,
+                speaker=voice,
+                output_audio_codec="mp3",
+                request_options=REQUEST_OPTIONS,
+            )
+        except (ApiError, httpx.HTTPError) as error:
+            raise _friendly(error) from None
+        self._log_rupees(SPEAKING_MODEL, len(text) * RUPEES_PER_CHARACTER)
+        return base64.b64decode(response.audios[0])
+
+    async def hear(self, audio: bytes, kind: str) -> str:
+        """Saaras writes down what was said, word for word, in any of its languages."""
+        self._need_key()
+        try:
+            response = await self._client.speech_to_text.transcribe(
+                model=LISTENING_MODEL,
+                file=("reply", audio, kind),
+                mode="transcribe",
+                language_code="unknown",
+                request_options=REQUEST_OPTIONS,
+            )
+        except (ApiError, httpx.HTTPError) as error:
+            raise _friendly(error) from None
+        self._log_rupees(LISTENING_MODEL, None)
+        return response.transcript.strip()
+
+    async def take_dictation(self, audio: bytes, kind: str, names: list[str]) -> str:
+        """Dictate writes what the user meant: no "um", times in digits, our helpers' names."""
+        self._need_key()
+        try:
+            response = await self._client.dictate.transcribe(
+                file=("request", audio, kind),
+                mode="codemix",
+                language_code="auto",
+                vocabulary=[{"word": name} for name in names],
+                request_options=REQUEST_OPTIONS,
+            )
+        except (ApiError, httpx.HTTPError) as error:
+            raise _friendly(error) from None
+        self._log_rupees("dictate", response.usage.audio_duration_s / 60 * RUPEES_PER_MINUTE)
+        return response.text.strip()
+
+    async def in_english(self, text: str) -> str:
+        self._need_key()
+        try:
+            response = await self._client.text.translate(
+                model=TRANSLATION_MODEL,
+                input=text,
+                source_language_code="auto",
+                target_language_code="en-IN",
+                mode="modern-colloquial",
+                request_options=REQUEST_OPTIONS,
+            )
+        except (ApiError, httpx.HTTPError) as error:
+            raise _friendly(error) from None
+        self._log_rupees(TRANSLATION_MODEL, len(text) * RUPEES_PER_CHARACTER)
+        return response.translated_text.strip()
+
+    def _log_rupees(self, model: str, rupees: float | None) -> None:
+        """Saaras doesn't say how long the recording was, so there the cost is unknown."""
+        self.requests += 1
+        self.rupees += rupees or 0
+        log.info("%s cost=%s", model, "unknown" if rupees is None else f"Rs {rupees:.5f}")
 
 
 def _friendly(error: Exception) -> SarvamError:
