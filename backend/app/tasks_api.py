@@ -1,6 +1,7 @@
 """The task endpoints: approve a plan, press a button, and play the helper in a simulated call."""
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date, datetime, time, timedelta
@@ -8,6 +9,7 @@ from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends
+from psycopg import Error
 from pydantic import BaseModel, Field, field_validator
 
 from app.config import Settings, get_settings
@@ -32,6 +34,7 @@ from app.text import Text
 from app.verdict import Verdict, judge_reply
 from app.when import now_ist
 
+log = logging.getLogger("gharset.tasks")
 router = APIRouter(prefix="/api/tasks")
 
 StoreDep = Annotated[Store, Depends(get_store)]
@@ -167,8 +170,12 @@ async def still_here(store: Store, task_id: str, call_id: str) -> AsyncIterator[
     async def say_so() -> None:
         while True:
             await asyncio.sleep(STILL_HERE_SECONDS)
-            async with store.change(task_id) as task:
-                find_call(task, call_id).replied_at = now_ist()
+            try:
+                async with store.change(task_id) as task:
+                    find_call(task, call_id).replied_at = now_ist()
+            except Error as error:
+                # Try again next time. If we went quiet now, the reply could be paid for twice.
+                log.warning("Could not say still here: %s", type(error).__name__)
 
     saying = asyncio.create_task(say_so())
     try:

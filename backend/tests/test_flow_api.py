@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from psycopg import OperationalError
 
 from app import main, tasks_api
 from app.config import get_settings
@@ -149,6 +150,30 @@ def test_a_slow_judge_keeps_its_place(client, monkeypatch):
     task = press(client, task, "call").json()
     assert simulate(client, task, reply="Nahi").status_code == 503
     assert seen == sorted(seen) and len(set(seen)) >= 3
+
+
+def test_one_failed_write_does_not_make_the_judge_look_gone(client, monkeypatch):
+    store = app.state.store
+    working, seen, failed = store.change, [], []
+
+    async def slow(*args):
+        def fails_once(task_id):
+            monkeypatch.setattr(store, "change", working)
+            failed.append(task_id)
+            raise OperationalError("away for a moment")
+
+        monkeypatch.setattr(store, "change", fails_once)
+        for _ in range(4):
+            await asyncio.sleep(0.05)
+            seen.append((await store.get(task["id"])).calls[0].replied_at)
+        raise SarvamError("Too slow")
+
+    monkeypatch.setattr(tasks_api, "judge_reply", slow)
+    monkeypatch.setattr(tasks_api, "STILL_HERE_SECONDS", 0.03)
+    task = client.post("/api/tasks", json=PLAN).json()
+    task = press(client, task, "call").json()
+    assert simulate(client, task, reply="Nahi").status_code == 503
+    assert len(failed) == 1 and len(set(seen)) >= 2
 
 
 def test_sarvam_that_never_answers_does_not_hold_the_call(client, monkeypatch):
