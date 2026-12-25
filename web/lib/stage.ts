@@ -263,18 +263,20 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
 
   function step(delta: number): void {
     time += delta;
+    // With reduced motion nothing eases or drifts. It is simply there.
+    const ease = (speed: number) => (calm ? 1 : Math.min(1, delta * speed));
     const sinceChange = time - changedAt;
     const inCall = scene.walls === "call";
-    const target = !inCall
+    const target = !inCall || calm
       ? 0
       : scene.sound === "ringing"
         ? ringingTone(sinceChange)
         : scene.sound === "talking"
           ? 0.45 + 0.4 * Math.sin(time * 5.3) * Math.sin(time * 2.1)
           : 0.12;
-    loudness += (target - loudness) * Math.min(1, delta * 12);
-    light += ((scene.lit && sinceChange > 1.3 ? 1 : 0) - light) * Math.min(1, delta * 3);
-    night += ((scene.dark ? 1 : 0) - night) * Math.min(1, delta * 2.2);
+    loudness += (target - loudness) * ease(12);
+    light += ((scene.lit && (calm || sinceChange > 1.3) ? 1 : 0) - light) * ease(3);
+    night += ((scene.dark ? 1 : 0) - night) * ease(2.2);
 
     bodies.forEach((body, index) => {
       if (sinceChange > body.delay || calm) body.pose = scene[body.brick.part];
@@ -304,9 +306,10 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     lamp.intensity = light * 26;
     spill.intensity = light * 9;
     glass.color.copy(UNLIT).lerp(AMBER, light);
-    glass.opacity += ((scene.walls === "set" && sinceChange > 0.9 ? 1 : 0) - glass.opacity) * 0.1;
+    const glazed = scene.walls === "set" && (calm || sinceChange > 0.9);
+    glass.opacity += ((glazed ? 1 : 0) - glass.opacity) * ease(6);
 
-    lean.lerp(pointer, Math.min(1, delta * 3));
+    lean.lerp(pointer, ease(3));
     house.rotation.y = calm ? 0 : Math.sin(time * 0.22) * 0.07 + lean.x * 0.12;
     facing.setFromAxisAngle(Y, Math.atan2(camera.position.x, camera.position.z));
     renderer.render(world, camera);
