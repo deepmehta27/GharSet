@@ -176,6 +176,15 @@ async def open_store(database_url: str) -> AsyncIterator[Store]:
     if not database_url:
         yield MemoryStore()
         return
+
+    async def check(db) -> None:
+        try:
+            await AsyncConnectionPool.check_connection(db)
+        except Error:
+            # The others probably died with it. Trying them one by one would take too long.
+            await pool.drain()
+            raise
+
     pool = AsyncConnectionPool(
         database_url,
         min_size=1,
@@ -183,7 +192,7 @@ async def open_store(database_url: str) -> AsyncIterator[Store]:
         timeout=10,
         open=False,
         # A database that went to sleep closes its connections. Check before using one.
-        check=AsyncConnectionPool.check_connection,
+        check=check,
         kwargs={
             # Neon's pooled address gives every transaction another connection, so prepare nothing.
             "prepare_threshold": None,

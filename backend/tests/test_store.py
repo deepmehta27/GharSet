@@ -4,6 +4,7 @@ from datetime import date, datetime, time, timedelta
 import psycopg
 import pytest
 from psycopg import errors
+from psycopg_pool import AsyncConnectionPool
 
 from app import store as store_module
 from app.household import DEMO_HELPERS
@@ -95,6 +96,33 @@ async def test_postgres_keeps_tasks_and_forgets_old_demos(app_url, owner_db):
         assert await store.not_to_call(SUNITA.household_id) == {SUNITA.id}
         with pytest.raises(TaskNotFound):
             await store.get(old.id)
+
+
+async def test_one_dead_connection_clears_out_the_others(app_url, owner_db, monkeypatch):
+    dead = []
+    check_connection = AsyncConnectionPool.check_connection
+
+    async def counted(db):
+        try:
+            await check_connection(db)
+        except psycopg.Error:
+            dead.append(db)
+            raise
+
+    monkeypatch.setattr(AsyncConnectionPool, "check_connection", counted)
+    async with open_store(app_url) as store:
+        task = await store.add(a_task())
+        # Hold a few at once, so there really are several.
+        connections = [store._pool.connection() for _ in range(5)]
+        await asyncio.gather(*(c.__aenter__() for c in connections))
+        await asyncio.gather(*(c.__aexit__(None, None, None) for c in connections))
+        owner_db.execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'gharset_app'"
+        )
+
+        assert await store.get(task.id) == task
+        # In real life each dead one can cost 3 seconds, so one visitor must not meet them all.
+        assert len(dead) == 1
 
 
 async def test_old_demos_are_also_forgotten_while_running(app_url, owner_db, monkeypatch):
