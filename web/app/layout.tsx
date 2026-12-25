@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Anek_Devanagari, Anek_Kannada, Anek_Latin } from "next/font/google";
+import { connection } from "next/server";
 import type { ReactNode } from "react";
 
 import "./globals.css";
@@ -17,7 +18,9 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
-export default function Layout({ children }: { children: ReactNode }) {
+export default async function Layout({ children }: { children: ReactNode }) {
+  // Build the page for each visit, so its scripts can carry that visit's code. See proxy.ts.
+  await connection();
   return (
     <html lang="en" className={`${latin.variable} ${devanagari.variable} ${kannada.variable}`}>
       <body>{children}</body>

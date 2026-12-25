@@ -1,0 +1,7 @@
+# Keys and passwords never go into an image.
+.env*
+**/.env*
+node_modules
+.next
+tests
+*.tsbuildinfo

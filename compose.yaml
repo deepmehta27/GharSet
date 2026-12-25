@@ -1,0 +1,48 @@
+# Everything GharSet needs: docker compose up --build
+#
+# Without any setup it runs in demo mode and keeps tasks in memory. With DATABASE_URL in
+# backend/.env it uses that database. See "Connect a database" in the README.
+
+services:
+  # Makes the tables and the app's limited login, then stops.
+  # It is the only one that ever gets the database owner's address.
+  setup:
+    build: backend
+    command: python -m app.setup_database
+    env_file:
+      - { path: backend/.env, required: false }
+      - { path: backend/.env.owner, required: false }
+
+  backend:
+    build: backend
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    env_file:
+      - { path: backend/.env, required: false }
+    # No port here: only the web app can reach the backend.
+    healthcheck:
+      test: python -c "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 10s
+      start_period: 40s
+      start_interval: 1s
+    <<: &locked
+      restart: unless-stopped
+      read_only: true
+      tmpfs: /tmp
+      cap_drop: [ALL]
+      security_opt: ["no-new-privileges:true"]
+
+  web:
+    build: web
+    depends_on:
+      backend: { condition: service_healthy }
+    # The web app gets no keys and no database address.
+    environment:
+      BACKEND_URL: http://backend:8000
+      # Only when hosting. See web/.env.example.
+      VISITOR_HEADER: ${VISITOR_HEADER:-}
+      VISITOR_FROM_END: ${VISITOR_FROM_END:-1}
+    ports:
+      # Only this computer can open it.
+      - "127.0.0.1:${PORT:-3000}:3000"
+    <<: *locked

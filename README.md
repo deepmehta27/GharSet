@@ -1,131 +1,178 @@
 # GharSet
 
-A voice agent for homes that depend on a cook, maid or driver.
-
-You say what you need once, in your language. GharSet phones your helper in
-theirs. If they can't come, it asks you, then calls your backup.
-
-Built for the Sarvam Year-End Hackathon, Stop Procrastinating track.
-
-## Status
-
-Day 1. The whole flow works in the web app with **simulated** calls: read the
-request, call, judge the reply, ask you, call the backup. It does not make real
-phone calls yet. Nothing below is built until it is ticked.
-
-- [x] Backend skeleton with a health check
-- [x] Turn one request into a plan (Sarvam 105B)
-- [x] Judge if the helper really agreed (Sarvam Prism)
-- [ ] Accuracy report on 30 replies the prompts were not tuned on
-- [x] Demo mode with simulated calls
-- [x] Backup flow
-- [ ] Real phone calls (Sarvam Voice Agents)
-- [x] Web app
-- [ ] Live link
+**Say what your home needs. GharSet calls your cook, maid or driver in their language, works
+out if they really said yes, and asks you before calling the backup.**
 
 ![Dinner sorted. Rekha, 6 PM, confirmed.](docs/sorted.png)
 
-_A simulated call in demo mode, with an answer saved from a real run._
+You have 4 people coming for dinner. You keep putting off the call to your cook, because if she
+can't come you have to start again with someone else. With GharSet you say it once:
 
-## The house shows the answer
+> Kal 4 log dinner pe hain, Sunita ko bol do 6 baje aaye
 
-The 3D house is made of loose bricks, and each check holds up one part of it. The
-floor sets when there is no contradiction, the walls when it is a clear yes, and the
-roof when the day and time are right. So "haan haan" gives you walls without a roof,
-"6 nahi, 7 baje" leaves the roof hanging off to one side, and a no brings it all
-down. Only a real yes finishes the house and lights the window.
+GharSet shows you the plan and calls Sunita in Marathi. She can't come, so it asks, "Call Rekha,
+your backup?" You tap yes. _Dinner sorted. Rekha, 6 PM, confirmed._
+
+Built for the Sarvam Year-End Hackathon, Stop Procrastinating track.
+
+> [!NOTE]
+> Calls are **simulated** for now. No phone rings, and you play the helper by typing the reply.
+> Live Sarvam models read your request and judge the reply. Real phone calls come next.
+
+## Try it
+
+You need [Docker](https://docs.docker.com/get-docker/).
+
+```bash
+docker compose up --build
+```
+
+Open http://localhost:3000 and tap the first sample request. Without a key, the sample request
+and the scripted answers work with answers saved from a real run, and are marked "saved answer".
+
+To type your own requests and replies, add a [Sarvam API key](https://dashboard.sarvam.ai):
+
+```bash
+cp backend/.env.example backend/.env    # then add your key
+```
+
+Then play Sunita, and try to get a "confirmed" out of a vague answer.
 
 ## When is a yes really a yes?
 
-"Haan, dekhti hoon" sounds like a yes. It isn't one. GharSet says **confirmed**
-only when all three checks pass:
+"Haan, dekhti hoon" sounds like a yes. It isn't one. The 3D house shows what GharSet understood:
+each check holds up one part of it, and only a real yes finishes the house and lights the window.
 
-1. Sarvam Prism is at least 85% sure the reply is a clear yes.
-2. Prism finds no contradiction, like "haan aaungi... nahi, gaon jaana hai".
-3. The helper said the time back, plain code finds the day and time match, and
-   Prism agrees that they didn't offer another time.
+![Four replies and the house for each: unclear, another time, no, and a real yes](docs/answers.jpg)
 
-| Helper says (asked for 6 PM) | Result |
+_Real answers from Sarvam Prism, to replies typed in the app._
+
+It says **confirmed** only when all three checks pass:
+
+| Check | Who checks it | Part of the house |
+| --- | --- | --- |
+| No contradiction, like "haan aaungi... nahi, gaon jaana hai" | Sarvam Prism | Floor |
+| At least 85% sure it is a clear yes | Sarvam Prism | Walls |
+| They said the time back, and it is the right day and time | Sarvam 105B reads it, plain code compares it, Prism has to agree | Roof |
+
+So a bare "haan haan" stays unclear, because no time was said back.
+
+**We don't take the model's word for it.** In early runs, Sarvam 105B copied our own "6 baje"
+into a bare "haan haan", and once read "8 बजे" as 6. Now it never sees the time we asked for, it
+has to quote the words it read, and code drops anything that isn't in the reply.
+
+## How it works
+
+```mermaid
+flowchart LR
+    you([You]) -- "one sentence" --> plan["Plan<br/><small>sarvam-105b</small>"]
+    plan -- "you approve" --> call["Call the helper<br/><small>simulated for now</small>"]
+    call -- "their reply" --> judge{"Really a yes?<br/><small>sarvam-prism + sarvam-105b</small>"}
+    judge -- "yes" --> done([Sorted])
+    judge -- "no" --> ask["Call the backup?"]
+    judge -- "unclear, or another time" --> choose["You decide"]
+    ask -- "you approve" --> call
+    choose --> call
+    choose --> done
+```
+
+| Step | Sarvam service |
 | --- | --- |
-| Ho, 6 vajta yete | Confirmed |
-| 6 nahi, 7 baje aaungi | Other time, ask the user |
-| Haan aaungi... nahi, kal toh gaon jaana hai | Declined |
-| Haan, dekhti hoon | Unclear |
-| Haan haan | Unclear, no time said back |
+| Turn your sentence into a plan | `sarvam-105b` |
+| Judge if they really agreed | `sarvam-prism` |
+| Read the day and time in the reply | `sarvam-105b` |
+| Real phone calls | Voice Agents, not built yet |
 
-Sarvam 105B only reads out the time in the reply, and we don't take its word for
-it. In early runs it copied our own "6 baje" into a bare "haan haan", and once read
-"8 बजे" as 6. So now it never sees the time we asked for, it has to quote the words
-it read, and code drops anything that isn't in the reply. If it and Prism disagree,
-the answer is unclear.
+| Where | What |
+| --- | --- |
+| [backend/app/task.py](backend/app/task.py) | The call flow and every rule about calling people. No model or network code, so every path is tested |
+| [backend/app/verdict.py](backend/app/verdict.py) | Is it really a yes? |
+| [backend/app/plan.py](backend/app/plan.py) | One sentence to a plan |
+| [backend/app/store.py](backend/app/store.py) | Tasks in Postgres, or in memory |
+| [web/lib/useFlow.ts](web/lib/useFlow.ts) | What happens between "what do you need" and "sorted" |
+| [web/lib/stage.ts](web/lib/stage.ts) | The brick house, in Three.js |
+
+FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https://motion.dev).
 
 ## Rules for calling people
 
 - You approve every call. A backup is never called on its own.
-- Only helpers who agreed to calls are called, and never again in that task once
-  they ask us to stop.
+- Only helpers who agreed to calls are called. If one asks us to stop, we stop.
 - At most 2 calls per helper for one task.
 - Real calls only between 8 AM and 9 PM, Indian time.
 - The caller says it is an AI and who it is calling for.
-- A double tap or a repeated call result never places a second call.
+- A double tap, a lost connection or a repeated result never places a second call.
 
-These live in [backend/app/task.py](backend/app/task.py), which has no model or
-network code in it, so every path is tested.
+## Safety and privacy
 
-## Run the backend
+- Keys stay on the server. The web app and its container never get them.
+- The app's database login can't create tables, and can't take anyone off the "don't call me
+  again" list. The owner's login is only used for setup, and the app refuses to start with it.
+- Live requests are limited per visitor and per day. If we can't count, we don't ask Sarvam.
+- We don't store visitor addresses, only a keyed code for each one.
+- With a database, simulated tasks are deleted after 7 days. Without one, they are only kept in
+  memory and are gone after a restart.
+- Only our own scripts run in the page, and other websites can't frame it or send requests to it.
+- Requests and replies are sent to Sarvam. Please don't type real phone numbers or private things.
 
-You need [uv](https://docs.astral.sh/uv/). It installs Python 3.12 for you.
+## Limits
 
-```bash
-cd backend
-cp .env.example .env    # then add your Sarvam API key
-uv sync
-uv run uvicorn app.main:app --reload
-```
+- No real phone calls yet, and one made-up home with four made-up helpers.
+- We can't give an accuracy number yet. The prompts were tuned on
+  [13 replies](backend/evals/replies_dev.json). A report on 30 other replies is next.
+- A no with another day in it, like "kal nahi, parso aaungi", is sometimes read as a plain no.
+  Then GharSet offers the backup and you don't see the other day.
+- The Marathi, Hindi and Kannada lines have not been checked by a native speaker.
 
-Open http://localhost:8000/health to check it is running, and
-http://localhost:8000/docs to try it from your browser.
+## Connect a database
 
-Demo mode is on by default. No phone rings, and every call is marked `simulated`.
-You can type any reply as the helper and Sarvam judges it live. Without an API key,
-only the sample request and the scripted replies work, using answers saved from a
-real run and marked `saved`.
+Without a database, tasks are gone after a restart. Any Postgres works. With
+[Neon](https://neon.com):
 
-## Run the web app
+1. Create a project with only Postgres switched on. From India, Singapore is the closest region.
+2. Copy the address with connection pooling **off** into a new file, `backend/.env.owner`:
 
-You need [Node.js](https://nodejs.org) 22 or newer. Keep the backend running and open
-a second terminal:
+   ```bash
+   DATABASE_OWNER_URL=postgresql://neondb_owner:...
+   ```
 
-```bash
-cd web
-npm install
-npm run dev
-```
+3. Copy the address with connection pooling **on** into `backend/.env`. In it, change the name to
+   `gharset_app` and the password to a new one from `openssl rand -hex 24`:
 
-Open http://localhost:3000 and tap the first sample request. When the call connects,
-you play the helper. Try to get a "confirmed" out of a vague answer.
+   ```bash
+   DATABASE_URL=postgresql://gharset_app:NEW_PASSWORD@...
+   ```
 
-The app looks for the backend at http://127.0.0.1:8000. To use another address, set
-`BACKEND_URL` when you start it. Both programs only accept requests from your own
-computer, so no one else on your wifi can spend your Sarvam credits.
+4. Run `docker compose up --build`. It makes the tables and the `gharset_app` login, and says
+   "The database is ready."
 
-Built with Next.js, [Three.js](https://threejs.org) and [Motion](https://motion.dev).
-
-## Tests
-
-```bash
-cd backend
-uv run pytest
-```
+To use a Postgres on your own computer instead, with nothing to set up:
 
 ```bash
-cd web
-npm test
+docker compose -f compose.yaml -f compose.local-db.yaml up --build
 ```
 
-Tests never make phone calls or paid API requests. To try the real models on the
-example replies (this spends a little credit):
+## Work on the code
+
+You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org) 22 or newer.
 
 ```bash
-uv run python -m scripts.check_live replies
+cd backend && uv run uvicorn app.main:app --reload      # http://localhost:8000/docs
+cd web && npm install && npm run dev                    # http://localhost:3000
 ```
+
+Both only accept requests from your own computer. To host the web app without Docker, use
+`npm run start:hosted` and set `BACKEND_URL`. Never give the backend a public address of its own.
+
+When hosting, with or without Docker, also set `VISITOR_HEADER`, so every visitor gets their own limit. Hosts differ, so
+[web/.env.example](web/.env.example) lists the common ones. Until you set it, everyone shares one
+visitor's limit.
+
+```bash
+cd backend && uv run pytest
+cd web && npm test
+```
+
+Tests never call anyone and never spend credits. Set `TEST_DATABASE_URL` to an empty Postgres on
+your own computer to test with that too. To try the real models on the example replies, which
+spends a little credit: `uv run python -m scripts.check_live replies`.

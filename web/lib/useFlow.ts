@@ -11,6 +11,7 @@ import {
   type Plan,
   playHelper,
   pressButton,
+  Problem,
   readTask,
   type Task,
   type TaskDetails,
@@ -19,10 +20,21 @@ import type { CallMoment } from "./scene";
 
 const RINGING_MS = 2200;
 const LOOK_AGAIN_MS = 2000;
-const LOOKS = 75;
+// Longer than the backend ever judges (JUDGE_SECONDS there). If the backend stopped halfway, it
+// gives the reply back much sooner and we stop looking.
+const LOOKS = 40;
 
 const canStop = (task: Task) => task.options.some((option) => option.action === "stop");
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Like crypto.randomUUID, which browsers only have on https and localhost. */
+const newId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+const isMissing = (problem: unknown) => problem instanceof Problem && problem.status === 404;
+/** The request may have worked, but the answer never came back. */
+const isLost = (problem: unknown) =>
+  problem instanceof Problem && (!problem.status || problem.status >= 502);
 
 /** Stop a task, even if it moved on since we last looked. */
 async function stopTask(task: Task): Promise<Task> {
@@ -35,8 +47,8 @@ async function stopTask(task: Task): Promise<Task> {
 }
 
 /** The backend may still be judging this reply. Look again until it has an answer. */
-async function judged(task: Task, callId: string, gone: () => boolean): Promise<Task> {
-  for (let look = 0; look < LOOKS && !gone(); look++) {
+async function judged(task: Task, callId: string): Promise<Task> {
+  for (let look = 0; look < LOOKS; look++) {
     const call = task.calls.find((item) => item.id === callId);
     if (!call || call.ended_at || call.reply === null) break;
     await wait(LOOK_AGAIN_MS);
@@ -44,6 +56,11 @@ async function judged(task: Task, callId: string, gone: () => boolean): Promise<
   }
   return task;
 }
+
+const notStopped = (name: string) =>
+  `I couldn't stop the call to ${name}. Please check your internet.`;
+const saidYes = (name: string) =>
+  `${name} had already said yes. Please tell them if you don't need them.`;
 
 /**
  * Everything that happens between "what do you need" and "sorted".
@@ -58,7 +75,12 @@ export function useFlow() {
   const [moment, setMoment] = useState<CallMoment>("ringing");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Something about a task the user already left. It stays until they close it.
+  const [note, setNote] = useState("");
   const visit = useRef(0);
+  const shown = useRef<Task | null>(null);
+  // The approval we sent last. Until we hear back, that task may already be calling someone.
+  const sent = useRef<{ id: string; plan: string; name: string } | null>(null);
 
   const callId = task?.status === "calling" ? task.calls.at(-1)?.id : undefined;
 
@@ -94,15 +116,28 @@ export function useFlow() {
   }
 
   /** Never go back to an older version of the same task. */
-  const show = (next: Task) =>
-    setTask((now) => (now?.id === next.id && now.version > next.version ? now : next));
+  function show(next: Task) {
+    const now = shown.current;
+    if (now?.id === next.id && now.version > next.version) return;
+    shown.current = next;
+    setTask(next);
+  }
 
   async function abandon(old: Task) {
     if (!canStop(old)) return;
     try {
       await stopTask(old);
-    } catch {
-      setError(`I couldn't stop the call to ${old.helper.name}. Please check your internet.`);
+    } catch (problem) {
+      if (!isMissing(problem)) setNote(notStopped(old.helper.name));
+    }
+  }
+
+  /** The same, for a task we never got an answer about. It may not even exist. */
+  async function abandonUnseen({ id, name }: { id: string; name: string }) {
+    try {
+      await abandon(await readTask(id));
+    } catch (problem) {
+      if (!isMissing(problem)) setNote(notStopped(name));
     }
   }
 
@@ -119,11 +154,33 @@ export function useFlow() {
 
   const approve = (details: TaskDetails) =>
     run(async (gone) => {
-      const created = await createTask(details);
-      if (gone()) return abandon(created);
-      const calling = await pressButton(created, "call");
-      if (gone()) return abandon(calling);
-      show(calling);
+      const plan = JSON.stringify(details);
+      const before = sent.current;
+      if (before && before.plan !== plan) {
+        // The plan changed after an answer got lost. Make sure the old one isn't calling anyone.
+        const old = await readTask(before.id).catch((problem) => {
+          if (!isMissing(problem)) throw problem;
+        });
+        if (old && canStop(old)) await stopTask(old);
+        sent.current = null;
+        if (gone()) return;
+      }
+      const name = helpers.find((helper) => helper.id === details.helper_id)?.name ?? "your helper";
+      const mine = (sent.current ??= { id: newId(), plan, name });
+      try {
+        let next = await createTask(mine.id, details);
+        // If only the answer got lost last time, it is calling already.
+        if (!gone() && next.status === "awaiting_approval") next = await pressButton(next, "call");
+        if (gone()) return abandon(next);
+        show(next);
+      } catch (problem) {
+        if (gone()) return abandonUnseen(mine);
+        const now = isLost(problem) ? await readTask(mine.id).catch(() => null) : null;
+        if (gone()) return abandonUnseen(mine);
+        if (!now || now.status === "awaiting_approval") throw problem;
+        show(now);
+      }
+      sent.current = null;
     });
 
   const press = (action: Action) =>
@@ -138,6 +195,8 @@ export function useFlow() {
         const now = await readTask(task.id);
         if (gone()) return abandon(now);
         show(now);
+        // It did work, only the answer got lost.
+        if (isLost(problem) && now.version > task.version) return;
         throw problem;
       }
     });
@@ -153,14 +212,17 @@ export function useFlow() {
           problem = reason;
           return readTask(task.id);
         });
-        const now = await judged(next, call.id, gone);
-        if (gone()) return;
-        show(now);
-        if (now.calls.find((item) => item.id === call.id)?.ended_at) return;
+        // Keep looking even if the user has left. The helper may have said yes.
+        const now = await judged(next, call.id);
+        const done = now.calls.find((item) => item.id === call.id);
+        if (!gone()) show(now);
+        else if (done?.verdict?.outcome === "confirmed") setNote(saidYes(call.helper.name));
+        if (done?.ended_at) return;
       } catch (reason) {
         problem = reason as Error;
       }
-      if (gone()) return;
+      // They left or stopped the call, so there is nothing to try again.
+      if (gone() || shown.current?.status !== "calling") return;
       setMoment("talking");
       throw problem;
     });
@@ -171,7 +233,9 @@ export function useFlow() {
     const mine = visit.current;
     try {
       const stopped = await stopTask(task);
-      if (visit.current === mine) show(stopped);
+      if (visit.current !== mine) return;
+      setError("");
+      show(stopped);
     } catch (problem) {
       if (visit.current === mine) setError((problem as Error).message);
     }
@@ -179,11 +243,16 @@ export function useFlow() {
 
   function startAgain() {
     visit.current++;
+    // While we are busy, the step that is running cleans up after itself.
+    const unseen = !task && !busy ? sent.current : null;
+    shown.current = null;
+    sent.current = null;
     setTask(null);
     setPlan(null);
     setError("");
     setBusy(false);
     if (task) void abandon(task);
+    if (unseen) void abandonUnseen(unseen);
   }
 
   return {
@@ -194,6 +263,8 @@ export function useFlow() {
     moment,
     busy,
     error,
+    note,
+    closeNote: () => setNote(""),
     ask,
     approve,
     press,

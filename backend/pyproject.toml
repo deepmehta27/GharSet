@@ -5,6 +5,7 @@ description = "Backend for GharSet, a voice agent that phones your house help an
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.168.4",
+    "psycopg[binary,pool]>=3.3.11",
     "pydantic-settings>=2.16.4",
     "sarvamai>=0.1.52",
     "uvicorn>=0.58.0",

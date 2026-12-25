@@ -10,6 +10,7 @@ import {
   DETAILS,
   fakeBackend,
   later,
+  offline,
   PLAN,
   problem,
   stopped,
@@ -112,7 +113,9 @@ test("if leaving doesn't stop the call, we say so", async () => {
   await act(() => flow().approve(DETAILS));
   act(() => flow().startAgain());
   await pass();
-  expect(flow().error).toContain("couldn't stop the call to Sunita");
+  expect(flow().note).toContain("couldn't stop the call to Sunita");
+  act(() => flow().closeNote());
+  expect(flow().note).toBe("");
 });
 
 test("stop works while a reply is being judged", async () => {
@@ -174,4 +177,160 @@ test("an older version never replaces a newer one", async () => {
   pressing.finish(task({ version: 4, calls: [call({ verdict: verdict("declined") })] }));
   await pass();
   expect(flow().task?.version).toBe(9);
+});
+
+test("a lost answer while approving never places a second call", async () => {
+  // Both requests worked, but we only hear "no internet".
+  const { backend, flow } = await start({ [`${TASK}/actions call`]: offline, [TASK]: offline });
+  await act(() => flow().approve(DETAILS));
+  expect([flow().task, flow().error]).toEqual([null, expect.stringContaining("can't reach")]);
+
+  backend.routes["/tasks"] = calling(); // The backend knows this plan and gives the same task.
+  await act(() => flow().approve(DETAILS));
+  expect(flow().task?.status).toBe("calling");
+  expect(new Set(backend.ids).size).toBe(1);
+  expect(backend.ids).toHaveLength(2);
+  expect(backend.sent.filter((name) => name.endsWith("actions call"))).toHaveLength(1);
+});
+
+test("if only the answer got lost, we look once and carry on", async () => {
+  const { backend, flow } = await start({
+    [`${TASK}/actions call`]: problem(502, "Not answering"),
+    [TASK]: calling(),
+  });
+  await act(() => flow().approve(DETAILS));
+  expect([flow().task?.status, flow().error]).toEqual(["calling", ""]);
+});
+
+test("changing the plan after a lost answer stops the first call before a new one", async () => {
+  const { backend, flow } = await start({ [`${TASK}/actions call`]: offline, [TASK]: offline });
+  await act(() => flow().approve(DETAILS));
+
+  // Still offline: we can't be sure, so nobody is called.
+  await act(() => flow().approve({ ...DETAILS, arrive_at: "19:00" }));
+  expect(backend.ids).toHaveLength(1);
+
+  Object.assign(backend.routes, {
+    [TASK]: calling(),
+    [`${TASK}/actions stop`]: stopped(),
+    [`${TASK}/actions call`]: calling(),
+  });
+  backend.sent.length = 0;
+  await act(() => flow().approve({ ...DETAILS, arrive_at: "19:00" }));
+  expect(backend.sent).toEqual([
+    TASK,
+    `${TASK}/actions stop`,
+    "/tasks",
+    `${TASK}/actions call`,
+  ]);
+  expect(new Set(backend.ids).size).toBe(2);
+});
+
+test("leaving after a lost answer stops the call", async () => {
+  const { backend, flow } = await start({ [`${TASK}/actions call`]: offline, [TASK]: offline });
+  await act(() => flow().approve(DETAILS));
+  Object.assign(backend.routes, { [TASK]: calling(), [`${TASK}/actions stop`]: stopped() });
+  act(() => flow().startAgain());
+  await pass();
+  expect(backend.sent.at(-1)).toBe(`${TASK}/actions stop`);
+  expect(flow().note).toBe("");
+});
+
+test("stopping the call clears an old error", async () => {
+  const { flow } = await start({
+    [`${TASK}/actions call`]: calling(),
+    [`${TASK}/actions stop`]: stopped(),
+    [REPLY]: problem(503, "Please try again."),
+    [TASK]: calling(),
+  });
+  await act(() => flow().approve(DETAILS));
+  await act(() => flow().answer({ reply: "Nahi" }));
+  expect(flow().error).toBe("Please try again.");
+  await act(() => flow().stop());
+  expect([flow().task?.status, flow().error]).toEqual(["cancelled", ""]);
+});
+
+test("a reply that fails after the call was stopped shows no error", async () => {
+  const judging = later();
+  const { backend, flow } = await start({
+    [`${TASK}/actions call`]: calling(),
+    [`${TASK}/actions stop`]: stopped(),
+    [REPLY]: judging.wait,
+  });
+  await act(() => flow().approve(DETAILS));
+  act(() => void flow().answer({ reply: "Nahi" }));
+  await act(() => flow().stop());
+  backend.routes[TASK] = offline;
+  judging.finish(problem(503, "Please try again.")());
+  await pass();
+  expect([flow().task?.status, flow().error]).toEqual(["cancelled", ""]);
+});
+
+test("leaving a task that no longer exists is not a problem", async () => {
+  const { flow } = await start({
+    [`${TASK}/actions call`]: calling(),
+    [`${TASK}/actions stop`]: problem(404, "Not found"),
+    [TASK]: problem(404, "Not found"),
+  });
+  await act(() => flow().approve(DETAILS));
+  act(() => flow().startAgain());
+  await pass();
+  expect([flow().note, flow().error]).toEqual(["", ""]);
+});
+
+test("a yes that comes in after leaving is not lost", async () => {
+  const { backend, flow } = await start({
+    [`${TASK}/actions call`]: calling(),
+    [`${TASK}/actions stop`]: stopped(),
+    [REPLY]: problem(502, "Too slow"),
+    [TASK]: calling({ reply: "Haan, 6 baje" }),
+  });
+  await act(() => flow().approve(DETAILS));
+  act(() => void flow().answer({ reply: "Haan, 6 baje" }));
+  act(() => flow().startAgain());
+  await pass();
+  const yes = call({ reply: "Haan, 6 baje", ended_at: "now", verdict: verdict("confirmed") });
+  backend.routes[TASK] = { ...stopped(), calls: [yes] };
+  await pass(2000);
+  expect(flow().note).toContain("Sunita had already said yes");
+  expect(flow().task).toBeNull();
+});
+
+test("calls work over plain http, where browsers have no randomUUID", async () => {
+  vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+  const { backend, flow } = await start({ [`${TASK}/actions call`]: calling() });
+  await act(() => flow().approve(DETAILS));
+  expect(flow().task?.status).toBe("calling");
+  expect(backend.ids[0]).toMatch(/^[0-9a-f]{32}$/);
+});
+
+test("a server that stopped while judging lets you try again", async () => {
+  const { backend, flow } = await start({
+    [`${TASK}/actions call`]: calling(),
+    [REPLY]: problem(502, "Not answering"),
+    [TASK]: calling({ reply: "Nahi" }),
+  });
+  await act(() => flow().approve(DETAILS));
+  await pass(3000);
+  act(() => void flow().answer({ reply: "Nahi" }));
+  await pass(20_000);
+  expect(flow().moment).toBe("thinking");
+  backend.routes[TASK] = calling(); // The backend noticed, and gave the reply back.
+  await pass(2000);
+  expect([flow().moment, flow().busy, flow().error]).toEqual(["talking", false, "Not answering"]);
+});
+
+test("we wait longer than the backend ever judges, but not forever", async () => {
+  const { flow } = await start({
+    [`${TASK}/actions call`]: calling(),
+    [REPLY]: problem(502, "Too slow"),
+    [TASK]: calling({ reply: "Nahi" }),
+  });
+  await act(() => flow().approve(DETAILS));
+  await pass(3000);
+  act(() => void flow().answer({ reply: "Nahi" }));
+  await pass(65_000);
+  expect(flow().moment).toBe("thinking");
+  await pass(25_000);
+  expect([flow().moment, flow().busy]).toEqual(["talking", false]);
 });

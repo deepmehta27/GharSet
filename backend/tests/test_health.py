@@ -17,15 +17,19 @@ def teardown_function() -> None:
 
 def test_demo_mode_is_on_by_default(monkeypatch):
     monkeypatch.delenv("DEMO_MODE", raising=False)
-    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
 
     body = make_client().get("/health").json()
 
-    assert body == {"status": "ok", "demo_mode": True, "sarvam_key_set": False}
+    assert body["demo_mode"] is True
+    assert (body["sarvam_key_set"], body["database_set"]) == (False, False)
 
 
-def test_health_never_returns_the_key():
-    response = make_client(sarvam_api_key=FAKE_KEY).get("/health")
+def test_health_never_returns_a_secret():
+    response = make_client(
+        sarvam_api_key=FAKE_KEY, database_url="postgresql://app:fake-password@db/x"
+    ).get("/health")
 
     assert response.json()["sarvam_key_set"] is True
+    assert response.json()["database_set"] is True
     assert FAKE_KEY not in response.text
+    assert "fake-password" not in response.text
