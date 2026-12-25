@@ -1,0 +1,33 @@
+# The same, with a Postgres on this computer instead of the one in backend/.env:
+#
+#   docker compose -f compose.yaml -f compose.local-db.yaml up --build
+#
+# These passwords only open an empty database that nobody else can reach.
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: gharset
+      POSTGRES_PASSWORD: local-only
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: pg_isready -U postgres -d gharset
+      interval: 5s
+      start_period: 30s
+      start_interval: 1s
+
+  setup:
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_OWNER_URL: postgresql://postgres:local-only@db/gharset
+      DATABASE_URL: &app postgresql://gharset_app:local-only-app@db/gharset
+
+  backend:
+    environment:
+      DATABASE_URL: *app
+
+volumes:
+  database:
