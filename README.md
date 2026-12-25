@@ -152,6 +152,20 @@ To use a Postgres on your own computer instead, with nothing to set up:
 docker compose -f compose.yaml -f compose.local-db.yaml up --build
 ```
 
+## Put it online
+
+[vercel.json](vercel.json) puts both parts in one [Vercel](https://vercel.com) project, in
+Singapore. Only the web app gets a public address. The backend can only be reached through it.
+
+1. [Connect a database](#connect-a-database) first.
+2. Import the repository in Vercel. Keep the "Services" preset and the root directory as they are.
+3. Add `SARVAM_API_KEY` and `DATABASE_URL` as secrets, for Production only. Use the `gharset_app`
+   address, never `DATABASE_OWNER_URL`.
+4. Deploy. If one of them is missing, the backend refuses to start and its log says why.
+
+Vercel also makes a preview of every pull request. It has no key and no database, so it can't spend
+credits or touch the real tasks.
+
 ## Work on the code
 
 You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org) 22 or newer.
@@ -164,9 +178,9 @@ cd web && npm install && npm run dev                    # http://localhost:3000
 Both only accept requests from your own computer. To host the web app without Docker, use
 `npm run start:hosted` and set `BACKEND_URL`. Never give the backend a public address of its own.
 
-When hosting, with or without Docker, also set `VISITOR_HEADER`, so every visitor gets their own limit. Hosts differ, so
-[web/.env.example](web/.env.example) lists the common ones. Until you set it, everyone shares one
-visitor's limit.
+On any host other than Vercel, also set `VISITOR_HEADER`, so every visitor gets their own limit.
+Hosts differ, so [web/.env.example](web/.env.example) lists the common ones. Until you set it,
+everyone shares one visitor's limit.
 
 ```bash
 cd backend && uv run pytest
