@@ -9,10 +9,9 @@ Built for the Sarvam Year-End Hackathon, Stop Procrastinating track.
 
 ## Status
 
-Day 1. The whole flow works in the backend with **simulated** calls: read the
+Day 1. The whole flow works in the web app with **simulated** calls: read the
 request, call, judge the reply, ask you, call the backup. It does not make real
-phone calls yet, and there are no screens yet. Nothing below is built until it is
-ticked.
+phone calls yet. Nothing below is built until it is ticked.
 
 - [x] Backend skeleton with a health check
 - [x] Turn one request into a plan (Sarvam 105B)
@@ -21,7 +20,20 @@ ticked.
 - [x] Demo mode with simulated calls
 - [x] Backup flow
 - [ ] Real phone calls (Sarvam Voice Agents)
-- [ ] Web app
+- [x] Web app
+- [ ] Live link
+
+![Dinner sorted. Rekha, 6 PM, confirmed.](docs/sorted.png)
+
+_A simulated call in demo mode, with an answer saved from a real run._
+
+## The house shows the answer
+
+The 3D house is made of loose bricks, and each check holds up one part of it. The
+floor sets when there is no contradiction, the walls when it is a clear yes, and the
+roof when the day and time are right. So "haan haan" gives you walls without a roof,
+"6 nahi, 7 baje" leaves the roof hanging off to one side, and a no brings it all
+down. Only a real yes finishes the house and lights the window.
 
 ## When is a yes really a yes?
 
@@ -79,11 +91,36 @@ You can type any reply as the helper and Sarvam judges it live. Without an API k
 only the sample request and the scripted replies work, using answers saved from a
 real run and marked `saved`.
 
+## Run the web app
+
+You need [Node.js](https://nodejs.org) 22 or newer. Keep the backend running and open
+a second terminal:
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Open http://localhost:3000 and tap the first sample request. When the call connects,
+you play the helper. Try to get a "confirmed" out of a vague answer.
+
+The app looks for the backend at http://127.0.0.1:8000. To use another address, set
+`BACKEND_URL` when you start it. Both programs only accept requests from your own
+computer, so no one else on your wifi can spend your Sarvam credits.
+
+Built with Next.js, [Three.js](https://threejs.org) and [Motion](https://motion.dev).
+
 ## Tests
 
 ```bash
 cd backend
 uv run pytest
+```
+
+```bash
+cd web
+npm test
 ```
 
 Tests never make phone calls or paid API requests. To try the real models on the

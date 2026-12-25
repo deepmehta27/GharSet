@@ -1,0 +1,79 @@
+import { useState } from "react";
+
+import type { Helper } from "@/lib/api";
+
+// The first one also works when Sarvam can't be reached, with an answer saved from a real run.
+const SAMPLES = [
+  "Kal 4 log dinner pe hain, Sunita ko bol do 6 baje aaye",
+  "कल सुबह 8 बजे ड्राइवर को बोलो एयरपोर्ट जाना है",
+  "Ask Lakshmi to come on Sunday at 9 in the morning",
+];
+
+interface Props {
+  helpers: Helper[];
+  busy: boolean;
+  onAsk: (text: string) => void;
+}
+
+export function Ask({ helpers, busy, onAsk }: Props) {
+  const [text, setText] = useState("");
+  return (
+    <>
+      <h1>
+        Say it once.
+        <br />
+        Get a real yes.
+      </h1>
+      <p className="lead">
+        GharSet calls your helper in their language, works out if they really agreed, and asks you
+        before calling the backup.
+      </p>
+      <form
+        className="card ask"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (text.trim()) onAsk(text.trim());
+        }}
+      >
+        <label htmlFor="request">Who should come, and when?</label>
+        <textarea
+          id="request"
+          rows={2}
+          maxLength={400}
+          placeholder="Hindi, Marathi, English or a mix"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            // While typing Hindi or Marathi, Enter picks the suggested word. Don't send then.
+            const picking = event.nativeEvent.isComposing || event.keyCode === 229;
+            if (event.key === "Enter" && !event.shiftKey && !picking) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
+        />
+        <button type="submit" className="main" disabled={busy || !text.trim()}>
+          {busy ? "Reading it" : "Make a plan"}
+        </button>
+      </form>
+      <div className="samples">
+        <p>Or try one of these</p>
+        {SAMPLES.map((sample) => (
+          <button key={sample} type="button" disabled={busy} onClick={() => onAsk(sample)}>
+            {sample}
+          </button>
+        ))}
+      </div>
+      {helpers.length > 0 && (
+        <ul className="helpers" aria-label="Helpers in this demo home">
+          {helpers.map((helper) => (
+            <li key={helper.id}>
+              <b>{helper.name}</b> {helper.role}, {helper.language}
+              {helper.backup_order > 1 && ", backup"}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}

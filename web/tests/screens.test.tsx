@@ -1,0 +1,96 @@
+import { cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { Ask } from "@/components/Ask";
+import { CheckPlan } from "@/components/CheckPlan";
+import { OnCall } from "@/components/OnCall";
+import { Result } from "@/components/Result";
+import { sceneFor } from "@/lib/scene";
+
+import { call, calling, PLAN, SUNITA, task, verdict } from "./fakes";
+
+afterEach(cleanup);
+const nothing = () => {};
+
+const SEVEN = verdict("counter_offer", [
+  ["Clear yes", true, "Prism: 95% confirmed"],
+  ["No contradiction", true, "Prism: 3% chance the reply contradicts itself"],
+  ["Same day and time", false, "Asked for 6 PM, they said 7 PM"],
+]);
+
+test("an accepted offer doesn't show a red no", () => {
+  const done = task({ status: "confirmed", options: [], calls: [call({ verdict: SEVEN })] });
+  render(<Result task={done} busy={false} onPress={nothing} onStartAgain={nothing} />);
+  expect(screen.getByText("A yes you both agreed on")).toBeTruthy();
+  expect(screen.getByText("Asked for 6 PM, they said 7 PM, and you agreed")).toBeTruthy();
+  expect(screen.queryByText("No")).toBeNull();
+});
+
+test("before you accept it, the other time is shown as it is", () => {
+  const open = task({ status: "needs_decision", calls: [call({ verdict: SEVEN })] });
+  render(<Result task={open} busy={false} onPress={nothing} onStartAgain={nothing} />);
+  expect(screen.getByText("Yes, but not then")).toBeTruthy();
+  expect(screen.getByText("No")).toBeTruthy();
+});
+
+test("only a simulated call is called simulated", () => {
+  const props = { moment: "ringing", busy: false, onAnswer: nothing, onStop: nothing } as const;
+  const { rerender } = render(<OnCall task={calling()} {...props} />);
+  expect(screen.getByText("Simulated call")).toBeTruthy();
+  rerender(<OnCall task={calling({ simulated: false })} {...props} />);
+  expect(screen.queryByText("Simulated call")).toBeNull();
+});
+
+test("the call can be stopped while the reply is judged", () => {
+  const stop = vi.fn();
+  render(<OnCall task={calling()} moment="thinking" busy onAnswer={nothing} onStop={stop} />);
+  fireEvent.click(screen.getByRole("button", { name: "Stop the call" }));
+  expect(stop).toHaveBeenCalledOnce();
+});
+
+test("Enter sends the request, but not while picking a suggested word", () => {
+  const ask = vi.fn();
+  render(<Ask helpers={[SUNITA]} busy={false} onAsk={ask} />);
+  const box = screen.getByLabelText("Who should come, and when?");
+  fireEvent.change(box, { target: { value: "सुनीता को बुलाओ" } });
+
+  const picking = createEvent.keyDown(box, { key: "Enter", isComposing: true });
+  fireEvent(box, picking);
+  expect(ask).not.toHaveBeenCalled();
+
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(ask).toHaveBeenCalledWith("सुनीता को बुलाओ");
+});
+
+test("a very long occasion from the model doesn't block approval", () => {
+  const approve = vi.fn();
+  const plan = { ...PLAN, occasion: "x".repeat(200) };
+  render(
+    <CheckPlan plan={plan} helpers={[SUNITA]} busy={false} onApprove={approve} onBack={nothing} />,
+  );
+  fireEvent.submit(screen.getByRole("button", { name: /Call Sunita/ }).closest("form")!);
+  expect(approve.mock.calls[0][0].occasion).toHaveLength(60);
+});
+
+test("the house matches the checks", () => {
+  const scene = (answer: ReturnType<typeof verdict>) => {
+    const { floor, walls, roof } = sceneFor(
+      task({ status: "needs_decision", calls: [call({ verdict: answer })] }),
+      "ringing",
+    );
+    return [floor, walls, roof];
+  };
+  const noTime = verdict("unclear", [
+    ["Clear yes", true, ""],
+    ["No contradiction", true, ""],
+    ["Same day and time", false, ""],
+  ]);
+  const vague = verdict("unclear", [
+    ["Clear yes", false, ""],
+    ["No contradiction", true, ""],
+  ]);
+  expect(scene(noTime)).toEqual(["set", "set", "loose"]);
+  expect(scene(vague)).toEqual(["set", "loose", "loose"]);
+  expect(scene(SEVEN)).toEqual(["set", "set", "aside"]);
+  expect(scene(verdict("declined"))).toEqual(["fallen", "fallen", "fallen"]);
+});
