@@ -148,8 +148,9 @@ def test_bad_plans_are_refused(client, change):
 
 def test_only_the_sample_request_has_a_saved_plan(client):
     assert client.post("/api/plan", json={"text": "Rekha ko bulao"}).status_code == 503
-    plan = client.post("/api/plan", json={"text": SAMPLE_REQUEST}).json()
-    assert (plan["helper"]["name"], plan["ready"], plan["saved"]) == ("Sunita", True, True)
+    for text in (SAMPLE_REQUEST, f" {SAMPLE_REQUEST}. "):
+        plan = client.post("/api/plan", json={"text": text}).json()
+        assert (plan["helper"]["name"], plan["ready"], plan["saved"]) == ("Sunita", True, True)
 
 
 def test_every_demo_helper_can_be_called():

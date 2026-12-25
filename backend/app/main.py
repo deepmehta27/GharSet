@@ -97,7 +97,7 @@ async def create_plan(
         await limits.one_live_request()
         return await make_plan(sarvam, body.text, DEMO_HELPERS, now_ist())
     except SarvamError:
-        if not settings.demo_mode or body.text.strip() != SAMPLE_REQUEST:
+        if not settings.demo_mode or body.text.strip(" .\n") != SAMPLE_REQUEST:
             raise
         return saved_plan(now_ist())
 
