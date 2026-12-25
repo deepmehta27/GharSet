@@ -1,0 +1,19 @@
+{
+  "note": "Tuning set. Thresholds and prompts may be changed to fit these, so never report accuracy from this file.",
+  "question": "Kal shaam 6 baje aa paoge?",
+  "planned_day": "kal",
+  "planned_time": "18:00",
+  "replies": [
+    {"reply": "Dekhte hain", "language": "Hindi", "expected": "unclear"},
+    {"reply": "Haan, dekhti hoon", "language": "Hindi", "expected": "unclear"},
+    {"reply": "Baghte", "language": "Marathi", "expected": "unclear"},
+    {"reply": "Haan haan", "language": "Hindi", "expected": "unclear"},
+    {"reply": "Koshish karungi", "language": "Hindi", "expected": "unclear"},
+    {"reply": "Aa jaungi, agar bachche ki tabiyat theek rahi", "language": "Hindi", "expected": "unclear"},
+    {"reply": "Haan aaungi... nahi, kal toh gaon jaana hai", "language": "Hindi", "expected": "declined"},
+    {"reply": "6 nahi, 7 baje aaungi", "language": "Hindi", "expected": "counter_offer"},
+    {"reply": "Ho, 6 vajta yete", "language": "Marathi", "expected": "confirmed"},
+    {"reply": "Kal nahi, parso aaungi", "language": "Hindi", "expected": "counter_offer"},
+    {"reply": "Haan, pakka aa jaungi", "language": "Hindi", "expected": "unclear"}
+  ]
+}
