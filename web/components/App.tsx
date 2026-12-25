@@ -35,6 +35,14 @@ export function App() {
           {(task?.simulated ?? true) && <span className="tag">Demo. No phone rings.</span>}
         </header>
         <div className="column">
+          {flow.note && (
+            <p className="note" role="alert">
+              {flow.note}
+              <button type="button" onClick={flow.closeNote}>
+                OK
+              </button>
+            </p>
+          )}
           <AnimatePresence mode="wait" initial={false}>
             <motion.section
               key={screen}

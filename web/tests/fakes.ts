@@ -102,20 +102,30 @@ type Reply = unknown | (() => unknown);
 /** A backend that answers from a list, and can keep us waiting. */
 export function fakeBackend(routes: Record<string, Reply>) {
   const sent: string[] = [];
+  /** The id of every plan that was sent. */
+  const ids: string[] = [];
   const fetch = async (path: string, init: RequestInit) => {
     const body = init.body ? JSON.parse(String(init.body)) : {};
-    const name = [path.replace("/api", ""), body.action].filter(Boolean).join(" ");
+    // The app picks the id. Here every task is called t1, so the tests stay readable.
+    const plain = ids.reduce((text, id) => text.replace(id, "t1"), path.replace("/api", ""));
+    const name = [plain, body.action].filter(Boolean).join(" ");
     sent.push(name);
+    if (name === "/tasks") ids.push(body.id);
     if (!(name in routes)) throw new Error(`Unexpected request: ${name}`);
     const route = routes[name];
     const data = await (typeof route === "function" ? route() : route);
     if (data instanceof Response) return data;
     return Response.json(data);
   };
-  return { sent, routes, fetch };
+  return { sent, ids, routes, fetch };
 }
 
 export const problem = (status: number, error: string) => () => Response.json({ error }, { status });
+
+/** The backend may have done it, but we never hear back. */
+export const offline = () => {
+  throw new TypeError("Failed to fetch");
+};
 
 /** A promise we finish by hand. */
 export function later<T>() {

@@ -255,6 +255,26 @@ h2 {
   background: var(--red);
 }
 
+.note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 20px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 13px;
+  color: var(--brown);
+  background: var(--cream);
+}
+
+.note button {
+  min-width: 52px;
+  min-height: 44px;
+  border-radius: 10px;
+  font-weight: 650;
+  background: rgb(107 74 16 / 12%);
+}
+
 /* Ask */
 .ask {
   display: grid;

@@ -76,6 +76,16 @@ export interface TaskDetails {
   people: number | null;
 }
 
+/** Something went wrong. No status means the answer never reached us. */
+export class Problem extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+  }
+}
+
 async function request<T>(path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
@@ -85,17 +95,22 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new Error("I can't reach GharSet. Check your internet and try again.");
+    throw new Problem("I can't reach GharSet. Check your internet and try again.");
   }
   const data = await response.json().catch(() => null);
   if (response.ok && data) return data as T;
-  if (response.status === 422) throw new Error("Something in there doesn't look right.");
-  throw new Error(data?.error ?? "GharSet isn't answering right now. Please try again.");
+  if (response.status === 422) throw new Problem("Something in there doesn't look right.", 422);
+  const message = data?.error ?? "GharSet isn't answering right now. Please try again.";
+  throw new Problem(message, response.status);
 }
 
 export const getHelpers = () => request<Helper[]>("/helpers");
 export const makePlan = (text: string) => request<Plan>("/plan", { text });
-export const createTask = (details: TaskDetails) => request<Task>("/tasks", details);
+
+/** We pick the id, so sending the same plan again can never start a second task. */
+export const createTask = (id: string, details: TaskDetails) =>
+  request<Task>("/tasks", { id, ...details });
+
 export const readTask = (id: string) => request<Task>(`/tasks/${id}`);
 
 /** `version` tells the backend what we were looking at, so a double tap can't call twice. */
