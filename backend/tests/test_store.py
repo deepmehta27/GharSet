@@ -5,6 +5,7 @@ import psycopg
 import pytest
 from psycopg import errors
 
+from app import store as store_module
 from app.household import DEMO_HELPERS
 from app.setup_database import set_up
 from app.store import TaskNotFound, UnsafeDatabase, open_store
@@ -92,6 +93,26 @@ async def test_postgres_keeps_tasks_and_forgets_old_demos(app_url, owner_db):
     async with open_store(app_url) as store:
         assert await store.get(task.id) == task
         assert await store.not_to_call(SUNITA.household_id) == {SUNITA.id}
+        with pytest.raises(TaskNotFound):
+            await store.get(old.id)
+
+
+async def test_old_demos_are_also_forgotten_while_running(app_url, owner_db, monkeypatch):
+    monkeypatch.setattr(store_module, "FORGET_EVERY_SECONDS", 0.05)
+    old, new = a_task(), a_task()
+    async with open_store(app_url) as store:
+        await store.add(old)
+        await store.add(new)
+        # One failed try must not end the cleaning for good.
+        owner_db.execute("REVOKE DELETE ON tasks FROM gharset_app")
+        owner_db.execute(
+            "UPDATE tasks SET updated_at = now() - interval '8 days' WHERE id = %s", (old.id,)
+        )
+        await asyncio.sleep(0.2)
+        assert (await store.get(old.id)).id == old.id
+        owner_db.execute("GRANT DELETE ON tasks TO gharset_app")
+        await asyncio.sleep(0.2)
+        assert (await store.get(new.id)).id == new.id
         with pytest.raises(TaskNotFound):
             await store.get(old.id)
 

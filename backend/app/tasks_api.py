@@ -1,5 +1,8 @@
 """The task endpoints: approve a plan, press a button, and play the helper in a simulated call."""
 
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import date, datetime, time, timedelta
 from typing import Annotated
 from uuid import UUID, uuid4
@@ -25,6 +28,7 @@ from app.task import (
     finish_call,
     new_task,
 )
+from app.text import Text
 from app.verdict import Verdict, judge_reply
 from app.when import now_ist
 
@@ -33,8 +37,12 @@ router = APIRouter(prefix="/api/tasks")
 StoreDep = Annotated[Store, Depends(get_store)]
 Now = Annotated[datetime, Depends(now_ist)]
 
-# Judging never takes this long. If it did, the server stopped halfway and we can try again.
-JUDGING_LIMIT = timedelta(minutes=3)
+# Normally a few seconds. After this we give up, so the user is never left waiting.
+JUDGE_SECONDS = 60
+# While judging, the server says "still here" this often. If it goes quiet for longer than
+# QUIET_LIMIT it has stopped halfway, and the reply can be sent again.
+STILL_HERE_SECONDS = 5
+QUIET_LIMIT = timedelta(seconds=20)
 
 
 class TaskRequest(BaseModel):
@@ -43,13 +51,13 @@ class TaskRequest(BaseModel):
     # The app picks this. If it never hears back and sends the plan again, it gets the same task,
     # so the helper is never called twice for one approval.
     id: UUID = Field(default_factory=uuid4)
-    helper_id: str
+    helper_id: Text
     day: date
     # Indian time, for example 18:00
     arrive_at: time
-    occasion: str | None = Field(default=None, max_length=60)
+    occasion: Text | None = Field(default=None, max_length=60)
     people: int | None = Field(default=None, ge=1, le=500)
-    message: str = Field(default="", max_length=300)
+    message: Text = Field(default="", max_length=300)
 
     @field_validator("arrive_at")
     @classmethod
@@ -68,7 +76,7 @@ class SimulatedCall(BaseModel):
     """How the simulated call went. Leave `reply` out to use the helper's scripted line."""
 
     result: CallResult = CallResult.CONNECTED
-    reply: str | None = Field(default=None, min_length=1, max_length=400)
+    reply: Text | None = Field(default=None, min_length=1, max_length=400)
 
 
 @router.post("", status_code=201, dependencies=[Depends(limit_changes)])
@@ -89,8 +97,13 @@ async def create_task(
 
 
 @router.get("/{task_id}")
-async def read_task(task_id: str, store: StoreDep) -> Task:
-    return await store.get(task_id)
+async def read_task(task_id: str, store: StoreDep, now: Now) -> Task:
+    task = await store.get(task_id)
+    for call in task.calls:
+        if call.replied_at and not call.ended_at and not is_judging(call, now):
+            # Nobody is judging this reply any more, so the web app can stop waiting for it.
+            call.reply = call.reply_en = call.replied_at = None
+    return task
 
 
 @router.post("/{task_id}/actions", dependencies=[Depends(limit_changes)])
@@ -120,8 +133,7 @@ async def simulate_call(
         if not call.simulated:
             raise TaskError("This is a real call.")
         # Already finished, or another request is judging it right now. Don't pay twice.
-        judging = call.replied_at and now - call.replied_at < JUDGING_LIMIT
-        if call.ended_at or judging:
+        if call.ended_at or is_judging(call, now):
             return task
         if body.result == CallResult.CONNECTED:
             call.reply, call.reply_en, call.replied_at = body.reply, None, now
@@ -134,7 +146,8 @@ async def simulate_call(
     verdict = None
     try:
         await limits.one_live_request()
-        verdict = await judge_reply(sarvam, call.question, call.reply, call.planned_for, now.date())
+        async with still_here(store, task_id, call_id):
+            verdict = await judge_in_time(sarvam, call, now.date())
     except SarvamError:
         if body.reply is not None:
             raise
@@ -143,6 +156,35 @@ async def simulate_call(
         if verdict is None:
             await give_reply_back(store, task_id, call_id)
     return await record_result(store, task_id, call, CallResult.CONNECTED, verdict, now)
+
+
+def is_judging(call: Call, now: datetime) -> bool:
+    return bool(call.replied_at and now - call.replied_at < QUIET_LIMIT)
+
+
+@asynccontextmanager
+async def still_here(store: Store, task_id: str, call_id: str) -> AsyncIterator[None]:
+    async def say_so() -> None:
+        while True:
+            await asyncio.sleep(STILL_HERE_SECONDS)
+            async with store.change(task_id) as task:
+                find_call(task, call_id).replied_at = now_ist()
+
+    saying = asyncio.create_task(say_so())
+    try:
+        yield
+    finally:
+        saying.cancel()
+        # Wait until it has really stopped, so it can't write after the result is saved.
+        await asyncio.gather(saying, return_exceptions=True)
+
+
+async def judge_in_time(sarvam: Sarvam, call: Call, today: date) -> Verdict:
+    try:
+        async with asyncio.timeout(JUDGE_SECONDS):
+            return await judge_reply(sarvam, call.question, call.reply, call.planned_for, today)
+    except TimeoutError:
+        raise SarvamError("Sarvam is taking too long right now. Please try again.") from None
 
 
 async def give_reply_back(store: Store, task_id: str, call_id: str) -> None:

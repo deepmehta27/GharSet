@@ -7,18 +7,25 @@ halfway, nothing is saved.
 The tables are made by app/setup_database.py, because the app's own login isn't allowed to.
 """
 
+import asyncio
+import logging
 from collections import OrderedDict
 from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import datetime
 from typing import Protocol
 
+from psycopg import Error
 from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
 from app.household import Helper
 from app.task import Task
 
+log = logging.getLogger("gharset.store")
+
+# Often enough to keep our promise, rare enough to let a sleeping database sleep.
+FORGET_EVERY_SECONDS = 6 * 60 * 60
 # People type real things into a demo. Don't keep them.
 FORGET = """
 DELETE FROM tasks WHERE (data->>'simulated')::boolean AND updated_at < now() - interval '7 days';
@@ -185,7 +192,22 @@ async def open_store(database_url: str) -> AsyncIterator[Store]:
         async with pool.connection() as db:
             await _check_login(db)
             await db.execute(FORGET)
-        yield PostgresStore(pool)
+        forgetting = asyncio.create_task(_keep_forgetting(pool))
+        try:
+            yield PostgresStore(pool)
+        finally:
+            forgetting.cancel()
+
+
+async def _keep_forgetting(pool: AsyncConnectionPool) -> None:
+    """A server can run for weeks, so once at the start isn't enough."""
+    while True:
+        await asyncio.sleep(FORGET_EVERY_SECONDS)
+        try:
+            async with pool.connection() as db:
+                await db.execute(FORGET)
+        except Error as error:
+            log.warning("Could not delete old tasks: %s", type(error).__name__)
 
 
 async def _check_login(db) -> None:

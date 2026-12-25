@@ -4,8 +4,9 @@ from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from psycopg import OperationalError
+from psycopg import DataError, OperationalError
 from pydantic import BaseModel, Field, NaiveDatetime
 
 from app.config import Settings, get_settings
@@ -17,6 +18,7 @@ from app.sarvam import Sarvam, SarvamError, get_sarvam
 from app.store import TaskNotFound, open_store
 from app.task import TaskError
 from app.tasks_api import router as tasks_router
+from app.text import Text
 from app.verdict import Verdict, judge_reply
 from app.when import now_ist
 
@@ -37,7 +39,7 @@ SarvamDep = Annotated[Sarvam, Depends(get_sarvam)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 LimitsDep = Annotated[Limits, Depends(get_limits)]
 # Short limits: these requests cost credits.
-ShortText = Annotated[str, Field(min_length=1, max_length=400)]
+ShortText = Annotated[Text, Field(min_length=1, max_length=400)]
 
 
 class PlanRequest(BaseModel):
@@ -67,6 +69,15 @@ async def database_error(request: Request, error: OperationalError) -> JSONRespo
     log.error("Database problem: %s", type(error).__name__)
     message = "I can't reach my notes right now. Please try again in a moment."
     return JSONResponse(status_code=503, content={"error": message})
+
+
+@app.exception_handler(RequestValidationError)
+@app.exception_handler(DataError)
+async def bad_data(request: Request, error: Exception) -> JSONResponse:
+    # Something that isn't in the right form, or that the database can't look up. FastAPI's own
+    # answer repeats what was sent, and fails if that can't be written back.
+    message = "Something in there doesn't look right."
+    return JSONResponse(status_code=422, content={"error": message})
 
 
 @app.exception_handler(TaskError)
