@@ -106,7 +106,8 @@ Open http://localhost:3000 and tap the first sample request. When the call conne
 you play the helper. Try to get a "confirmed" out of a vague answer.
 
 The app looks for the backend at http://127.0.0.1:8000. To use another address, set
-`BACKEND_URL` when you run or build it.
+`BACKEND_URL` when you start it. Both programs only accept requests from your own
+computer, so no one else on your wifi can spend your Sarvam credits.
 
 Built with Next.js, [Three.js](https://threejs.org) and [Motion](https://motion.dev).
 
@@ -115,6 +116,11 @@ Built with Next.js, [Three.js](https://threejs.org) and [Motion](https://motion.
 ```bash
 cd backend
 uv run pytest
+```
+
+```bash
+cd web
+npm test
 ```
 
 Tests never make phone calls or paid API requests. To try the real models on the
