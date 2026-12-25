@@ -62,14 +62,14 @@ test.each([
 });
 
 test("on Vercel, everyone gets their own limit without extra settings", async () => {
-  const madeUp = { ...JSON_TYPE, "X-Forwarded-For": MADE_UP, "X-Visitor": MADE_UP };
+  const sent = { ...JSON_TYPE, "X-Forwarded-For": VISITOR, "X-Visitor": MADE_UP };
   vi.stubEnv("VERCEL", "1");
-  await post({ ...madeUp, "X-Vercel-Forwarded-For": VISITOR });
+  await post(sent);
   expect(backend.mock.calls[0][1].headers.get("X-Visitor")).toBe(VISITOR);
 
   // Anywhere else a visitor could send this header themselves.
   vi.stubEnv("VERCEL", undefined);
-  await post({ ...madeUp, "X-Vercel-Forwarded-For": MADE_UP });
+  await post(sent);
   expect(backend.mock.calls[1][1].headers.get("X-Visitor")).toBeNull();
 });
 

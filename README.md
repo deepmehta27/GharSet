@@ -105,13 +105,13 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 
 ## Safety and privacy
 
-- Keys stay on the server. The web app and its container never get them.
+- Keys stay on the server. The page in your browser never gets them.
 - The app's database login can't create tables, and can't take anyone off the "don't call me
   again" list. The owner's login is only used for setup, and the app refuses to start with it.
 - Live requests are limited per visitor and per day. If we can't count, we don't ask Sarvam.
 - We don't store visitor addresses, only a keyed code for each one.
-- With a database, simulated tasks are deleted after 7 days. Without one, they are only kept in
-  memory and are gone after a restart.
+- With a database, simulated tasks are deleted after 7 days. If nobody has used the app for a while,
+  that happens when it next wakes up. Without a database, they are gone after a restart.
 - Only our own scripts run in the page, and other websites can't frame it or send requests to it.
 - Requests and replies are sent to Sarvam. Please don't type real phone numbers or private things.
 
@@ -160,7 +160,8 @@ Singapore. Only the web app gets a public address. The backend can only be reach
 1. [Connect a database](#connect-a-database) first.
 2. Import the repository in Vercel. Keep the "Services" preset and the root directory as they are.
 3. Add `SARVAM_API_KEY` and `DATABASE_URL` as secrets, for Production only. Use the `gharset_app`
-   address, never `DATABASE_OWNER_URL`.
+   address, never `DATABASE_OWNER_URL`. Leave the system environment variables switched on, as they
+   are for a new project. The safety check in the next step needs them.
 4. Deploy. If one of them is missing, the backend refuses to start and its log says why.
 
 Vercel also makes a preview of every pull request. It has no key and no database, so it can't spend
