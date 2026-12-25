@@ -3,6 +3,8 @@ import { useState } from "react";
 import type { Helper, Plan, TaskDetails } from "@/lib/api";
 import { dayFromToday } from "@/lib/words";
 
+const MAX_OCCASION = 60;
+
 interface Props {
   plan: Plan;
   helpers: Helper[];
@@ -15,7 +17,7 @@ export function CheckPlan({ plan, helpers, busy, onApprove, onBack }: Props) {
   const [helperId, setHelperId] = useState(plan.helper?.id ?? "");
   const [day, setDay] = useState(plan.day ?? "");
   const [time, setTime] = useState(plan.arrive_at?.slice(0, 5) ?? "");
-  const [occasion, setOccasion] = useState(plan.occasion ?? "");
+  const [occasion, setOccasion] = useState((plan.occasion ?? "").slice(0, MAX_OCCASION));
   const [people, setPeople] = useState(plan.people ? String(plan.people) : "");
 
   const helper = helpers.find((h) => h.id === helperId);
@@ -43,7 +45,6 @@ export function CheckPlan({ plan, helpers, busy, onApprove, onBack }: Props) {
             arrive_at: time,
             occasion: occasion.trim() || null,
             people: people ? Number(people) : null,
-            message: plan.message,
           });
         }}
       >
@@ -84,7 +85,7 @@ export function CheckPlan({ plan, helpers, busy, onApprove, onBack }: Props) {
           What for
           <input
             value={occasion}
-            maxLength={60}
+            maxLength={MAX_OCCASION}
             placeholder="Optional"
             onChange={(event) => setOccasion(event.target.value)}
           />

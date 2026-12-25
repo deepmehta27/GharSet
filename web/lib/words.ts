@@ -1,5 +1,5 @@
 /** Dates, times and the words on screen. All dates are Indian dates. */
-import type { Call, Helper, Verdict } from "./api";
+import type { Call, Helper, Task, Verdict } from "./api";
 
 const noon = (day: string) => new Date(`${day}T12:00:00Z`);
 const format = (day: string, options: Intl.DateTimeFormatOptions) =>
@@ -43,6 +43,12 @@ export const CHECKS = [
 export function passed(verdict: Verdict, name: string): boolean | null {
   return verdict.checks.find((check) => check.name === name)?.passed ?? null;
 }
+
+export const kindOfCall = (call: Call) => (call.simulated ? "Simulated call" : "Phone call");
+
+/** The helper offered another time and the user said yes to it. */
+export const accepted = (task: Task) =>
+  task.status === "confirmed" && task.calls.at(-1)?.verdict?.outcome === "counter_offer";
 
 export function callTitle(call: Call): string {
   if (call.verdict) {

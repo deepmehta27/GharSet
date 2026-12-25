@@ -14,7 +14,6 @@ export interface Plan {
   arrive_at: string | null;
   occasion: string | null;
   people: number | null;
-  message: string;
   assumptions: string[];
   questions: string[];
   saved: boolean;
@@ -75,7 +74,6 @@ export interface TaskDetails {
   arrive_at: string;
   occasion: string | null;
   people: number | null;
-  message: string;
 }
 
 async function request<T>(path: string, body?: unknown): Promise<T> {

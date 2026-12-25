@@ -1,16 +1,16 @@
 import { motion } from "motion/react";
 import { useState } from "react";
 
-import type { Action, Task } from "@/lib/api";
+import type { Task } from "@/lib/api";
 import type { CallMoment } from "@/lib/scene";
-import { sampleReplies } from "@/lib/words";
+import { kindOfCall, sampleReplies } from "@/lib/words";
 
 interface Props {
   task: Task;
   moment: CallMoment;
   busy: boolean;
   onAnswer: (answer: { reply?: string; result?: string }) => void;
-  onPress: (action: Action) => void;
+  onStop: () => void;
 }
 
 /** The words appear one by one, as if they were being spoken. */
@@ -32,7 +32,7 @@ function Spoken({ text }: { text: string }) {
   );
 }
 
-export function OnCall({ task, moment, busy, onAnswer, onPress }: Props) {
+export function OnCall({ task, moment, busy, onAnswer, onStop }: Props) {
   const [reply, setReply] = useState("");
   const call = task.calls[task.calls.length - 1];
   const { name, language } = call.helper;
@@ -40,10 +40,10 @@ export function OnCall({ task, moment, busy, onAnswer, onPress }: Props) {
   if (moment === "ringing") {
     return (
       <div aria-live="polite">
-        <p className="eyebrow">Simulated call</p>
+        <p className="eyebrow">{kindOfCall(call)}</p>
         <h1>Calling {name}</h1>
         <p className="lead">In {language}</p>
-        <button type="button" className="quiet" disabled={busy} onClick={() => onPress("stop")}>
+        <button type="button" className="quiet" onClick={onStop}>
           Stop the call
         </button>
       </div>
@@ -52,7 +52,9 @@ export function OnCall({ task, moment, busy, onAnswer, onPress }: Props) {
 
   return (
     <>
-      <p className="eyebrow">Simulated call with {name}</p>
+      <p className="eyebrow">
+        {kindOfCall(call)} with {name}
+      </p>
       <Spoken text={call.question} />
       <p className="lead">{call.question_en}</p>
       <form
@@ -102,7 +104,7 @@ export function OnCall({ task, moment, busy, onAnswer, onPress }: Props) {
         </button>
       </form>
       <div className="row">
-        <button type="button" className="quiet" disabled={busy} onClick={() => onPress("stop")}>
+        <button type="button" className="quiet" onClick={onStop}>
           Stop the call
         </button>
         <span aria-live="polite">{moment === "thinking" && `Did ${name} really agree?`}</span>

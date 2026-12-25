@@ -1,7 +1,19 @@
 import { motion } from "motion/react";
 
 import type { Action, Call, Task } from "@/lib/api";
-import { callTitle, capital, CHECKS, dayNumber, passed, sayDay, sayTime, title, weekday } from "@/lib/words";
+import {
+  accepted,
+  callTitle,
+  capital,
+  CHECKS,
+  dayNumber,
+  kindOfCall,
+  passed,
+  sayDay,
+  sayTime,
+  title,
+  weekday,
+} from "@/lib/words";
 
 interface Props {
   task: Task;
@@ -10,14 +22,16 @@ interface Props {
   onStartAgain: () => void;
 }
 
-function Checks({ call }: { call: Call }) {
+function Checks({ call, agreed }: { call: Call; agreed: boolean }) {
   const { verdict } = call;
   if (!verdict) return null;
   return (
     <ul className="checks">
       {CHECKS.map(({ name, label }, index) => {
-        const result = passed(verdict, name);
-        const detail = verdict.checks.find((check) => check.name === name)?.detail;
+        const yours = agreed && name === "Same day and time";
+        const result = yours || passed(verdict, name);
+        const said = verdict.checks.find((check) => check.name === name)?.detail;
+        const detail = yours ? `${said}, and you agreed` : said;
         return (
           <motion.li
             key={name}
@@ -41,6 +55,7 @@ function Checks({ call }: { call: Call }) {
 
 export function Result({ task, busy, onPress, onStartAgain }: Props) {
   const call = task.calls.at(-1);
+  const agreed = accepted(task);
   const earlier = task.calls.slice(0, -1);
   const over = ["confirmed", "failed", "cancelled"].includes(task.status);
 
@@ -78,7 +93,10 @@ export function Result({ task, busy, onPress, onStartAgain }: Props) {
         )}
       </div>
       {call && (
-        <article className="card verdict" data-outcome={call.verdict?.outcome ?? "none"}>
+        <article
+          className="card verdict"
+          data-outcome={agreed ? "confirmed" : (call.verdict?.outcome ?? "none")}
+        >
           <header>
             <span className="face" aria-hidden="true">
               {call.helper.name[0]}
@@ -90,14 +108,15 @@ export function Result({ task, busy, onPress, onStartAgain }: Props) {
               </small>
             </span>
             <span className="tag">
-              {call.verdict?.saved ? "Simulated, saved answer" : "Simulated call"}
+              {kindOfCall(call)}
+              {call.verdict?.saved && ", saved answer"}
             </span>
           </header>
           {call.reply && <blockquote>“{call.reply}”</blockquote>}
           {call.reply_en && <p className="meaning">{call.reply_en}</p>}
-          <h2>{callTitle(call)}</h2>
+          <h2>{agreed ? "A yes you both agreed on" : callTitle(call)}</h2>
           {call.verdict && <p className="reason">{call.verdict.reason}</p>}
-          <Checks call={call} />
+          <Checks call={call} agreed={agreed} />
         </article>
       )}
       {earlier.length > 0 && (

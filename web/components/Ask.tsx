@@ -44,7 +44,9 @@ export function Ask({ helpers, busy, onAsk }: Props) {
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            // While typing Hindi or Marathi, Enter picks the suggested word. Don't send then.
+            const picking = event.nativeEvent.isComposing || event.keyCode === 229;
+            if (event.key === "Enter" && !event.shiftKey && !picking) {
               event.preventDefault();
               event.currentTarget.form?.requestSubmit();
             }
