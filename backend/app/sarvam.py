@@ -71,7 +71,7 @@ class Sarvam:
                     {"role": "user", "content": user},
                 ],
                 temperature=0,
-                max_tokens=2000,
+                max_tokens=1200,
                 response_format={
                     "type": "json_schema",
                     "json_schema": {"name": name, "strict": True, "schema": schema},
