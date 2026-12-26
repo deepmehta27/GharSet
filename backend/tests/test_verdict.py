@@ -4,6 +4,7 @@ from datetime import date, datetime, time
 import pytest
 
 from app.maybe import maybe_word
+from app.meanings import only_yes
 from app.verdict import decide, judge_reply
 
 TODAY = date(2026, 12, 25)
@@ -49,6 +50,54 @@ def test_rules(probabilities, contradiction, time_heard, outcome):
     other_time = 0.9 if outcome == "counter_offer" else 0.1
     verdict = decide(probabilities, contradiction, other_time, time_heard, SIX_PM, TODAY)
     assert verdict.outcome == outcome
+
+
+def test_a_yes_to_the_time_they_offered_themselves_is_a_yes():
+    """First "6 nahi, 7 vajta yete", and in the next call "हा, मला जमेल" to 7."""
+    no_time = heard(hour=None)
+    verdict = decide(YES, 0.1, 0.1, no_time, SIX_PM, TODAY, said_before=True)
+    assert verdict.outcome == "confirmed"
+    assert all(check.passed for check in verdict.checks)
+    assert verdict.checks[-1].detail == "They offered 6 PM in the call before"
+
+
+@pytest.mark.parametrize(
+    ("probabilities", "contradiction", "changes"),
+    [
+        (YES, 0.1, {"bare": True}),
+        (YES, 0.1, {"maybe": "They said “dekhti hoon”"}),
+        (YES, 0.7, {}),
+        (FAIRLY_SURE, 0.1, {}),
+        (NO, 0.1, {}),
+    ],
+)
+def test_having_offered_it_before_replaces_no_other_check(probabilities, contradiction, changes):
+    verdict = decide(
+        probabilities, contradiction, 0.1, None, SIX_PM, TODAY, said_before=True, **changes
+    )
+    assert verdict.outcome != "confirmed"
+    # Only a clear yes can be accepted by the user, never a maybe or two different things.
+    assert verdict.no_time == bool(changes.get("bare"))
+
+
+def test_having_offered_it_before_does_not_hide_a_new_time():
+    verdict = decide(YES, 0.1, 0.9, heard(hour=8), SIX_PM, TODAY, said_before=True)
+    assert verdict.outcome == "counter_offer"
+    # Prism heard another time, but we couldn't read which one.
+    verdict = decide(YES, 0.1, 0.9, heard(hour=None), SIX_PM, TODAY, said_before=True)
+    assert (verdict.outcome, verdict.no_time) == ("unclear", False)
+
+
+@pytest.mark.parametrize(
+    "reply", ["Haan haan", "हो हो", "Ho", "ಹೂಂ ಹೂಂ", "சரி சரி", "हा, हा.", "Haan ji, theek hai", "OK"]
+)
+def test_a_bare_yes(reply):
+    assert only_yes(reply)
+
+
+@pytest.mark.parametrize("reply", ["हा, मला जमेल.", "Haan, aa jaungi", "ಹೌದು, ಬರ್ತೀನಿ", "சரி, வரேன்"])
+def test_more_than_a_bare_yes(reply):
+    assert not only_yes(reply)
 
 
 @pytest.mark.parametrize(

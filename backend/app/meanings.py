@@ -60,6 +60,18 @@ def _known() -> dict[str, str]:
 
 
 _KNOWN = _known()
+_MORE_YESES = "हा, yes, ok, okay, ठीक आहे, theek ahe, thik ahe, thik hai, hmm, हम्म, bilkul, बिल्कुल"
+_YES_WORDS = {
+    word
+    for yeses in [_MORE_YESES, *(vague.yes for vague in VAGUE)]
+    for yes in yeses.split(",")
+    for word in plain(yes).split()
+}
+
+
+def only_yes(reply: str) -> bool:
+    """A bare "haan" or "haan haan ji". People say it to be polite, so it never counts alone."""
+    return all(word in _YES_WORDS for word in plain(reply).split())
 
 
 # "6 nahi, 7 vajta yete". Mayura read this one as "6, not 7".
