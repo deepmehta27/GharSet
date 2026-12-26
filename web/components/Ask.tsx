@@ -6,11 +6,11 @@ import { LANGUAGES } from "@/lib/words";
 
 import { Mic, MicNote } from "./Mic";
 
-// The first one also works when Sarvam can't be reached, with an answer saved from a real run.
+// The first two also work when Sarvam can't be reached, with answers saved from a real run.
 const SAMPLES = [
+  "Kal 4 log dinner pe hain. Sunita 6 baje aaye, Lakshmi 4 baje safai kare, Ramesh 7 baje station jaaye.",
   "Kal 4 log dinner pe hain, Sunita ko bol do 6 baje aaye",
   "कल सुबह 8 बजे ड्राइवर को बोलो एयरपोर्ट जाना है",
-  "Ask Lakshmi to come on Sunday at 9 in the morning",
 ];
 
 const MAX_TEXT = 400;
@@ -46,8 +46,8 @@ export function Ask({ helpers, busy, onAsk }: Props) {
         Get a real yes.
       </h1>
       <p className="lead">
-        GharSet calls your helper in any of {LANGUAGES.length} Indian languages, works out if they
-        really agreed, and asks you before calling the backup.
+        GharSet calls your cook, maid and driver in any of {LANGUAGES.length} Indian languages, works
+        out if they really agreed, and asks you before every call.
       </p>
       <form
         className="card ask"

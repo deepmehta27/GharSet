@@ -374,7 +374,7 @@ test("clicking through the page: call, a yes, and back to the list", async () =>
   render(<App />);
   const press = async (name: string | RegExp) =>
     fireEvent.click(await screen.findByRole("button", { name }, { timeout: 4000 }));
-  await press(/Sunita ko bol do/);
+  await press(/Lakshmi 4 baje/);
   await press("Call Lakshmi");
   fireEvent.change(await screen.findByLabelText(/You are Lakshmi/, {}, { timeout: 4000 }), {
     target: { value: "yes" },
