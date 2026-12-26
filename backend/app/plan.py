@@ -142,7 +142,7 @@ def build_plans(raw: dict, text: str, helpers: list[Helper], now: datetime) -> P
     if len(found) > 1:
         # It once made a job for every helper in the list when only one was asked for.
         found = [job for job in found if is_quote(job["who_words"], text)] or found[:1]
-    found = [_checked(job, text) for job in found] or [NOTHING_SAID.copy()]
+    found = [_checked(job, text, helpers) for job in found] or [NOTHING_SAID.copy()]
     named = [h for h in helpers if is_named(h, text)]
     # The model sometimes misses a name that is right there in the text.
     if len(found) == len(named) == 1:
@@ -159,9 +159,14 @@ def build_plans(raw: dict, text: str, helpers: list[Helper], now: datetime) -> P
     return Plans(jobs=jobs, notes=notes + _shared_times(found[:MOST_JOBS], jobs, text))
 
 
-def _checked(job: dict, text: str) -> dict:
-    # Now and then it writes the word "null".
-    job = {field: None if value == "null" else value for field, value in job.items()}
+def _checked(job: dict, text: str, helpers: list[Helper]) -> dict:
+    # Now and then it writes "null" or the name of a field instead of an answer.
+    job = {name: None if value in ("null", *job) else value for name, value in job.items()}
+    # The words it quoted say more than the name it wrote next to them.
+    if is_quote(job["who_words"], text):
+        quoted = [h for h in helpers if is_named(h, job["who_words"])]
+        if len(quoted) == 1:
+            job["helper_name"] = quoted[0].name
     job = keep_what_was_said(job, text)
     if job["minute"] and no_minutes_said(job["time_words"], text):
         job["minute"] = 0

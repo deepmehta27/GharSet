@@ -6,6 +6,7 @@ import pytest
 from app.demo import HOUSE_REQUEST, SAVED_JOBS
 from app.household import DEMO_HELPERS
 from app.plan import build_plans, make_plans
+from app.sarvam import SarvamError
 from app.when import IST
 
 NOW = datetime(2026, 12, 25, 17, 0, tzinfo=IST)
@@ -228,6 +229,20 @@ def test_made_up_minutes_are_dropped(text, words, minute):
     changes = {"day_words": text.split()[0], "time_words": words, "minute": 30}
     changes["day_words"] = "tomorrow" if "tomorrow" in text else changes["day_words"]
     assert plan_for(text, **changes).arrive_at == time(18, minute)
+
+
+async def test_an_answer_we_cannot_read_is_asked_for_only_once_more(fake_sarvam):
+    sarvam, client = fake_sarvam(chat='{"jobs": [')
+    with pytest.raises(SarvamError, match="could not read"):
+        await make_plans(sarvam, TEXT, DEMO_HELPERS, NOW)
+    assert len(client.chat_requests) == 2
+
+
+@pytest.mark.parametrize("wrong", ["helper_name", "null", None, "Ramesh"])
+def test_the_quoted_name_wins(wrong):
+    """The model once wrote "helper_name" where the name belongs."""
+    plans = plans_for(HOUSE_REQUEST, SUNITA, LAKSHMI | {"helper_name": wrong}, RAMESH)
+    assert said(plans) == [("Sunita", 18), ("Lakshmi", 16), ("Ramesh", 19)]
 
 
 def test_the_word_null_is_nothing():
