@@ -77,7 +77,10 @@ such words, use null for the words. Most replies have no day in them.
 
 - time_words: the words with the clock time. If they reject one time and offer another, copy
   only the one they offer.
-- hour and minute: the time in time_words, exactly as said. Null if there is no time.
+- hour and minute: the time in time_words, as numbers. Numbers are often written as words, so
+  "छह बजे", "aath baje" and "ஆறு மணிக்கு" are hour 6, 8 and 6. minute is null if they didn't say
+  minutes. "साढ़े छह" is 6 and 30, "सवा छह" is 6 and 15, "पौने सात" is 6 and 45. If there is no
+  time_words, both are null.
 - period_words and period: the part of the day, or null and not_stated.
 - day_words and day: aaj for today, kal (Marathi: udya) for tomorrow, parso (Marathi: parva)
   for the day after tomorrow, or a weekday. Ignore a day they reject. If the reply has no day,

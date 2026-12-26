@@ -4,15 +4,19 @@ part of the automated tests.
     uv run python -m scripts.check_live plans
     uv run python -m scripts.check_live replies
     uv run python -m scripts.check_live replies "Haan haan"     (only the ones you name)
+    uv run python -m scripts.check_live languages
+    uv run python -m scripts.check_live languages Tamil Odia    (only the ones you name)
 """
 
 import asyncio
 import json
 import sys
-from datetime import datetime, time
+from collections import Counter
+from datetime import datetime, time, timedelta
 from pathlib import Path
 
-from app.household import DEMO_HELPERS
+from app.household import DEMO_HELPERS, DEMO_OWNER
+from app.phrases import opening_line
 from app.plan import make_plan
 from app.sarvam import SarvamError, get_sarvam
 from app.verdict import judge_reply
@@ -68,8 +72,35 @@ async def replies(only: list[str]) -> None:
     print(f"\n{right} of {len(rows)} right on the tuning set")
 
 
+async def languages(only: list[str]) -> None:
+    """A language only goes into the app if its clear yes is confirmed and its vague yes is not."""
+    sarvam = get_sarvam()
+    data = json.loads((EVALS / "replies_languages.json").read_text())
+    today = now_ist().date()
+    planned = datetime.combine(today + timedelta(days=1), time(18))
+    rows = [row for row in data["replies"] if not only or row["language"] in only]
+    a_few = asyncio.Semaphore(6)
+
+    async def judge(row: dict):
+        question = opening_line(row["language"], "Sunita", DEMO_OWNER, planned, today)
+        async with a_few:
+            return await judge_reply(sarvam, question, row["reply"], planned, today)
+
+    results = await asyncio.gather(*(judge(row) for row in rows))
+    right, total = Counter(), Counter()
+    for row, verdict in zip(rows, results, strict=True):
+        ok = verdict.outcome == row["expected"] and not verdict.asked_not_to_call
+        right[row["language"]] += ok
+        total[row["language"]] += 1
+        scores = " ".join(f"{k}={v:.4f}" for k, v in verdict.probabilities.items())
+        print(f"{'OK   ' if ok else 'WRONG'} {row['language']}: {row['reply']}")
+        print(f"      got={verdict.outcome} expected={row['expected']} | {scores}")
+        print(f"      {verdict.reason} | {[c.detail for c in verdict.checks[1:]]}")
+    print("\n" + ", ".join(f"{name} {right[name]} of {total[name]}" for name in total))
+
+
 if __name__ == "__main__":
-    task = {"plans": plans, "replies": replies}[sys.argv[1]]
+    task = {"plans": plans, "replies": replies, "languages": languages}[sys.argv[1]]
     try:
         asyncio.run(task(sys.argv[2:]))
     except SarvamError as error:

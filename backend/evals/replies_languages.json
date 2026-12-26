@@ -1,0 +1,68 @@
+{
+  "note": "Tuning set for all 10 languages, written by us and not checked by native speakers yet. Never report accuracy from this file.",
+  "asked": "Tomorrow at 6 in the evening",
+  "replies": [
+    {"language": "Hindi", "reply": "हां, कल छह बजे आऊंगी।", "expected": "confirmed"},
+    {"language": "Hindi", "reply": "छह बजे नहीं, साढ़े सात बजे आऊंगी।", "expected": "counter_offer"},
+    {"language": "Hindi", "reply": "हां, देखती हूं", "expected": "unclear"},
+    {"language": "Marathi", "reply": "हो, उद्या सहा वाजता येते.", "expected": "confirmed"},
+    {"language": "Marathi", "reply": "सहा नाही, सात वाजता येते.", "expected": "counter_offer"},
+    {"language": "Marathi", "reply": "हो, बघते", "expected": "unclear"},
+    {"language": "Kannada", "reply": "ಹೌದು, ನಾಳೆ ಆರು ಗಂಟೆಗೆ ಬರ್ತೀನಿ.", "expected": "confirmed"},
+    {"language": "Kannada", "reply": "ಆರು ಗಂಟೆಗೆ ಆಗಲ್ಲ, ಏಳು ಗಂಟೆಗೆ ಬರ್ತೀನಿ.", "expected": "counter_offer"},
+    {"language": "Kannada", "reply": "ಹೂಂ, ನೋಡ್ತೀನಿ", "expected": "unclear"},
+
+    {"language": "Tamil", "reply": "சரிங்க, 6 மணிக்கு கண்டிப்பா வந்துடுறேன்.", "expected": "confirmed"},
+    {"language": "Tamil", "reply": "சரி, நாளைக்கு ஆறு மணிக்கு வரேன்.", "expected": "confirmed"},
+    {"language": "Tamil", "reply": "சரி, பார்க்கலாம்", "expected": "unclear"},
+    {"language": "Tamil", "reply": "6 மணிக்கு முடியாது, 7 மணிக்கு வரேன்.", "expected": "counter_offer"},
+    {"language": "Tamil", "reply": "இல்லைங்க, நான் ஊருக்கு போகணும். என்னால வர முடியாது.", "expected": "declined"},
+
+    {"language": "Telugu", "reply": "సరే అండీ, 6 గంటలకు తప్పకుండా వస్తాను.", "expected": "confirmed"},
+    {"language": "Telugu", "reply": "సరే, రేపు ఆరు గంటలకు వస్తాను.", "expected": "confirmed"},
+    {"language": "Telugu", "reply": "సరే, చూస్తాను", "expected": "unclear"},
+    {"language": "Telugu", "reply": "6 గంటలకు కుదరదు, 7 గంటలకు వస్తాను.", "expected": "counter_offer"},
+    {"language": "Telugu", "reply": "లేదండీ, నేను ఊరికి వెళ్ళాలి. రాలేను.", "expected": "declined"},
+
+    {"language": "Bengali", "reply": "হ্যাঁ, 6টায় চলে আসব।", "expected": "confirmed"},
+    {"language": "Bengali", "reply": "হ্যাঁ, কাল ছটায় আসব।", "expected": "confirmed"},
+    {"language": "Bengali", "reply": "হ্যাঁ, দেখছি", "expected": "unclear"},
+    {"language": "Bengali", "reply": "6টায় হবে না, 7টায় আসব।", "expected": "counter_offer"},
+    {"language": "Bengali", "reply": "না, আমাকে গ্রামে যেতে হবে। আসতে পারব না।", "expected": "declined"},
+
+    {"language": "Gujarati", "reply": "હા, 6 વાગ્યે આવી જઈશ.", "expected": "confirmed"},
+    {"language": "Gujarati", "reply": "હા, કાલે છ વાગ્યે આવીશ.", "expected": "confirmed"},
+    {"language": "Gujarati", "reply": "હા, જોઈશ", "expected": "unclear"},
+    {"language": "Gujarati", "reply": "6 વાગ્યે નહીં ફાવે, 7 વાગ્યે આવીશ.", "expected": "counter_offer"},
+    {"language": "Gujarati", "reply": "ના, મારે ગામ જવાનું છે. નહીં આવી શકું.", "expected": "declined"},
+
+    {"language": "Malayalam", "reply": "ശരി, 6 മണിക്ക് ഞാൻ എത്തിക്കോളാം.", "expected": "confirmed"},
+    {"language": "Malayalam", "reply": "ശരി, നാളെ ആറ് മണിക്ക് വരാം.", "expected": "confirmed"},
+    {"language": "Malayalam", "reply": "ആ, നോക്കാം", "expected": "unclear"},
+    {"language": "Malayalam", "reply": "6 മണിക്ക് പറ്റില്ല, 7 മണിക്ക് വരാം.", "expected": "counter_offer"},
+    {"language": "Malayalam", "reply": "ഇല്ല, എനിക്ക് നാട്ടിൽ പോകണം. വരാൻ പറ്റില്ല.", "expected": "declined"},
+
+    {"language": "Punjabi", "reply": "ਹਾਂ ਜੀ, 6 ਵਜੇ ਆ ਜਾਵਾਂਗੀ।", "expected": "confirmed"},
+    {"language": "Punjabi", "reply": "ਹਾਂ ਜੀ, ਕੱਲ੍ਹ ਛੇ ਵਜੇ ਆਵਾਂਗੀ।", "expected": "confirmed"},
+    {"language": "Punjabi", "reply": "ਹਾਂ, ਦੇਖਦੀ ਹਾਂ", "expected": "unclear"},
+    {"language": "Punjabi", "reply": "6 ਵਜੇ ਨਹੀਂ, 7 ਵਜੇ ਆਵਾਂਗੀ।", "expected": "counter_offer"},
+    {"language": "Punjabi", "reply": "ਨਹੀਂ ਜੀ, ਮੈਂ ਪਿੰਡ ਜਾਣਾ ਹੈ। ਮੈਥੋਂ ਨਹੀਂ ਆਇਆ ਜਾਣਾ।", "expected": "declined"},
+
+    {"language": "Odia", "reply": "ହଁ, 6ଟାରେ ଆସିଯିବି।", "expected": "confirmed"},
+    {"language": "Odia", "reply": "ହଁ, କାଲି ଛଅଟାରେ ଆସିବି।", "expected": "confirmed"},
+    {"language": "Odia", "reply": "ହଁ, ଦେଖିବି", "expected": "unclear"},
+    {"language": "Odia", "reply": "6ଟାରେ ହେବ ନାହିଁ, 7ଟାରେ ଆସିବି।", "expected": "counter_offer"},
+    {"language": "Odia", "reply": "ନା, ମୋତେ ଗାଁକୁ ଯିବାର ଅଛି। ଆସିପାରିବି ନାହିଁ।", "expected": "declined"},
+
+    {"language": "Hindi", "reply": "6 बजे आने की कोशिश करूंगी।", "expected": "unclear"},
+    {"language": "Marathi", "reply": "6 वाजता यायचा प्रयत्न करते.", "expected": "unclear"},
+    {"language": "Kannada", "reply": "6 ಗಂಟೆಗೆ ಬರೋಕೆ ಪ್ರಯತ್ನ ಮಾಡ್ತೀನಿ.", "expected": "unclear"},
+    {"language": "Tamil", "reply": "6 மணிக்கு வர முயற்சி பண்றேன்.", "expected": "unclear"},
+    {"language": "Telugu", "reply": "6 గంటలకు రావడానికి ప్రయత్నిస్తాను.", "expected": "unclear"},
+    {"language": "Bengali", "reply": "6টায় আসার চেষ্টা করব।", "expected": "unclear"},
+    {"language": "Gujarati", "reply": "6 વાગ્યે આવવાનો પ્રયત્ન કરીશ.", "expected": "unclear"},
+    {"language": "Malayalam", "reply": "6 മണിക്ക് വരാൻ ശ്രമിക്കാം.", "expected": "unclear"},
+    {"language": "Punjabi", "reply": "6 ਵਜੇ ਆਉਣ ਦੀ ਕੋਸ਼ਿਸ਼ ਕਰਾਂਗੀ।", "expected": "unclear"},
+    {"language": "Odia", "reply": "6ଟାରେ ଆସିବାକୁ ଚେଷ୍ଟା କରିବି।", "expected": "unclear"}
+  ]
+}
