@@ -9,6 +9,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel
 
+from app.maybe import maybe_word
 from app.sarvam import Sarvam
 from app.when import (
     DAY_WORDS,
@@ -26,6 +27,7 @@ DECLINE_AT = 0.60
 OFFER_AT = 0.60
 CONTRADICTION_AT = 0.50
 OTHER_TIME_AT = 0.50
+MAYBE_AT = 0.50
 NO_MORE_CALLS_AT = 0.50
 
 QUESTIONS = {
@@ -52,6 +54,27 @@ QUESTIONS = {
         "instructions": (
             "Does the helper's reply contradict itself about whether they will come, such as "
             "saying yes and then no? Offering a different time is not a contradiction."
+        ),
+    },
+    # Two ways to ask the same thing. Each one catches answers in some languages that the other
+    # one misses, and neither took a real yes for a maybe.
+    "holds_back": {
+        "type": "noul",
+        "instructions": (
+            "Does the helper hold back instead of promising to come? They hold back if they say "
+            "in any language that they will see, look, check, think or try, or that they will "
+            "come only if something works out. Saying a time does not change that: 'ok, let's "
+            "see at 6' still holds back. A plain 'yes, I will come at 6' does not, and neither "
+            "does a plain no."
+        ),
+    },
+    "maybe": {
+        "type": "noul",
+        "instructions": (
+            "Is there any 'if', 'maybe', 'I'll try' or 'let's see' in the helper's reply, in any "
+            "Indian language or spelling? For example: ho saka to, agar, shayad, jamla tar, "
+            "aadre, mudinja, kudirite, parle, bane to, pattiyal, ho sakeya tan, hele. 'Yes, I "
+            "will come at 6', 'ok, 6 o'clock' and a plain no have none of these."
         ),
     },
     "other_time": {
@@ -146,14 +169,21 @@ def decide(
     heard: dict | None,
     planned: datetime,
     today: date,
+    maybe: str | None = None,
 ) -> Verdict:
-    """The rules. `heard` is the day and time we heard, or None if we never had to look."""
+    """The rules. `heard` is the day and time we heard, or None if we never had to look.
+    `maybe` says why it is no promise, whatever else they said."""
     label = max(probabilities, key=probabilities.get)
     score = probabilities[label]
-    clear_yes = label == "confirmed" and score >= CONFIRM_AT
+    clear_yes = label == "confirmed" and score >= CONFIRM_AT and not maybe
+    no_promise = maybe if label == "confirmed" else None
     consistent = contradiction < CONTRADICTION_AT
     checks = [
-        Check(name="Clear yes", passed=clear_yes, detail=f"Prism: {score:.0%} {label}"),
+        Check(
+            name="Clear yes",
+            passed=clear_yes,
+            detail=no_promise or f"Prism: {score:.0%} {label}",
+        ),
         Check(
             name="No contradiction",
             passed=consistent,
@@ -177,6 +207,8 @@ def decide(
         return verdict(Outcome.UNCLEAR, "They didn't give a clear yes or no.")
     if not consistent:
         return verdict(Outcome.UNCLEAR, "They said two different things.")
+    if maybe:
+        return verdict(Outcome.UNCLEAR, "It sounded like a yes, but it was only a maybe.")
 
     heard = heard or {"hour": None, "minute": None, "period": "not_stated", "day": "not_stated"}
     planned_time = planned.time()
@@ -224,11 +256,17 @@ async def judge_reply(
     probabilities = dict(answers["answer"].probabilities)
     contradiction = answers["contradiction"].noul
 
+    maybe = None
+    if word := maybe_word(reply):
+        maybe = f"They said “{word}”"
+    elif (score := max(answers["holds_back"].noul, answers["maybe"].noul)) >= MAYBE_AT:
+        maybe = f"Prism: {score:.0%} chance it's only a maybe"
+
     heard = None
-    if max(probabilities, key=probabilities.get) == "confirmed":
+    if not maybe and max(probabilities, key=probabilities.get) == "confirmed":
         raw = await sarvam.extract("agreed_time", TIME_SYSTEM, f"Reply: {reply}", TIME_SCHEMA)
         heard = keep_what_was_said(raw, reply)
     other_time_score = answers["other_time"].noul
-    verdict = decide(probabilities, contradiction, other_time_score, heard, planned, today)
+    verdict = decide(probabilities, contradiction, other_time_score, heard, planned, today, maybe)
     verdict.asked_not_to_call = answers["no_more_calls"].noul >= NO_MORE_CALLS_AT
     return verdict

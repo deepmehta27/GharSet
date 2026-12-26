@@ -73,11 +73,11 @@ const MAYBE = {
   Marathi: "Ho, baghte",
   Kannada: "ಹೂಂ, ನೋಡ್ತೀನಿ",
   Tamil: "சரி, பார்க்கலாம்",
-  Telugu: "సరే, చూస్తాను",
-  Bengali: "হ্যাঁ, দেখছি",
+  Telugu: "సరే, చూద్దాం",
+  Bengali: "আচ্ছা, দেখি",
   Gujarati: "હા, જોઈશ",
   Malayalam: "ആ, നോക്കാം",
-  Punjabi: "ਹਾਂ, ਦੇਖਦੀ ਹਾਂ",
+  Punjabi: "ਹਾਂ, ਦੇਖਦੇ ਹਾਂ",
   Odia: "ହଁ, ଦେଖିବି",
 };
 type Language = keyof typeof MAYBE;

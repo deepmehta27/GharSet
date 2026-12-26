@@ -73,6 +73,8 @@ class FakeClient:
         contradiction: float = 0.0,
         other_time: float = 0.0,
         no_more_calls: float = 0.0,
+        holds_back: float = 0.0,
+        maybe: float = 0.0,
         heard: str = "",
         english: str = "",
     ):
@@ -102,6 +104,8 @@ class FakeClient:
                     "contradiction": SimpleNamespace(noul=contradiction),
                     "other_time": SimpleNamespace(noul=other_time),
                     "no_more_calls": SimpleNamespace(noul=no_more_calls),
+                    "holds_back": SimpleNamespace(noul=holds_back),
+                    "maybe": SimpleNamespace(noul=maybe),
                 },
                 usage=SimpleNamespace(input_tokens=500, output_tokens=0),
             )
