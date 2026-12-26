@@ -1,8 +1,9 @@
 """Words that sound like a yes and promise nothing: "I'll see", "let's see", "maybe".
 
 "Haan, dekhti hoon" is the whole reason this app exists, so it doesn't depend on a model alone.
-Prism took "ok, let's see at 6" for a yes in seven languages. If one of these words is in the
-reply, it is never confirmed. At worst we ask once more after a real yes, which is fine.
+Prism took "ok, let's see at 6" for a yes in several languages. If one of these words is in the
+reply, it is never confirmed. In Tamil "paakalam" can also mean "see you at 6". Then we ask once
+more after a real yes, which is better than one wrong yes.
 """
 
 import unicodedata

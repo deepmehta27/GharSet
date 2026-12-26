@@ -71,9 +71,10 @@ So a bare "haan haan" stays unclear, because no time was said back.
 into a bare "haan haan", and once read "8 बजे" as 6. Now it never sees the time we asked for, it
 has to quote the words it read, and code drops anything that isn't in the reply.
 
-Prism was up to 97% sure that "ok, let's see at 6" is a yes in Tamil, Gujarati and other languages.
+Prism was over 90% sure that "ok, let's see at 6" is a yes in Telugu, Malayalam and other languages.
 So [maybe.py](backend/app/maybe.py) knows the words for "I'll see" in all 10, and a reply with one
-of them is never confirmed. At worst GharSet asks once more after a real yes.
+of them is never confirmed. In Tamil the same words can also mean "see you at 6". Then GharSet asks
+once more, because a wrong yes costs you more than one extra call.
 
 ## How it works
 
