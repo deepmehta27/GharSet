@@ -283,6 +283,24 @@ def test_an_offer_of_another_time_keeps_its_times_in_order():
     assert our_meaning("6 nahi, 7 vajta yete, pan paise vadhva") is None
 
 
+@pytest.mark.parametrize(
+    ("reply", "meaning"),
+    [
+        ("ho 6 vage jamel", "Yes, 6 works for me."),
+        ("Ho 6 vajta jamel mala", "Yes, 6 works for me."),
+        ("हो, ६ वाजता जमेल", "Yes, 6 works for me."),
+        ("Mala 6:30 vajta jamel.", "Yes, 6:30 works for me."),
+        ("Ho, 6 vajta nakki yete", "Yes, I'll come at 6."),
+        ("Ho, 6 vajta jamla tar yete", "Yes, I'll come at 6 if I can manage."),
+        ("Ho, 6 vajta jamel ka?", None),
+        ("6 vajta nahi jamel", None),
+    ],
+)
+def test_a_marathi_yes_keeps_its_time_and_its_if(reply, meaning):
+    """Mayura made "Got on at 6 AM" out of "ho 6 vaje jamel"."""
+    assert our_meaning(reply) == meaning
+
+
 def test_an_answer_with_more_in_it_is_translated():
     assert our_meaning("Haan, 6 baje aaungi") is None
     assert our_meaning("Haan, dekhti hoon, 6 baje aaungi") is None
