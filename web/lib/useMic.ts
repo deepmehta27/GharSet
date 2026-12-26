@@ -65,10 +65,12 @@ export function useMic<Heard>(
     setError("");
     setState("asking");
     let stream: MediaStream;
+    const closed = sound.forMicrophone();
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       visit.refused = false;
     } catch {
+      closed();
       visit.refused = true;
       // If it opened by itself they never asked for it, so a no is not an error.
       return fail(
@@ -77,7 +79,10 @@ export function useMic<Heard>(
           : "I can't use your microphone. Allow it in your browser, or type it instead.",
       );
     }
-    const letGo = () => stream.getTracks().forEach((track) => track.stop());
+    const letGo = () => {
+      stream.getTracks().forEach((track) => track.stop());
+      closed();
+    };
     if (dropped()) return letGo();
 
     let recording: MediaRecorder;

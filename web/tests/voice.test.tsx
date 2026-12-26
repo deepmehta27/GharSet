@@ -189,6 +189,33 @@ test("what you said is sent, and the microphone is turned off", async () => {
   expect(result.current.state).toBe("off");
 });
 
+test("an iPhone is told when we play and when we listen", async () => {
+  const audioSession = { type: "auto" };
+  fakeMicrophone();
+  Object.assign(navigator, { audioSession });
+  sound.unlock();
+  expect(audioSession.type).toBe("playback");
+  const { result, unmount } = renderHook(() => useMic(async () => "Haan", vi.fn()));
+  act(() => result.current.tap());
+  await pass();
+  // Any tap unlocks the sound. While we listen, that must not turn off the microphone.
+  sound.unlock();
+  expect([result.current.state, audioSession.type]).toEqual(["listening", "play-and-record"]);
+  act(() => result.current.tap());
+  await pass();
+  expect(audioSession.type).toBe("playback");
+  act(() => result.current.tap());
+  await pass();
+  unmount();
+  expect(audioSession.type).toBe("playback");
+  fakeMicrophone(false);
+  Object.assign(navigator, { audioSession });
+  const refused = renderHook(() => useMic(async () => "Haan", vi.fn())).result;
+  act(() => refused.current.tap());
+  await pass();
+  expect(audioSession.type).toBe("playback");
+});
+
 test("it stops listening by itself", async () => {
   const track = fakeMicrophone();
   const { result } = renderHook(() => useMic(async () => "Haan", vi.fn()));
