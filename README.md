@@ -72,9 +72,10 @@ into a bare "haan haan", and once read "8 बजे" as 6. Now it never sees the
 has to quote the words it read, and code drops anything that isn't in the reply.
 
 Prism was over 90% sure that "ok, let's see at 6" is a yes in Telugu, Malayalam and other languages.
-So [maybe.py](backend/app/maybe.py) knows the words for "I'll see" in all 10, and a reply with one
-of them is never confirmed. In Tamil the same words can also mean "see you at 6". Then GharSet asks
-once more, because a wrong yes costs you more than one extra call.
+So [maybe.py](backend/app/maybe.py) knows the common words for "I'll see" in all 10, in both scripts,
+and a reply with one of them is never confirmed. A spelling it doesn't know is left to Prism. In
+Tamil the same words can also mean "see you at 6". Then GharSet asks once more, because a wrong yes
+costs you more than one extra call.
 
 ## How it works
 

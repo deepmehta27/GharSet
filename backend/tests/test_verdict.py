@@ -135,6 +135,30 @@ SEE_AT_SIX = [
     "Hoon, 6 gantege nodona",
     "Haan, 6 baje DEKHTI hoon!",
     "हो, 6 वाजता (बघते)",
+    # Nobody types neatly, and some try to fool it.
+    "Haan,dekhti hoon 6 baje",
+    "Haan.dekhti hoon 6 baje",
+    "haan/dekhti/6baje",
+    "6baje,dekhte hain",
+    "haandekhti hoon 6 baje",
+    "Haan\u200b dekh\u200dti hoon, 6 baje",
+    "ठीक है,देखती हूं 6 बजे",
+    "6 baje dekh lungi",
+    "6 बजे देख लूंगी",
+    "Dekha jayega, 6 baje",
+    "Ho, 6 vajta bagte",
+    "Sare, 6 gantalaku chusthanu",
+    "Seri, 6 maniku pakalam",
+    "6 மணிக்கு பாப்போம்",
+    "Ha, 6 vagye joiye",
+    "6 વાગ્યે જોઈ લઈશ",
+    "Sari, 6 maniku nokam",
+    "ହଁ, 6ଟାରେ ଦେଖାଯାଉ",
+    "আচ্ছা, 6টায় দেখা যাক",
+    "Ok, let me see, 6 o'clock",
+    "Ok, let’s see at 6",
+    "We'll see, 6 maybe",
+    "I will see. 6 pm",
 ]
 
 
@@ -146,6 +170,20 @@ async def test_i_will_see_at_six_is_never_a_yes(fake_sarvam, reply):
     clear_yes = verdict.checks[0]
     assert (clear_yes.passed, clear_yes.detail) == (False, f"They said “{maybe_word(reply)}”")
     assert client.chat_requests == []
+
+
+@pytest.mark.parametrize(
+    ("reply", "word"),
+    [
+        ("Haan,DEKHTI hoon 6 baje", "dekhti"),
+        ("Ok, let’s see at 6", "let's see"),
+        ("Hmm. I'll see", "i'll see"),
+        ("6 மணிக்கு 'பார்க்கலாம்'!", "பார்க்கலாம்"),
+        ("6 baje dekh lungi", "dekh lungi"),
+    ],
+)
+def test_the_screen_shows_the_whole_word(reply, word):
+    assert maybe_word(reply) == word
 
 
 @pytest.mark.parametrize("question", ["holds_back", "maybe"])
@@ -171,6 +209,9 @@ async def test_a_no_with_i_will_see_in_it_is_still_a_no(fake_sarvam):
         "पाहुणे येतात, 6 वाजता येते",
         "சரிங்க, 6 மணிக்கு கண்டிப்பா வந்துடுறேன்.",
         "ശരി, 6 മണിക്ക് ഞാൻ എത്തിക്കോളാം.",
+        # "See you at 6" is a yes.
+        "কাল 6টায় দেখা হবে",
+        "Ok, I'll see you at 6",
     ],
 )
 def test_a_real_yes_has_no_maybe_in_it(reply):

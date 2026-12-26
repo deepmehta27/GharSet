@@ -6,39 +6,69 @@ reply, it is never confirmed. In Tamil "paakalam" can also mean "see you at 6". 
 more after a real yes, which is better than one wrong yes.
 """
 
+import re
 import unicodedata
 
-# Beginnings of words, because the ending changes with who is speaking. Forms like "dekhkar"
-# (after looking) are left out on purpose.
-_BEGINNINGS = {
-    "Hindi": "देखत देखूं देखूँ देखें शायद dekht dekhu dekhe shayad",
-    "Marathi": "बघत बघू बघेन बघीन पाहत पाहू कदाचित baght baghu baghen baghin kadachit",
-    "Kannada": "ನೋಡ್ತ ನೋಡೋಣ ನೋಡುತ್ತ ನೋಡುವ ಬಹುಶಃ nodt nodon nodut nodth bahusha",
-    "Tamil": (
-        "பார்க்கலா பாக்கலா பார்க்கிற பார்க்குற பாக்குற பார்ப்ப ஒருவேளை "
-        "paakal paakkal parkal paarkal pakkal paakur paappo oruvelai"
+# Only the part of a word that never changes, because the ending depends on who is speaking.
+# They count anywhere, also in the middle of a word: people forget spaces, and Tamil or Malayalam
+# often join two words. Forms like "dekhkar" (after looking) are left out on purpose.
+_PARTS = {
+    "Hindi": (
+        "देखत, देखूं, देखूँ, देखें, देखेंग, देख लू, देख ले, देखा जा, शायद, "
+        "dekht, dekhu, dekhe, dekh lu, dekh le, dekha ja, shayad"
     ),
-    "Telugu": "చూద్దా చూస్తా చూడాలి బహుశా chudda chood choosta chusta bahusa",
-    "Bengali": "দেখি দেখছি দেখব দেখা হয়তো dekhi dekhch dekhb dekha hoyto",
-    "Gujarati": "જોઈશ જોઈએ જોઉં કદાચ jois joie kadach",
-    "Malayalam": "നോക്കാ നോക്കട്ടെ വരുമായിരിക്ക ചിലപ്പോ nokka varumayirik chilappo",
-    "Punjabi": "ਦੇਖਦ ਵੇਖਦ ਦੇਖਾਂ ਵੇਖਾਂ ਦੇਖੂ ਸ਼ਾਇਦ dekhd vekhd vekhan vekhu",
-    "Odia": "ଦେଖିବ ଦେଖୁଛ ଦେଖେ ବୋଧହୁଏ ହୁଏତ dekhib dekhuch bodhahue",
-    "English": "maybe perhaps probably",
+    "Marathi": "बघत, बघू, बघेन, बघीन, पाहत, पाहू, कदाचित, baght, baghu, baghen, baghin, bagte, kadachit",
+    "Kannada": "ನೋಡ್ತ, ನೋಡೋಣ, ನೋಡುತ್ತ, ನೋಡುವ, ಬಹುಶಃ, nodt, nodon, nodut, noodt, noodon, bahusha",
+    "Tamil": (
+        "பார்க்கலா, பாக்கலா, பார்க்கிற, பார்க்குற, பாக்குற, பார்ப்ப, பாப்ப, ஒருவேளை, "
+        "paakal, paakkal, pakala, pakkala, parkala, paarkal, paakur, paappo, paapo, pappom, "
+        "parpom, paarpo, oruvelai"
+    ),
+    "Telugu": (
+        "చూద్దా, చూస్తా, చూడాలి, బహుశా, "
+        "chudda, choodda, chooda, chusta, chustha, choosta, choostha, bahusa"
+    ),
+    # Not "dekha hobe", which is "see you".
+    "Bengali": "দেখি, দেখছি, দেখব, দেখা যা, হয়তো, dekhi, dekhch, dekhb, hoyto",
+    "Gujarati": "જોઈશ, જોઈએ, જોઉં, જોઈ લ, કદાચ, joish, joie, joiy, joi la, joi le, kadach",
+    "Malayalam": "നോക്കാ, നോക്കട്ടെ, വരുമായിരിക്ക, ചിലപ്പോ, nokka, noka, varumayirik, chilappo",
+    "Punjabi": (
+        "ਦੇਖਦ, ਵੇਖਦ, ਦੇਖਾਂ, ਵੇਖਾਂ, ਦੇਖੂ, ਵੇਖੂ, ਦੇਖ ਲ, ਵੇਖ ਲ, ਸ਼ਾਇਦ, "
+        "dekhd, vekhd, dekhang, vekhan, vekhu, vekh la, vekh le"
+    ),
+    "Odia": "ଦେଖିବ, ଦେଖୁଛ, ଦେଖେ, ଦେଖାଯ, ଦେଖା ଯ, ବୋଧହୁଏ, ହୁଏତ, dekhib, dekhaja, bodhahue",
+    "English": "maybe, may be, perhaps, probably, let me see, let's see, lets see, let us see",
 }
+# "I'll see", but not "I'll see you at 6".
+_WILL_SEE = r"(?:'ll|\bwill) see\b(?! (?:you|u)\b)"
 
 
 def _plain(text: str) -> str:
-    return unicodedata.normalize("NFC", text).casefold()
+    """Only letters, in one spelling, with one space for anything else between them."""
+    text = unicodedata.normalize("NFC", text).casefold().replace("’", "'")
+    letters = ""
+    for c in text:
+        # Invisible joiners only change how a word is drawn.
+        if c not in "\u200c\u200d":
+            letters += c if c == "'" or unicodedata.category(c)[0] in "LM" else " "
+    return " ".join(letters.split())
 
 
-_ALL = tuple(_plain(" ".join(_BEGINNINGS.values())).split())
+_MAYBE = re.compile(
+    "|".join(
+        [re.escape(_plain(part)) for parts in _PARTS.values() for part in parts.split(",")]
+        + [_WILL_SEE]
+    )
+)
 
 
 def maybe_word(reply: str) -> str | None:
-    """The first word in the reply that promises nothing, as they said it."""
-    for word in reply.split():
-        bare = word.strip(".,!?;:।…\"'“”‘’()-")
-        if _plain(bare).startswith(_ALL):
-            return bare
-    return None
+    """The first word in the reply that promises nothing."""
+    text = _plain(reply)
+    found = _MAYBE.search(text)
+    if not found:
+        return None
+    # Show the whole word, not only the part we know.
+    start = text.rfind(" ", 0, found.start() + 1) + 1
+    end = text.find(" ", found.end())
+    return (text[start:] if end < 0 else text[start:end]).strip("'")
