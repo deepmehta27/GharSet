@@ -15,7 +15,7 @@ from app.limits import Limits, get_limits, limit_changes
 from app.sarvam import RUPEES_PER_MINUTE, Sarvam, get_sarvam
 from app.task import Call, TaskError, find_call
 from app.tasks_api import StoreDep
-from app.voice import CALLER, HELPERS, say
+from app.voice import CALLER, say, voice_of
 
 router = APIRouter(prefix="/api", dependencies=[Depends(limit_changes)])
 
@@ -47,7 +47,7 @@ async def speak_line(
     helper = call.helper
     text, voice = call.question, CALLER[helper.language]
     if body.line == "reply":
-        text, voice = scripted_reply(helper.id, call.planned_for)[0], HELPERS[helper.id]
+        text, voice = scripted_reply(helper, call.planned_for)[0], voice_of(helper)
         if call.reply != text:
             raise TaskError("I only speak the scripted answers.")
     return Response(await say(sarvam, limits, text, helper, voice), media_type="audio/mpeg")

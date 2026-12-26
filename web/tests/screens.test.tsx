@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -6,6 +8,7 @@ import { CheckPlan } from "@/components/CheckPlan";
 import { OnCall } from "@/components/OnCall";
 import { Result } from "@/components/Result";
 import { sceneFor } from "@/lib/scene";
+import { LANGUAGES, sampleReplies } from "@/lib/words";
 
 import { call, calling, PLAN, SUNITA, task, verdict } from "./fakes";
 
@@ -82,6 +85,44 @@ test("a very long occasion from the model doesn't block approval", () => {
   );
   fireEvent.submit(screen.getByRole("button", { name: /Call Sunita/ }).closest("form")!);
   expect(approve.mock.calls[0][0].occasion).toHaveLength(60);
+});
+
+test("you can pick another language, and another helper starts with their own", () => {
+  const approve = vi.fn();
+  const rekha = { ...SUNITA, id: "h2", name: "Rekha", language: "Hindi", backup_order: 2 };
+  render(
+    <CheckPlan
+      plan={PLAN}
+      helpers={[SUNITA, rekha]}
+      busy={false}
+      onApprove={approve}
+      onBack={nothing}
+    />,
+  );
+  const speaks = screen.getByLabelText<HTMLSelectElement>("Speaks");
+  expect(speaks.value).toBe("Marathi");
+  fireEvent.change(speaks, { target: { value: "Tamil" } });
+  fireEvent.click(screen.getByRole("button", { name: "Call Sunita in Tamil" }));
+  fireEvent.submit(speaks.form!);
+  expect(approve.mock.lastCall![0]).toMatchObject({ helper_id: "h1", language: "Tamil" });
+
+  fireEvent.change(screen.getByLabelText("Who"), { target: { value: "h2" } });
+  expect(speaks.value).toBe("Hindi");
+  screen.getByRole("button", { name: "Call Rekha in Hindi" });
+});
+
+test("we offer exactly the languages the backend can call in", () => {
+  const backend = readFileSync("../backend/app/household.py", "utf8");
+  const known = [...backend.matchAll(/^ {4}[A-Z]+ = "(\w+)"$/gm)].map((match) => match[1]);
+  expect(known).toHaveLength(10);
+  expect(LANGUAGES).toEqual(known);
+});
+
+test("all answers to try are in the helper's language, with the times of the plan", () => {
+  const answers = LANGUAGES.map((language) => sampleReplies("18:30:00", language));
+  expect(new Set(answers.flat()).size).toBe(LANGUAGES.length * 3);
+  for (const [, , other] of answers) expect(other).toMatch(/^6:30.+7:30/);
+  expect(answers[0]).toEqual(["Haan, dekhti hoon", "Haan haan", "6:30 nahi, 7:30 baje aaungi"]);
 });
 
 test("the house matches the checks", () => {

@@ -1,6 +1,23 @@
 """The demo home. Every name here is made up."""
 
+from enum import StrEnum
+
 from pydantic import BaseModel
+
+
+class Language(StrEnum):
+    """What we can call people in. Every one has its lines, its voices and its answers."""
+
+    HINDI = "Hindi"
+    MARATHI = "Marathi"
+    KANNADA = "Kannada"
+    TAMIL = "Tamil"
+    TELUGU = "Telugu"
+    BENGALI = "Bengali"
+    GUJARATI = "Gujarati"
+    MALAYALAM = "Malayalam"
+    PUNJABI = "Punjabi"
+    ODIA = "Odia"
 
 
 class Helper(BaseModel):
@@ -8,13 +25,15 @@ class Helper(BaseModel):
     household_id: str
     name: str
     role: str
-    language: str
+    language: Language
     # 1 is called first. 2 is the backup, and so on.
     backup_order: int
     # No one is ever called without this.
     agreed_to_calls: bool = False
 
 
+# Some languages say "I will come" differently for a man.
+MEN = {"h4"}
 DEMO_HOUSEHOLD = "demo"
 DEMO_OWNER = "Asha"
 DEMO_HELPERS = [

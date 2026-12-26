@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.config import Settings, get_settings
 from app.demo import saved_verdict, scripted_reply
-from app.household import DEMO_HELPERS, DEMO_HOUSEHOLD, DEMO_OWNER, Helper
+from app.household import DEMO_HELPERS, DEMO_HOUSEHOLD, DEMO_OWNER, Helper, Language
 from app.limits import Limits, get_limits, get_store, limit_changes
 from app.phrases import opening_line
 from app.sarvam import RUPEES_PER_CHARACTER, Sarvam, SarvamError, get_sarvam
@@ -57,6 +57,8 @@ class TaskRequest(BaseModel):
     # so the helper is never called twice for one approval.
     id: UUID = Field(default_factory=uuid4)
     helper_id: Text
+    # Leave it out to use the language in the helper's own details.
+    language: Language | None = None
     day: date
     # Indian time, for example 18:00
     arrive_at: time
@@ -96,7 +98,9 @@ async def create_task(
     helper = next((h for h in DEMO_HELPERS if h.id == body.helper_id), None)
     if helper is None:
         raise TaskError("That helper is not in your list.")
-    details = body.model_dump(exclude={"id", "helper_id"})
+    if body.language:
+        helper = helper.model_copy(update={"language": body.language})
+    details = body.model_dump(exclude={"id", "helper_id", "language"})
     task = Task(id=body.id.hex, simulated=True, helper=helper, **details)
     return await store.add(new_task(task, now))
 
@@ -143,7 +147,7 @@ async def simulate_call(
         if body.result == CallResult.CONNECTED:
             call.reply, call.reply_en, call.replied_at = body.reply, None, now
             if body.reply is None:
-                call.reply, call.reply_en = scripted_reply(call.helper.id, call.planned_for)
+                call.reply, call.reply_en = scripted_reply(call.helper, call.planned_for)
 
     if body.result != CallResult.CONNECTED:
         return await record_result(store, task_id, call, body.result, None, now)
@@ -158,7 +162,7 @@ async def simulate_call(
     except SarvamError:
         if body.reply is not None:
             raise
-        verdict = saved_verdict(call.helper.id, call.planned_for, now.date())
+        verdict = saved_verdict(call.helper, call.planned_for, now.date())
     finally:
         if meaning:
             meaning.cancel()
@@ -248,9 +252,12 @@ async def record_result(
 
 
 def _helpers(task: Task, blocked: set[str]) -> list[Helper]:
+    # The user can change the language for one plan. A second call has to be in that one too.
+    language = {"language": task.helper.language}
+    helpers = [h.model_copy(update=language) if h.id == task.helper.id else h for h in DEMO_HELPERS]
     if task.simulated:
-        return DEMO_HELPERS
+        return helpers
     return [
         h.model_copy(update={"agreed_to_calls": h.agreed_to_calls and h.id not in blocked})
-        for h in DEMO_HELPERS
+        for h in helpers
     ]

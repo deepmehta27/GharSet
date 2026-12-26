@@ -10,7 +10,7 @@ from psycopg import OperationalError
 
 from app import main, tasks_api
 from app.config import get_settings
-from app.demo import SAMPLE_REQUEST, SCRIPT
+from app.demo import SAMPLE_REQUEST, saved_verdict, scripted_reply
 from app.household import DEMO_HELPERS
 from app.main import app
 from app.phrases import PHRASES, opening_line
@@ -225,7 +225,32 @@ def test_unknown_task(client):
     assert client.get("/api/tasks/nope").status_code == 404
 
 
-@pytest.mark.parametrize("change", [{"arrive_at": "18:00Z"}, {"people": 0}, {"day": "soon"}])
+def test_the_language_you_pick_stays_for_the_second_call_but_not_for_the_backup(client):
+    task = client.post("/api/tasks", json=PLAN | {"language": "Tamil"}).json()
+    assert task["headline"] == "Call Sunita in Tamil?"
+    task = press(client, task, "call").json()
+    task = simulate(client, task, result="no_answer").json()
+    task = press(client, task, "call_again").json()
+    assert [call["helper"]["language"] for call in task["calls"]] == ["Tamil", "Tamil"]
+    assert all(call["question"].startswith("வணக்கம் Sunita") for call in task["calls"])
+    task = simulate(client, task).json()
+    assert task["calls"][-1]["reply"].startswith("இல்லைங்க")
+    task = press(client, task, "call_backup").json()
+    assert task["calls"][-1]["helper"]["language"] == "Hindi"
+    # It was only for that plan.
+    assert client.post("/api/tasks", json=PLAN).json()["helper"]["language"] == "Marathi"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"arrive_at": "18:00Z"},
+        {"people": 0},
+        {"day": "soon"},
+        {"language": "English"},
+        {"language": "Klingon"},
+    ],
+)
 def test_bad_plans_are_refused(client, change):
     assert client.post("/api/tasks", json=PLAN | change).status_code == 422
 
@@ -238,10 +263,31 @@ def test_only_the_sample_request_has_a_saved_plan(client):
 
 
 def test_every_demo_helper_can_be_called():
+    assert {helper.language for helper in DEMO_HELPERS} < set(PHRASES)
+
+
+@pytest.mark.parametrize("language", sorted(set(PHRASES) - {"English"}))
+def test_the_scripted_story_is_the_same_in_every_language(language):
+    six = datetime(2026, 12, 26, 18)
     for helper in DEMO_HELPERS:
-        assert helper.id in SCRIPT
+        asked = helper.model_copy(update={"language": language})
+        text, meaning = scripted_reply(asked, six)
+        verdict = saved_verdict(asked, six, NOW.date())
+        coming = helper.name != "Sunita"
+        assert verdict.outcome == ("confirmed" if coming else "declined")
+        assert ("6" in text) == ("6" in meaning) == coming
+
+
+@pytest.mark.parametrize("language", PHRASES)
+def test_the_caller_says_who_and_when_in_every_language(language):
+    said = set()
+    for days in range(8):
         for hour in range(24):
-            when = datetime(2026, 12, 30, hour, 30)
-            line = opening_line(helper.language, helper.name, "Asha", when, NOW.date())
-            assert "AI" in line and "Asha" in line and "{" not in line
-    assert all(len(words.weekdays) == 7 for words in PHRASES.values())
+            when = datetime(2026, 12, 25, hour, 30) + timedelta(days=days)
+            line = opening_line(language, "Sunita", "Asha", when, NOW.date())
+            assert "AI" in line and "Asha" in line and "Sunita" in line and "{" not in line
+            assert f"{hour % 12 or 12}:30" in line
+            said.add(line)
+    # Another day or time is never the same words.
+    assert len(said) == 8 * 24
+    assert len(PHRASES[language].weekdays) == 7

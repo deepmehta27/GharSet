@@ -157,7 +157,7 @@ export function OnCall({ task, moment, yourTurn, saying, busy, onAnswer, onStop 
         <Mic mic={mic} disabled={busy} />
         <MicNote mic={mic} />
         <div className="chips">
-          {sampleReplies(task.arrive_at).map((sample) => (
+          {sampleReplies(task.arrive_at, language).map((sample) => (
             <button
               key={sample}
               type="button"

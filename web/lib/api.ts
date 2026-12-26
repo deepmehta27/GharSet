@@ -72,6 +72,7 @@ export interface Task {
 
 export interface TaskDetails {
   helper_id: string;
+  language: string;
   day: string;
   arrive_at: string;
   occasion: string | null;

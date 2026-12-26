@@ -22,6 +22,12 @@ Built for the Sarvam Year-End Hackathon, Stop Procrastinating track.
 
 **Try it now: https://gharset.vercel.app** (turn your sound on)
 
+## 10 languages
+
+Hindi, Marathi, Kannada, Tamil, Telugu, Bengali, Gujarati, Malayalam, Punjabi and Odia. Before you
+approve a call, pick what the helper speaks. GharSet asks in that language, you answer in it, by
+voice or by typing, and you see the answer in English.
+
 ## Run it yourself
 
 You need [Docker](https://docs.docker.com/get-docker/).
@@ -56,7 +62,7 @@ It says **confirmed** only when all three checks pass:
 | Check | Who checks it | Part of the house |
 | --- | --- | --- |
 | No contradiction, like "haan aaungi... nahi, gaon jaana hai" | Sarvam Prism | Floor |
-| At least 85% sure it is a clear yes | Sarvam Prism | Walls |
+| At least 85% sure it is a clear yes, with no "I'll see", "maybe" or "if" | Sarvam Prism and a word list | Walls |
 | They said the time back, and it is the right day and time | Sarvam 105B reads it, plain code compares it, Prism has to agree | Roof |
 
 So a bare "haan haan" stays unclear, because no time was said back.
@@ -64,6 +70,12 @@ So a bare "haan haan" stays unclear, because no time was said back.
 **We don't take the model's word for it.** In early runs, Sarvam 105B copied our own "6 baje"
 into a bare "haan haan", and once read "8 बजे" as 6. Now it never sees the time we asked for, it
 has to quote the words it read, and code drops anything that isn't in the reply.
+
+Prism was over 90% sure that "ok, let's see at 6" is a yes in Telugu, Malayalam and other languages.
+So [maybe.py](backend/app/maybe.py) knows the common words for "I'll see" in all 10, in both scripts,
+and a reply with one of them is never confirmed. A spelling it doesn't know is left to Prism. In
+Tamil the same words can also mean "see you at 6". Then GharSet asks once more, because a wrong yes
+costs you more than one extra call.
 
 ## How it works
 
@@ -84,7 +96,7 @@ flowchart LR
 | --- | --- |
 | Write down what you ask for, with your helpers' names spelled right | Dictate |
 | Turn your sentence into a plan | `sarvam-105b` |
-| Speak as the caller and the helpers, in Marathi, Hindi and Kannada | Bulbul, `bulbul:v4-flash` |
+| Speak as the caller and the helpers, in 10 languages | Bulbul, `bulbul:v4-flash` |
 | Write down a spoken reply | Saaras, `saaras:v4` |
 | Judge if they really agreed | `sarvam-prism` |
 | Read the day and time in the reply | `sarvam-105b` |
@@ -135,10 +147,14 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 
 - No real phone calls yet, and one made-up home with four made-up helpers.
 - We can't give an accuracy number yet. The prompts were tuned on
-  [13 replies](backend/evals/replies_dev.json). A report on 30 other replies is next.
+  [13 replies](backend/evals/replies_dev.json) and
+  [103 more in 10 languages](backend/evals/replies_languages.json) that we wrote ourselves. A report
+  on 30 other replies is next.
 - A no with another day in it, like "kal nahi, parso aaungi", is sometimes read as a plain no.
   Then GharSet offers the backup and you don't see the other day.
-- The Marathi, Hindi and Kannada lines have not been checked by a native speaker.
+- No native speaker has checked our lines in any of the 10 languages yet. If something sounds odd in
+  yours, please open an issue.
+- Bengali, Gujarati and Punjabi have few voices, so there the caller is a man.
 
 ## Connect a database
 
@@ -206,5 +222,6 @@ cd web && npm test
 
 Tests never call anyone and never spend credits. Set `TEST_DATABASE_URL` to an empty Postgres on
 your own computer to test with that too. To try the real models on the example replies, which
-spends a little credit: `uv run python -m scripts.check_live replies`. If you change a line of the
-sample story, record its voice again with `uv run python -m scripts.save_clips`.
+spends a little credit: `uv run python -m scripts.check_live replies`, or `languages Tamil Odia`
+instead of `replies`. If you change a line of the sample story, record its voice again with
+`uv run python -m scripts.save_clips`.

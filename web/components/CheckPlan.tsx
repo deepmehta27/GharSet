@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import type { Helper, Plan, TaskDetails } from "@/lib/api";
-import { dayFromToday } from "@/lib/words";
+import { dayFromToday, LANGUAGES } from "@/lib/words";
 
 const MAX_OCCASION = 60;
 
@@ -15,6 +15,7 @@ interface Props {
 
 export function CheckPlan({ plan, helpers, busy, onApprove, onBack }: Props) {
   const [helperId, setHelperId] = useState(plan.helper?.id ?? "");
+  const [language, setLanguage] = useState(plan.helper?.language ?? "");
   const [day, setDay] = useState(plan.day ?? "");
   const [time, setTime] = useState(plan.arrive_at?.slice(0, 5) ?? "");
   const [occasion, setOccasion] = useState((plan.occasion ?? "").slice(0, MAX_OCCASION));
@@ -41,6 +42,7 @@ export function CheckPlan({ plan, helpers, busy, onApprove, onBack }: Props) {
           if (!ready) return;
           onApprove({
             helper_id: helperId,
+            language,
             day,
             arrive_at: time,
             occasion: occasion.trim() || null,
@@ -48,16 +50,39 @@ export function CheckPlan({ plan, helpers, busy, onApprove, onBack }: Props) {
           });
         }}
       >
-        <label className="wide">
+        <label>
           Who
-          <select value={helperId} onChange={(event) => setHelperId(event.target.value)} required>
+          <select
+            value={helperId}
+            onChange={(event) => {
+              const chosen = helpers.find((h) => h.id === event.target.value);
+              setHelperId(event.target.value);
+              // Everyone starts with their own language.
+              setLanguage(chosen?.language ?? "");
+            }}
+            required
+          >
             <option value="" disabled>
               Choose a helper
             </option>
             {helpers.map((h) => (
               <option key={h.id} value={h.id}>
-                {h.name}, {h.role}, speaks {h.language}
+                {h.name}, {h.role}
               </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Speaks
+          <select
+            value={language}
+            onChange={(event) => setLanguage(event.target.value)}
+            disabled={!helper}
+            required
+          >
+            {!helper && <option value="">Choose a helper first</option>}
+            {LANGUAGES.map((name) => (
+              <option key={name}>{name}</option>
             ))}
           </select>
         </label>
@@ -102,7 +127,7 @@ export function CheckPlan({ plan, helpers, busy, onApprove, onBack }: Props) {
           />
         </label>
         <button type="submit" className="main wide" disabled={busy || !ready}>
-          {helper ? `Call ${helper.name} in ${helper.language}` : "Choose who to call"}
+          {helper ? `Call ${helper.name} in ${language}` : "Choose who to call"}
         </button>
       </form>
       {plan.assumptions.length > 0 && (
