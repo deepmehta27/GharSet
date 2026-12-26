@@ -56,6 +56,13 @@ class Sarvam:
     async def extract(self, name: str, system: str, user: str, schema: dict) -> dict:
         """Ask sarvam-105b for JSON that follows the schema."""
         self._need_key()
+        for _ in range(2):  # About 1 in 50 answers can't be read, so we ask once more.
+            answer = await self._ask_for_json(name, system, user, schema)
+            if answer is not None:
+                return answer
+        raise SarvamError("Sarvam sent an answer we could not read. Please try again.")
+
+    async def _ask_for_json(self, name: str, system: str, user: str, schema: dict) -> dict | None:
         try:
             response = await self._client.chat.completions_v2(
                 model=CHAT_MODEL,
@@ -64,7 +71,7 @@ class Sarvam:
                     {"role": "user", "content": user},
                 ],
                 temperature=0,
-                max_tokens=2000,
+                max_tokens=1200,
                 response_format={
                     "type": "json_schema",
                     "json_schema": {"name": name, "strict": True, "schema": schema},
@@ -74,12 +81,14 @@ class Sarvam:
         except (ApiError, httpx.HTTPError) as error:
             raise _friendly(error) from None
         self._log_cost(CHAT_MODEL, response.usage, "prompt_tokens", "completion_tokens")
+        choice = response.choices[0]
         try:
-            return json.loads(response.choices[0].message.content or "")
+            return json.loads(choice.message.content or "")
         except ValueError:
-            raise SarvamError(
-                "Sarvam sent an answer we could not read. Please try again."
-            ) from None
+            length = len(choice.message.content or "")
+            reason = getattr(choice, "finish_reason", None)
+            log.warning("Unreadable answer: finish=%s length=%s", reason, length)
+            return None
 
     async def decide(self, state: dict, questions: dict) -> dict[str, Any]:
         """Ask Sarvam Prism typed questions about one input."""

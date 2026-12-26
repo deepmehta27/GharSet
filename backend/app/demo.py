@@ -5,28 +5,34 @@ can't be reached, and they are marked `saved` so the app never shows them as liv
 """
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time
 
-from app.household import DEMO_HELPERS, MEN, Helper
+from app.household import DEMO_HELPERS, MEN, Helper, Language
 from app.phrases import say_clock
-from app.plan import Plan, build_plan
+from app.plan import Plans, build_plans
 from app.verdict import Verdict, decide
 
 SAMPLE_REQUEST = "Kal 4 log dinner pe hain, Sunita ko bol do 6 baje aaye"
+HOUSE_REQUEST = (
+    "Kal 4 log dinner pe hain. Sunita 6 baje aaye, Lakshmi 4 baje safai kare, "
+    "Ramesh 7 baje station jaaye"
+)
 
 
 @dataclass(frozen=True)
 class ScriptedReply:
     text: str
     meaning: str
-    # What Prism answered for this line, at 6 PM, in a real run on 25 or 26 Dec 2026.
+    # What Prism answered for this line in a real run on 25 or 26 Dec 2026. The time was 6 PM, but
+    # 4 PM in Kannada and 7 PM for a man in Hindi, like in the house sample.
     probabilities: dict[str, float]
     contradiction: float
     other_time: float
 
 
-# What sarvam-105b answered for SAMPLE_REQUEST in a real run on 25 Dec 2026.
-SAVED_PLAN = {
+# What sarvam-105b answered in a real run on 26 Dec 2026.
+DINNER = {
+    "who_words": "Sunita",
     "helper_name": "Sunita",
     "role": "cook",
     "day_words": "Kal",
@@ -38,8 +44,32 @@ SAVED_PLAN = {
     "period_basis": "from_context",
     "occasion": "dinner",
     "people": 4,
-    "message": "There are four people coming for dinner.",
+    "message": "There are four people for dinner.",
 }
+CLEANING = DINNER | {
+    "who_words": "Lakshmi",
+    "helper_name": "Lakshmi",
+    "role": "maid",
+    "time_words": "4 baje",
+    "hour": 4,
+    "period": "afternoon",
+    "occasion": "cleaning",
+    "people": None,
+    "message": None,
+}
+STATION = DINNER | {
+    "who_words": "Ramesh",
+    "helper_name": "Ramesh",
+    "role": "driver",
+    "time_words": "7 baje",
+    "hour": 7,
+    "occasion": "station drop",
+    "people": None,
+    "message": None,
+}
+
+# The jobs in each sample request, for when Sarvam can't be reached.
+SAVED_JOBS = {SAMPLE_REQUEST: [DINNER], HOUSE_REQUEST: [DINNER, CLEANING, STATION]}
 
 NO = "No, I have to go to my village. I won't be able to."
 YES = "Yes, I'll come at {time}."
@@ -64,9 +94,9 @@ SCRIPT = {
     ("Hindi", "yes, a man"): ScriptedReply(
         text="जी, {time} बजे पहुंच जाऊंगा।",
         meaning=YES,
-        probabilities={"confirmed": 0.9751, "declined": 0.0116, "unclear": 0.0133},
-        contradiction=0.0250,
-        other_time=0.0264,
+        probabilities={"confirmed": 0.9749, "declined": 0.0124, "unclear": 0.0128},
+        contradiction=0.0243,
+        other_time=0.0270,
     ),
     ("Marathi", "no"): ScriptedReply(
         text="नाही हो, मला गावी जायचं आहे. नाही जमणार.",
@@ -99,9 +129,9 @@ SCRIPT = {
     ("Kannada", "yes"): ScriptedReply(
         text="ಹೌದು, {time} ಗಂಟೆಗೆ ಬರ್ತೀನಿ.",
         meaning=YES,
-        probabilities={"confirmed": 0.9727, "declined": 0.0125, "unclear": 0.0148},
-        contradiction=0.0267,
-        other_time=0.0286,
+        probabilities={"confirmed": 0.9766, "declined": 0.0109, "unclear": 0.0124},
+        contradiction=0.0265,
+        other_time=0.0273,
     ),
     ("Tamil", "no"): ScriptedReply(
         text="இல்லைங்க, நான் ஊருக்கு போகணும். என்னால வர முடியாது.",
@@ -211,6 +241,17 @@ SCRIPT = {
 }
 
 
+def sample_calls() -> list[tuple[Helper, time]]:
+    """Every call in the sample stories. Their voices are saved, so they can be heard without a
+    key. Sunita's is saved in every language, because the user can pick another one."""
+    sunita, rekha, lakshmi, ramesh = DEMO_HELPERS
+    in_every_language = [sunita.model_copy(update={"language": name}) for name in Language]
+    return [(helper, time(18)) for helper in [*in_every_language, rekha]] + [
+        (lakshmi, time(CLEANING["hour"] + 12)),
+        (ramesh, time(STATION["hour"] + 12)),
+    ]
+
+
 def script_for(helper: Helper) -> ScriptedReply:
     if helper.id == "h1":
         return SCRIPT[helper.language, "no"]
@@ -239,7 +280,12 @@ def saved_verdict(helper: Helper, planned: datetime, today: date) -> Verdict:
     return verdict
 
 
-def saved_plan(now: datetime) -> Plan:
-    plan = build_plan(SAVED_PLAN, SAMPLE_REQUEST, DEMO_HELPERS, now)
-    plan.saved = True
-    return plan
+def saved_plans(text: str, now: datetime) -> Plans | None:
+    """Only the sample requests have one."""
+    request = text.strip(" .\n")
+    if request not in SAVED_JOBS:
+        return None
+    plans = build_plans({"jobs": SAVED_JOBS[request]}, request, DEMO_HELPERS, now)
+    for job in plans.jobs:
+        job.saved = True
+    return plans

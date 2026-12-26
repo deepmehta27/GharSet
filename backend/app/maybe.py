@@ -42,8 +42,17 @@ _PARTS = {
 # "I'll see", but not "I'll see you at 6".
 _WILL_SEE = r"(?:'ll|\bwill) see\b(?! (?:you|u)\b)"
 
+# These look like one of the words above and mean something else. Only they are let through: any
+# other word in the reply still counts, and Prism still has to call it a clear yes.
+_SOMETHING_ELSE = re.compile(
+    r"பாப்பா"  # Child
+    r"|നോക്കാ(?:ൻ|ന്)|\bnokkan\b"  # To look after
+    r"|\bkha+na (?:main |mai |me )?dekh l|खाना (?:मैं )?देख ल"  # I'll take care of the food
+    r"|\bdekhi(?:ye|e)\b"  # Look, ...
+)
 
-def _plain(text: str) -> str:
+
+def plain(text: str) -> str:
     """Only letters, in one spelling, with one space for anything else between them."""
     text = unicodedata.normalize("NFC", text).casefold().replace("’", "'")
     letters = ""
@@ -56,7 +65,7 @@ def _plain(text: str) -> str:
 
 _MAYBE = re.compile(
     "|".join(
-        [re.escape(_plain(part)) for parts in _PARTS.values() for part in parts.split(",")]
+        [re.escape(plain(part)) for parts in _PARTS.values() for part in parts.split(",")]
         + [_WILL_SEE]
     )
 )
@@ -64,8 +73,9 @@ _MAYBE = re.compile(
 
 def maybe_word(reply: str) -> str | None:
     """The first word in the reply that promises nothing."""
-    text = _plain(reply)
-    found = _MAYBE.search(text)
+    text = plain(reply)
+    # Same length, so we can still find the word in the reply.
+    found = _MAYBE.search(_SOMETHING_ELSE.sub(lambda other: "-" * len(other[0]), text))
     if not found:
         return None
     # Show the whole word, not only the part we know.

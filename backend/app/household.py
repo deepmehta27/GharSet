@@ -47,6 +47,14 @@ DEMO_HELPERS = [
 ]
 
 
+# The names in Devanagari, because requests come in both scripts.
+IN_DEVANAGARI = {"h1": "सुनीता", "h2": "रेखा", "h3": "लक्ष्मी", "h4": "रमेश"}
+
+
+def is_named(helper: Helper, text: str) -> bool:
+    return helper.name.lower() in text.lower() or IN_DEVANAGARI[helper.id] in text
+
+
 def find_helper(helpers: list[Helper], name: str | None, role: str | None) -> Helper | None:
     """Match by name first. Without a name, take the first helper with that role."""
     if name:

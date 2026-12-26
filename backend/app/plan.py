@@ -1,24 +1,47 @@
-"""Step 1: turn one request into a plan the user can check and approve."""
+"""Step 1: turn one request into plans the user can check and approve, one for each helper."""
 
 import re
 from datetime import date, datetime, time
 
 from pydantic import BaseModel, computed_field
 
-from app.household import Helper, find_helper
+from app.household import Helper, find_helper, is_named
 from app.sarvam import Sarvam
-from app.when import DAY_WORDS, PERIODS, keep_what_was_said, resolve_day, say_time, to_time
+from app.when import (
+    DAY_WORDS,
+    PERIODS,
+    how_often,
+    is_quote,
+    keep_what_was_said,
+    no_minutes_said,
+    resolve_day,
+    say_time,
+    to_time,
+)
 
+MOST_JOBS = 4
+# What the form and the API take as well.
+LONGEST_OCCASION = 60
+MOST_PEOPLE = 500
 ROLES = ["cook", "maid", "driver", "not_stated"]
 
 SYSTEM = """You read one request from a person in India who wants their house help to come.
 The request can be in Hindi, Hinglish, Marathi, English or a mix. Fill in the JSON.
 
+Make one job for each helper the request itself asks for, in the order they are said. Most requests
+ask for one helper, so they have one job. The list of helpers only shows their names and work.
+Never make a job for a helper the request doesn't ask for. Guests are not a job.
+Every job gets only its own time, occasion, people and message, never those of another helper. A day
+or a time that is said once for everyone goes into every job.
+
+For each job:
+- who_words: the exact words from the request that say who should come, such as a name or
+  "driver ko", or null.
 - helper_name: the helper's name in Latin letters, or null if no name is said.
 - role: cook, maid or driver if said or obvious from the work, else not_stated.
 - day_words: the exact words from the request that say the day, or null.
 - day: aaj for today, kal for tomorrow, parso for the day after tomorrow, or a weekday.
-  Use not_stated if no day is said. Never guess a day.
+  such as sunday for "Sunday" or "ravivaar". Use not_stated if no day is said. Never guess a day.
 - time_words: the exact words from the request that say when the helper should come, or null.
 - hour and minute: the time in time_words, exactly as said. "saadhe" adds minute 30.
   Use null if no arrival time is said. Never guess a time.
@@ -26,7 +49,8 @@ The request can be in Hindi, Hinglish, Marathi, English or a mix. Fill in the JS
 - period_basis: said if the words say it (subah, shaam, PM). from_context if only the
   occasion makes it clear, such as dinner. unknown if you cannot tell, and then use
   not_stated for period.
-- occasion: what it is for, in 2 to 5 English words, or null.
+- occasion: what this helper comes for, in 1 to 5 English words, such as dinner, cleaning or
+  station drop. Use null if the request doesn't say it.
 - people: how many people are coming, or null.
 - message: what else the helper should know, in one short English sentence, such as how many
   people are coming. Use only facts from the request. Never mention money, salary, leave, a
@@ -39,9 +63,10 @@ CLOCK_TIME = re.compile(r"\d\s*(am|pm|a\.m|p\.m|baje|o'?clock)|\d[:.]\d\d", re.I
 NUMBERS = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty"
 FOR_HOW_MANY = re.compile(rf"\s+for\s+(\d+|{NUMBERS})(\s+(people|guests|persons))?$", re.IGNORECASE)
 
-SCHEMA = {
+JOB = {
     "type": "object",
     "properties": {
+        "who_words": {"type": ["string", "null"]},
         "helper_name": {"type": ["string", "null"]},
         "role": {"type": "string", "enum": ROLES},
         "day_words": {"type": ["string", "null"]},
@@ -56,6 +81,7 @@ SCHEMA = {
         "message": {"type": ["string", "null"]},
     },
     "required": [
+        "who_words",
         "helper_name",
         "role",
         "day_words",
@@ -70,6 +96,19 @@ SCHEMA = {
         "message",
     ],
     "additionalProperties": False,
+}
+SCHEMA = {
+    "type": "object",
+    "properties": {"jobs": {"type": "array", "items": JOB}},
+    "required": ["jobs"],
+    "additionalProperties": False,
+}
+# What we go on with if no job was found. Everything in it is still to be asked.
+NOTHING_SAID = dict.fromkeys(JOB["required"]) | {
+    "role": "not_stated",
+    "day": "not_stated",
+    "period": "not_stated",
+    "period_basis": "unknown",
 }
 
 
@@ -93,13 +132,73 @@ class Plan(BaseModel):
         return not self.questions
 
 
-def build_plan(raw: dict, text: str, helpers: list[Helper], now: datetime) -> Plan:
-    """Turn what the model read into a real plan. No model is used here."""
-    raw = keep_what_was_said(raw, text)
+class Plans(BaseModel):
+    """One request, with a plan for each helper in it. Each one is approved by itself."""
+
+    jobs: list[Plan]
+    # Things the user should look at before calling anyone.
+    notes: list[str] = []
+
+
+def build_plans(raw: dict, text: str, helpers: list[Helper], now: datetime) -> Plans:
+    found, missed = raw["jobs"], False
+    if len(found) > 1:
+        # It once made a job for every helper in the list when only one was asked for.
+        found = [job for job in found if is_quote(job["who_words"], text)] or found[:1]
+        # A job for someone it made up is empty. If there is something in it, it may be real.
+        lost = [job for job in raw["jobs"] if job not in found]
+        missed = any(is_quote(job["time_words"], text) or job["occasion"] for job in lost)
+    found = [_checked(job, text, helpers) for job in found] or [NOTHING_SAID.copy()]
+    named = [h for h in helpers if is_named(h, text)]
     # The model sometimes misses a name that is right there in the text.
-    named = [h.name for h in helpers if h.name.lower() in text.lower()]
-    if len(named) == 1:
-        raw["helper_name"] = named[0]
+    if len(found) == len(named) == 1:
+        found[0]["helper_name"] = named[0].name
+
+    jobs = [build_plan(job, helpers, now) for job in found[:MOST_JOBS]]
+    notes = ["I may have missed someone. Please check."] if missed else []
+    if len(found) > MOST_JOBS:
+        notes.append(f"I can plan {MOST_JOBS} helpers at a time. Ask me for the others after this.")
+    planned = {job.helper.id for job in jobs if job.helper}
+    for helper in named:
+        if helper.id not in planned:
+            notes.append(f"You also said {helper.name}, but I have no plan for them.")
+    return Plans(jobs=jobs, notes=notes + _shared_times(found[:MOST_JOBS], jobs, text))
+
+
+def _checked(job: dict, text: str, helpers: list[Helper]) -> dict:
+    # Now and then it writes "null" or the name of a field instead of an answer.
+    job = {name: None if value in ("null", *job) else value for name, value in job.items()}
+    # The words it quoted say more than the name it wrote next to them.
+    if is_quote(job["who_words"], text):
+        quoted = [h for h in helpers if is_named(h, job["who_words"])]
+        if len(quoted) == 1:
+            job["helper_name"] = quoted[0].name
+    job = keep_what_was_said(job, text)
+    if job["minute"] and no_minutes_said(job["time_words"], text):
+        job["minute"] = 0
+    return job
+
+
+def _shared_times(found: list[dict], jobs: list[Plan], text: str) -> list[str]:
+    """One "6 baje" can be meant for everyone, or the model gave it to the wrong helper too."""
+    sharing: dict[time, list[int]] = {}
+    for index, job in enumerate(jobs):
+        if job.helper and job.arrive_at:
+            sharing.setdefault(job.arrive_at, []).append(index)
+    notes = []
+    for clock, those in sharing.items():
+        said = {found[index]["time_words"] for index in those}
+        # "6 baje" and "shaam 6 baje" can be the same words in the request.
+        said = {words for words in said if not any(w != words and w in words for w in said)}
+        names = list(dict.fromkeys(jobs[index].helper.name for index in those))
+        if len(names) > max(1, sum(how_often(words, text) for words in said)):
+            who = f"{', '.join(names[:-1])} and {names[-1]}"
+            notes.append(f"You said {say_time(clock)} once, so I used it for {who}.")
+    return notes
+
+
+def build_plan(raw: dict, helpers: list[Helper], now: datetime) -> Plan:
+    """Turn one job into a real plan. No model is used here."""
     message = raw["message"] or ""
     if CLOCK_TIME.search(message):
         message = ""
@@ -107,12 +206,13 @@ def build_plan(raw: dict, text: str, helpers: list[Helper], now: datetime) -> Pl
     helper = find_helper(helpers, raw["helper_name"], raw["role"])
     day = resolve_day(raw["day"], now.date())
     clock = to_time(raw["hour"], raw["minute"], raw["period"])
+    people = raw["people"] if raw["people"] and 0 < raw["people"] <= MOST_PEOPLE else None
     plan = Plan(
         helper=helper,
         day=day,
         arrive_at=clock,
-        occasion=_occasion(raw["occasion"], raw["people"]),
-        people=raw["people"],
+        occasion=_occasion(raw["occasion"], people),
+        people=people,
         message=message,
     )
 
@@ -143,12 +243,13 @@ def build_plan(raw: dict, text: str, helpers: list[Helper], now: datetime) -> Pl
 
 
 def _occasion(occasion: str | None, people: int | None) -> str | None:
-    return FOR_HOW_MANY.sub("", occasion) if occasion and people else occasion
+    occasion = FOR_HOW_MANY.sub("", occasion) if occasion and people else occasion
+    return occasion[:LONGEST_OCCASION].strip() if occasion else None
 
 
-async def make_plan(sarvam: Sarvam, text: str, helpers: list[Helper], now: datetime) -> Plan:
+async def make_plans(sarvam: Sarvam, text: str, helpers: list[Helper], now: datetime) -> Plans:
     names = ", ".join(f"{h.name} ({h.role})" for h in helpers)
     raw = await sarvam.extract(
-        "helper_request", SYSTEM, f"Helpers: {names}\n\nRequest: {text}", SCHEMA
+        "helper_requests", SYSTEM, f"Helpers: {names}\n\nRequest: {text}", SCHEMA
     )
-    return build_plan(raw, text, helpers, now)
+    return build_plans(raw, text, helpers, now)

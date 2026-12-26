@@ -61,11 +61,11 @@ def keep_what_was_said(raw: dict, text: str) -> dict:
     We need this because it once read "8 baje" as 6, and once made up a day.
     """
     kept = dict(raw)
-    if not _is_quote(raw["day_words"], text):
+    if not is_quote(raw["day_words"], text):
         kept["day"] = "not_stated"
-    if "period_words" in raw and not _is_quote(raw["period_words"], text):
+    if "period_words" in raw and not is_quote(raw["period_words"], text):
         kept["period"] = "not_stated"
-    if not _is_quote(raw["time_words"], text):
+    if not is_quote(raw["time_words"], text):
         kept["hour"] = kept["minute"] = None
         return kept
 
@@ -92,8 +92,29 @@ def keep_what_was_said(raw: dict, text: str) -> dict:
     return kept
 
 
-def _is_quote(words: str | None, text: str) -> bool:
+# "9 baje" and nothing else, so it is 9 sharp.
+SHARP = re.compile(
+    r"\s*(at\s+)?\d{1,2}\s*(baje|bje|बजे|वाजता|vajta|am|pm|o'?clock)?\s*", re.IGNORECASE
+)
+PART_OF_AN_HOUR = re.compile(
+    r"sa+dh?e|sa+va|sawa|pa+u?ne|pavne|साढ़?े|साडे|सव्वा|सवा|पौने|पावणे|half|quarter|past|minute|मिनट",
+    re.IGNORECASE,
+)
+
+
+def no_minutes_said(time_words: str, text: str) -> bool:
+    """The model once read "9 बजे" as 9:30. If "saadhe" or the like is anywhere in the request, we
+    leave its minutes alone."""
+    plain = _plain(text)
+    return bool(SHARP.fullmatch(_plain(time_words))) and not PART_OF_AN_HOUR.search(plain)
+
+
+def is_quote(words: str | None, text: str) -> bool:
     return bool(words and words.strip()) and _plain(words) in _plain(text)
+
+
+def how_often(words: str, text: str) -> int:
+    return _plain(text).count(_plain(words))
 
 
 def _plain(text: str) -> str:

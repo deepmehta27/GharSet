@@ -10,10 +10,10 @@ from psycopg import DataError, OperationalError
 from pydantic import BaseModel, Field, NaiveDatetime
 
 from app.config import Settings, get_settings
-from app.demo import SAMPLE_REQUEST, saved_plan
+from app.demo import saved_plans
 from app.household import DEMO_HELPERS, Helper
 from app.limits import LimitReached, Limits, get_limits
-from app.plan import Plan, make_plan
+from app.plan import Plans, make_plans
 from app.sarvam import Sarvam, SarvamError, get_sarvam
 from app.store import TaskNotFound, open_store
 from app.task import TaskError
@@ -104,17 +104,18 @@ def health(settings: SettingsDep) -> dict[str, object]:
     }
 
 
-@app.post("/api/plan")
-async def create_plan(
+@app.post("/api/plans")
+async def create_plans(
     body: PlanRequest, sarvam: SarvamDep, settings: SettingsDep, limits: LimitsDep
-) -> Plan:
+) -> Plans:
     try:
         await limits.one_live_request()
-        return await make_plan(sarvam, body.text, DEMO_HELPERS, now_ist())
+        return await make_plans(sarvam, body.text, DEMO_HELPERS, now_ist())
     except SarvamError:
-        if not settings.demo_mode or body.text.strip(" .\n") != SAMPLE_REQUEST:
+        saved = saved_plans(body.text, now_ist()) if settings.demo_mode else None
+        if saved is None:
             raise
-        return saved_plan(now_ist())
+        return saved
 
 
 @app.get("/api/helpers")

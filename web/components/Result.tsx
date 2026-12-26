@@ -21,6 +21,8 @@ interface Props {
   busy: boolean;
   onPress: (action: Action) => void;
   onStartAgain: () => void;
+  /** Only if the request was for more than one helper. */
+  onBack?: () => void;
 }
 
 function Checks({ call, agreed }: { call: Call; agreed: boolean }) {
@@ -54,7 +56,7 @@ function Checks({ call, agreed }: { call: Call; agreed: boolean }) {
   );
 }
 
-export function Result({ task, busy, onPress, onStartAgain }: Props) {
+export function Result({ task, busy, onPress, onStartAgain, onBack }: Props) {
   const call = task.calls.at(-1);
   const agreed = accepted(task);
   const earlier = task.calls.slice(0, -1);
@@ -87,9 +89,19 @@ export function Result({ task, busy, onPress, onStartAgain }: Props) {
             {label}
           </button>
         ))}
-        {over && (
+        {over && !onBack && (
           <button type="button" className="main" onClick={onStartAgain}>
             Plan something else
+          </button>
+        )}
+        {onBack && (
+          <button
+            type="button"
+            className={over ? "main" : "quiet"}
+            disabled={busy && task.status !== "cancelled"}
+            onClick={onBack}
+          >
+            Back to the house
           </button>
         )}
       </div>

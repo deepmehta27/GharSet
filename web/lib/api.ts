@@ -19,6 +19,12 @@ export interface Plan {
   saved: boolean;
 }
 
+/** One request, with a plan for each helper in it. */
+export interface Plans {
+  jobs: Plan[];
+  notes: string[];
+}
+
 export type Outcome = "confirmed" | "declined" | "unclear" | "counter_offer";
 
 export interface Verdict {
@@ -118,7 +124,7 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const getHelpers = () => request<Helper[]>("/helpers");
-export const makePlan = (text: string) => request<Plan>("/plan", { text });
+export const makePlans = (text: string) => request<Plans>("/plans", { text });
 
 /** We pick the id, so sending the same plan again can never start a second task. */
 export const createTask = (id: string, details: TaskDetails) =>

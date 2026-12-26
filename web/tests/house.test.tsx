@@ -1,0 +1,403 @@
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { App } from "@/components/App";
+import { House, howFar } from "@/components/House";
+import type { Helper, Plan, Task } from "@/lib/api";
+import { sceneFor, toneFor } from "@/lib/scene";
+import { draftOf, type Job, useHouse } from "@/lib/useHouse";
+
+import { call, PLAN, problem, SUNITA, task, verdict } from "./fakes";
+
+const person = (id: string, name: string, role: string): Helper => ({
+  ...SUNITA,
+  id,
+  name,
+  role,
+  language: "Hindi",
+});
+const REKHA = person("h2", "Rekha", "cook");
+const LAKSHMI = person("h3", "Lakshmi", "maid");
+const RAMESH = person("h4", "Ramesh", "driver");
+const HELPERS = [SUNITA, REKHA, LAKSHMI, RAMESH];
+
+const planFor = (helper: Helper, changes: Partial<Plan> = {}): Plan => ({
+  ...PLAN,
+  helper,
+  ...changes,
+});
+const HOUSE = [
+  planFor(SUNITA),
+  planFor(LAKSHMI, { arrive_at: "16:00:00", occasion: "cleaning", people: null }),
+  planFor(RAMESH, { arrive_at: "19:00:00", occasion: "station drop", people: null }),
+];
+
+/** A backend that remembers its tasks, and every call that was really placed. */
+function backend(plans: Plan[], notes: string[] = []) {
+  const tasks = new Map<string, Task>();
+  const placed: string[] = [];
+  const stopped: string[] = [];
+  const world = {
+    placed,
+    stopped,
+    /** Do what is asked, but lose the answer. */
+    losing: false,
+    /** Wait for this before answering a reply. */
+    judging: Promise.resolve(),
+  };
+
+  function change(old: Task, changes: Partial<Task>) {
+    const next = { ...old, ...changes, version: old.version + 1 };
+    tasks.set(old.id, next);
+    return next;
+  }
+
+  function place(old: Task, helper: Helper) {
+    placed.push(helper.name);
+    const id = `c${old.calls.length + 1}`;
+    return change(old, {
+      status: "calling",
+      helper,
+      options: [{ action: "stop", label: "Stop the call" }],
+      calls: [...old.calls, call({ id, helper })],
+    });
+  }
+
+  function press(old: Task, body: { action: string; version: number }) {
+    if (body.version !== old.version) return problem(409, "It moved on.")();
+    if (body.action === "stop") {
+      stopped.push(old.helper.name);
+      return change(old, { status: "cancelled", options: [], headline: "Stopped." });
+    }
+    return place(old, body.action === "call_backup" ? REKHA : old.helper);
+  }
+
+  async function answer(old: Task, reply: string) {
+    const last = old.calls.at(-1)!;
+    const yes = reply === "yes";
+    await world.judging;
+    const now = tasks.get(old.id)!;
+    const outcome = yes ? "confirmed" : reply === "no" ? "declined" : "unclear";
+    const done = { ...last, reply, ended_at: "now", verdict: verdict(outcome) };
+    const calls = [...old.calls.slice(0, -1), done];
+    // A call that was stopped stays stopped.
+    if (now.status !== "calling") return change(now, { calls });
+    return change(now, {
+      calls,
+      status: yes ? "confirmed" : reply === "no" ? "awaiting_backup_approval" : "needs_decision",
+      headline: yes ? "Sorted." : `Not yet, ${last.helper.name}.`,
+      options: yes ? [] : [{ action: "stop", label: "Stop here" }],
+    });
+  }
+
+  async function handle(path: string, body: any) {
+    if (path === "/helpers") return HELPERS;
+    if (path === "/plans") return { jobs: plans, notes };
+    if (path === "/tasks") {
+      const helper = HELPERS.find((item) => item.id === body.helper_id)!;
+      const { id, day, arrive_at, occasion, people } = body;
+      if (!tasks.has(id)) tasks.set(id, task({ id, helper, day, arrive_at, occasion, people }));
+      return tasks.get(id);
+    }
+    const [, , id, what] = path.split("/");
+    const old = tasks.get(id);
+    if (!old) return problem(404, "Not found")();
+    if (what === "actions") return press(old, body);
+    if (what === "calls") return answer(old, body.reply);
+    return old;
+  }
+
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const { losing } = world;
+    const body = init.body ? JSON.parse(String(init.body)) : {};
+    const data = await handle(url.replace("/api", ""), body);
+    if (losing) throw new TypeError("Failed to fetch");
+    return data instanceof Response ? data : Response.json(data);
+  });
+  return world;
+}
+
+async function start(plans: Plan[] = HOUSE, notes?: string[]) {
+  const world = backend(plans, notes);
+  const { result } = renderHook(() => useHouse());
+  await act(() => result.current.ask("everyone"));
+  const house = () => result.current;
+  const calls = async (index: number, ...replies: string[]) => {
+    await act(async () => house().call(index));
+    for (const reply of replies) await act(() => house().answer({ reply }));
+  };
+  return { world, house, calls, back: () => act(async () => house().back()) };
+}
+
+const far = (house: () => ReturnType<typeof useHouse>) => howFar(house().jobs).join(" ").trim();
+const scene = (house: () => ReturnType<typeof useHouse>) => {
+  const { task, moment, jobs } = house();
+  return sceneFor(task, moment, jobs);
+};
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+test("the whole house, with a no and the backup in the middle", async () => {
+  const { world, house, calls, back } = await start();
+  expect([house().isHouse, house().plan, far(house)]).toEqual([
+    true,
+    null,
+    "Is this right? 3 calls, one at a time. I only call after you tap.",
+  ]);
+  expect(world.placed).toEqual([]);
+
+  await calls(0, "no");
+  expect(scene(house)).toMatchObject({ floor: "fallen", car: true });
+  await act(() => house().press("call_backup"));
+  await act(() => house().answer({ reply: "yes" }));
+  await back();
+  expect(far(house)).toBe("1 of 3 confirmed. Lakshmi and Ramesh are still open.");
+  expect(scene(house)).toMatchObject({
+    ...{ floor: "set", walls: "loose", roof: "loose" },
+    lights: { cook: true, maid: false, driver: false },
+  });
+
+  await calls(1, "yes");
+  await back();
+  expect(far(house)).toBe("2 of 3 confirmed. Ramesh is still open.");
+  expect(scene(house)).toMatchObject({ walls: "set", roof: "loose" });
+
+  await calls(2, "yes");
+  await back();
+  expect(far(house)).toBe("House ready. 3 of 3 confirmed.");
+  expect(scene(house)).toMatchObject({
+    ...{ floor: "set", walls: "set", roof: "set", dark: true },
+    lights: { cook: true, maid: true, driver: true },
+  });
+  expect(world.placed).toEqual(["Sunita", "Rekha", "Lakshmi", "Ramesh"]);
+  expect(world.stopped).toEqual([]);
+});
+
+test("a vague answer never counts", async () => {
+  const { house, calls, back } = await start();
+  await calls(0, "Haan, dekhti hoon");
+  await back();
+  expect(far(house)).toBe("0 of 3 confirmed. Sunita, Lakshmi and Ramesh are still open.");
+  expect(scene(house)).toMatchObject({ floor: "loose", lights: { cook: false } });
+  expect(toneFor(null, house().jobs)).toBe("plain");
+});
+
+test("going back and opening the same helper again never calls or stops anyone", async () => {
+  const { world, house, calls, back } = await start();
+  await calls(0, "no");
+  const before = house().task;
+  await back();
+  act(() => house().show(0));
+  expect(house().task).toEqual(before);
+  await back();
+  // The list has no "Call" for someone we already called.
+  await act(async () => house().call(0));
+  expect(house().task).toBeNull();
+  expect([world.placed, world.stopped]).toEqual([["Sunita"], []]);
+});
+
+test("two taps in one moment place one call", async () => {
+  const { world, house } = await start();
+  await act(async () => {
+    house().call(0);
+    house().call(0);
+    house().call(1);
+  });
+  expect(world.placed).toEqual(["Sunita"]);
+  expect(house().task?.helper.name).toBe("Sunita");
+});
+
+test("you can't leave a call that is still on", async () => {
+  const { world, house, calls, back } = await start();
+  await calls(0);
+  await back();
+  expect(house().task?.status).toBe("calling");
+  await act(() => house().stop());
+  await back();
+  expect(house().jobs[0].task?.status).toBe("cancelled");
+  // After a stop you see the plan again, and only your tap calls.
+  act(() => house().show(0));
+  expect([house().task, house().plan?.helper?.name]).toEqual([null, "Sunita"]);
+  expect(world.placed).toEqual(["Sunita"]);
+});
+
+test("start over stops everything that is still open, and leaves a yes alone", async () => {
+  const { world, house, calls, back } = await start();
+  await calls(2, "yes");
+  await back();
+  await calls(0, "no");
+  await back();
+  await calls(1);
+  await act(async () => house().startAgain());
+  expect(world.stopped.sort()).toEqual(["Lakshmi", "Sunita"]);
+  expect([house().jobs, house().task, house().isHouse]).toEqual([[], null, false]);
+});
+
+test("start over from the list stops the calls that wait for a decision", async () => {
+  const { world, house, calls, back } = await start();
+  await calls(0, "no");
+  await back();
+  await act(async () => house().startAgain());
+  expect(world.stopped).toEqual(["Sunita"]);
+});
+
+test("a lost answer never places a second call to the same helper", async () => {
+  const { world, house, calls } = await start();
+  world.losing = true;
+  await calls(0);
+  expect([house().task, house().error]).toEqual([null, expect.stringContaining("can't reach")]);
+  world.losing = false;
+  await calls(0);
+  expect(house().task?.status).toBe("calling");
+  expect(world.placed.filter((name) => name === "Sunita")).toHaveLength(1);
+});
+
+test("after a lost answer the next helper waits until that call is stopped", async () => {
+  const world = backend(HOUSE);
+  const { result } = renderHook(() => useHouse());
+  await act(() => result.current.ask("everyone"));
+  const real = globalThis.fetch;
+  // The call to Sunita is placed, and from then on we hear nothing.
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const answer = await real(url, init);
+    if (url !== "/api/tasks") throw new TypeError("Failed to fetch");
+    return answer;
+  });
+  await act(async () => result.current.call(0));
+  expect(world.placed).toEqual(["Sunita"]);
+
+  await act(async () => result.current.call(1));
+  expect(world.placed).toEqual(["Sunita"]);
+
+  vi.stubGlobal("fetch", real);
+  await act(async () => result.current.call(1));
+  expect([world.stopped, world.placed]).toEqual([["Sunita"], ["Sunita", "Lakshmi"]]);
+});
+
+test("a yes that comes in after stopping and going back is not lost", async () => {
+  const { world, house, calls, back } = await start();
+  await calls(0);
+  let finish = () => {};
+  world.judging = new Promise((resolve) => (finish = resolve));
+  act(() => void house().answer({ reply: "yes" }));
+  await act(() => house().stop());
+  await back();
+  expect(house().task).toBeNull();
+  finish();
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(house().note).toContain("Sunita had already said yes");
+  expect(far(house)).toContain("0 of 3");
+});
+
+test("a missing time is filled in first, and going back keeps it", async () => {
+  const question = "What time should they come?";
+  const noTime = planFor(RAMESH, { arrive_at: null, questions: [question] });
+  const { world, house, back } = await start([PLAN, noTime]);
+  await act(async () => house().call(1));
+  expect([house().task, world.placed]).toEqual([null, []]);
+
+  act(() => house().show(1));
+  await back();
+  expect(house().jobs[1].plan).toEqual(noTime);
+
+  act(() => house().show(1));
+  await act(async () => house().back({ ...draftOf(noTime), arrive_at: "19:00" }));
+  expect(house().jobs[1].plan).toMatchObject({ arrive_at: "19:00", questions: [] });
+  expect(world.placed).toEqual([]);
+  await act(async () => house().call(1));
+  expect(world.placed).toEqual(["Ramesh"]);
+});
+
+test("a time that has passed stays a question until the day or time changes", async () => {
+  const question = "That time has already passed. When should they come?";
+  const past = planFor(RAMESH, { questions: [question] });
+  const { house } = await start([PLAN, past]);
+  const change = async (changes: object) => {
+    act(() => house().show(1));
+    await act(async () => house().back({ ...draftOf(house().jobs[1].plan), ...changes }));
+    return house().jobs[1].plan.questions;
+  };
+  expect(await change({ people: 6 })).toEqual([question]);
+  expect(await change({ day: "2026-12-28" })).toEqual([]);
+});
+
+test("a change to a plan that was stopped makes it a new plan", async () => {
+  const { house, calls, back } = await start();
+  await calls(0);
+  await act(() => house().stop());
+  await back();
+  act(() => house().show(0));
+  const draft = { ...draftOf(HOUSE[0]), helper_id: "h2", language: "Tamil" };
+  await act(async () => house().back(draft));
+  expect(house().jobs[0].task).toBeNull();
+  expect(house().jobs[0].plan.helper).toMatchObject({ name: "Rekha", language: "Tamil" });
+});
+
+test("one helper goes straight to the plan, with everything to look at", async () => {
+  const { house, back } = await start([planFor(SUNITA, { assumptions: ["6 PM"] })], ["And Rekha?"]);
+  expect(house().isHouse).toBe(false);
+  expect(house().plan?.assumptions).toEqual(["6 PM", "And Rekha?"]);
+  await back();
+  expect(house().plan).not.toBeNull();
+});
+
+test("the list only offers a call when nothing is missing", () => {
+  const jobs: Job[] = [
+    { plan: HOUSE[0], task: null },
+    { plan: planFor(RAMESH, { day: null, questions: ["Which day should they come?"] }), task: null },
+    { plan: HOUSE[1], task: task({ status: "confirmed", helper: LAKSHMI, arrive_at: "16:30" }) },
+    { plan: planFor(REKHA, { questions: ["That time has already passed."] }), task: null },
+  ];
+  const onCall = vi.fn();
+  const props = { onOpen: vi.fn(), onStartAgain: vi.fn(), busy: false };
+  render(<House jobs={jobs} notes={["Look here"]} onCall={onCall} {...props} />);
+  const names = screen
+    .getAllByRole("button")
+    .map((button) => button.getAttribute("aria-label") ?? button.textContent);
+  expect(names).toEqual([
+    "Call Sunita",
+    "Change, Sunita",
+    "Fill it in, Ramesh",
+    "See the call, Lakshmi",
+    "Fill it in, Rekha",
+    "Start over",
+  ]);
+  screen.getByText("Which day should they come?");
+  screen.getByText("Look here");
+  fireEvent.click(screen.getByRole("button", { name: "Call Sunita" }));
+  expect(onCall).toHaveBeenCalledWith(0);
+});
+
+test("with a single helper the house looks like before", () => {
+  const done = task({ status: "confirmed" });
+  const { floor, roof, lights, car } = sceneFor(done, "talking", [{ plan: PLAN, task: done }]);
+  expect([floor, roof, lights.cook, lights.maid, car]).toEqual(["set", "set", true, true, false]);
+});
+
+test("clicking through the page: call, a yes, and back to the list", async () => {
+  vi.useRealTimers();
+  vi.stubGlobal("scrollTo", () => {});
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, addListener() {} }));
+  const world = backend(HOUSE);
+  render(<App />);
+  const press = async (name: string | RegExp) =>
+    fireEvent.click(await screen.findByRole("button", { name }, { timeout: 4000 }));
+  await press(/Lakshmi 4 baje/);
+  await press("Call Lakshmi");
+  fireEvent.change(await screen.findByLabelText(/You are Lakshmi/, {}, { timeout: 4000 }), {
+    target: { value: "yes" },
+  });
+  await press("Send");
+  await press("Back to the house");
+  await screen.findByText(/1 of 3 confirmed/);
+  await press("Change, Ramesh");
+  fireEvent.change(await screen.findByLabelText("Time"), { target: { value: "20:15" } });
+  await press("Back to the house");
+  await screen.findByText(/8:15/);
+  expect(world.placed).toEqual(["Lakshmi"]);
+}, 15_000);

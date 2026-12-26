@@ -309,7 +309,7 @@ test("speaking again replaces what you said before", async () => {
 test("picking a sample request turns the microphone off", async () => {
   const { track, onAsk, tap } = askWith();
   await tap("Speak");
-  await tap("Ask Lakshmi to come on Sunday at 9 in the morning");
+  await tap("Kal 4 log dinner pe hain, Sunita ko bol do 6 baje aaye");
   expect(track.stop).toHaveBeenCalled();
   expect(onAsk).toHaveBeenCalledOnce();
 });

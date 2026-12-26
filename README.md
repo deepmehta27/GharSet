@@ -1,17 +1,19 @@
 # GharSet
 
-**Say what your home needs. GharSet calls your cook, maid or driver in their language, works
-out if they really said yes, and asks you before calling the backup.**
+**Say what your home needs. GharSet calls your cook, maid and driver in their language, works
+out if they really said yes, and asks you before every call.**
 
-![Dinner sorted. Rekha, 6 PM, confirmed.](docs/sorted.png)
+![House ready. 3 of 3 confirmed.](docs/house.jpg)
 
-You have 4 people coming for dinner. You keep putting off the call to your cook, because if she
+You have 4 people coming for dinner. You keep putting off the calls to your helpers, because if one
 can't come you have to start again with someone else. With GharSet you say it once:
 
-> Kal 4 log dinner pe hain, Sunita ko bol do 6 baje aaye
+> Kal 4 log dinner pe hain. Sunita 6 baje aaye, Lakshmi 4 baje safai kare, Ramesh 7 baje station
+> jaaye.
 
-GharSet shows you the plan and calls Sunita in Marathi. She can't come, so it asks, "Call Rekha,
-your backup?" You tap yes. _Dinner sorted. Rekha, 6 PM, confirmed._
+GharSet lists all three with their day and time. You tap "Call Sunita" and it asks her in Marathi.
+She can't come, so it asks you, "Call Rekha, your backup?" You tap yes, and Rekha is confirmed. Then
+Lakshmi, then Ramesh. _House ready. 3 of 3 confirmed._
 
 Built for the Sarvam Year-End Hackathon, Stop Procrastinating track.
 
@@ -36,9 +38,9 @@ You need [Docker](https://docs.docker.com/get-docker/).
 docker compose up --build
 ```
 
-Open http://localhost:3000 and tap the first sample request. Without a key, the sample request
-and the scripted answers work with answers saved from a real run, and are marked "saved answer".
-You can hear that story too, because its voices are saved as well.
+Open http://localhost:3000 and tap the first sample request. Without a key, the first two sample
+requests and the scripted answers work with answers saved from a real run, and are marked "saved
+answer". You can hear those stories too, because their voices are saved as well.
 
 To speak or type your own requests and replies, add a [Sarvam API key](https://dashboard.sarvam.ai):
 
@@ -48,10 +50,24 @@ cp backend/.env.example backend/.env    # then add your key
 
 Then play Sunita, and try to get a "confirmed" out of a vague answer.
 
+## One sentence, the whole house
+
+Ask for up to four helpers at once. Every one of them is a call of its own:
+
+- There is no "call everyone" button. One tap is one call, and only one call runs at a time.
+- Every real yes builds more of the house and lights that helper's own light: the front window for
+  the cook, the side window for the maid, the car for the driver. A vague answer lights nothing.
+- Nothing is guessed. If you didn't say when Ramesh should come, GharSet asks you, and he can't be
+  called until you fill it in.
+- The model has to quote the words that ask for each helper. In early runs it planned all four when
+  only one was asked for, so code now drops everyone it can't quote.
+- If you say a name that got no plan, or one time for two people, GharSet points it out.
+
 ## When is a yes really a yes?
 
-"Haan, dekhti hoon" sounds like a yes. It isn't one. The 3D house shows what GharSet understood:
-each check holds up one part of it, and only a real yes finishes the house and lights the window.
+"Haan, dekhti hoon" sounds like a yes. It isn't one. After a call the 3D house shows what GharSet
+understood: each check holds up one part of it. With one helper, a real yes finishes the house and
+lights the windows.
 
 ![Four replies and the house for each: unclear, another time, no, and a real yes](docs/answers.jpg)
 
@@ -81,8 +97,8 @@ costs you more than one extra call.
 
 ```mermaid
 flowchart LR
-    you([You]) -- "one sentence" --> plan["Plan<br/>sarvam-105b"]
-    plan -- "you approve" --> phone["Call the helper<br/>simulated for now"]
+    you([You]) -- "one sentence" --> plan["A plan for each helper<br/>sarvam-105b"]
+    plan -- "you approve one call" --> phone["Call the helper<br/>simulated for now"]
     phone -- "their reply" --> judge{"Really a yes?<br/>sarvam-prism + sarvam-105b"}
     judge -- "yes" --> done([Sorted])
     judge -- "no" --> ask["Call the backup?"]
@@ -95,7 +111,7 @@ flowchart LR
 | Step | Sarvam service |
 | --- | --- |
 | Write down what you ask for, with your helpers' names spelled right | Dictate |
-| Turn your sentence into a plan | `sarvam-105b` |
+| Turn your sentence into a plan for each helper | `sarvam-105b` |
 | Speak as the caller and the helpers, in 10 languages | Bulbul, `bulbul:v4-flash` |
 | Write down a spoken reply | Saaras, `saaras:v4` |
 | Judge if they really agreed | `sarvam-prism` |
@@ -107,10 +123,11 @@ flowchart LR
 | --- | --- |
 | [backend/app/task.py](backend/app/task.py) | The call flow and every rule about calling people. No model or network code, so every path is tested |
 | [backend/app/verdict.py](backend/app/verdict.py) | Is it really a yes? |
-| [backend/app/plan.py](backend/app/plan.py) | One sentence to a plan |
+| [backend/app/plan.py](backend/app/plan.py) | One sentence to a plan for each helper |
 | [backend/app/voice.py](backend/app/voice.py) | Who sounds like what, and the saved voices |
 | [backend/app/store.py](backend/app/store.py) | Tasks in Postgres, or in memory |
-| [web/lib/useFlow.ts](web/lib/useFlow.ts) | What happens between "what do you need" and "sorted" |
+| [web/lib/useHouse.ts](web/lib/useHouse.ts) | Everyone from one request, one open at a time |
+| [web/lib/useFlow.ts](web/lib/useFlow.ts) | The calls for one helper, from the plan to "sorted" |
 | [web/lib/stage.ts](web/lib/stage.ts) | The brick house, in Three.js |
 
 FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https://motion.dev).

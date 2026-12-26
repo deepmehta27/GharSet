@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { useFlow } from "@/lib/useFlow";
+import { useHouse } from "@/lib/useHouse";
 
 import {
   call,
@@ -25,7 +25,7 @@ const REPLY = `${TASK}/calls/c1/simulate`;
 async function start(routes: Record<string, unknown>) {
   const backend = fakeBackend({ "/helpers": [SUNITA], "/tasks": task(), ...routes });
   vi.stubGlobal("fetch", backend.fetch);
-  const { result } = renderHook(() => useFlow());
+  const { result } = renderHook(() => useHouse());
   await act(() => vi.advanceTimersByTimeAsync(0));
   return { backend, flow: () => result.current };
 }
@@ -41,7 +41,7 @@ afterEach(() => {
 });
 
 test("helpers are loaded again if the backend was not up when the page opened", async () => {
-  const { backend, flow } = await start({ "/helpers": problem(502, "down"), "/plan": PLAN });
+  const { backend, flow } = await start({ "/helpers": problem(502, "down"), "/plans": { jobs: [PLAN], notes: [] } });
   expect(flow().helpers).toEqual([]);
   backend.routes["/helpers"] = [SUNITA];
   await act(() => flow().ask("Sunita ko bulao"));
@@ -50,7 +50,7 @@ test("helpers are loaded again if the backend was not up when the page opened", 
 });
 
 test("if the helpers still can't be loaded, we say so and don't show an empty list", async () => {
-  const { flow } = await start({ "/helpers": problem(502, "Not answering"), "/plan": PLAN });
+  const { flow } = await start({ "/helpers": problem(502, "Not answering"), "/plans": { jobs: [PLAN], notes: [] } });
   await act(() => flow().ask("Sunita ko bulao"));
   expect(flow().error).toBe("Not answering");
   expect(flow().plan).toBeNull();

@@ -216,3 +216,19 @@ async def test_a_no_with_i_will_see_in_it_is_still_a_no(fake_sarvam):
 )
 def test_a_real_yes_has_no_maybe_in_it(reply):
     assert maybe_word(reply) is None
+
+
+@pytest.mark.parametrize(
+    ("fine", "still_a_maybe"),
+    [
+        ("சரி, பாப்பாவ தூங்க வச்சுட்டு 6 மணிக்கு வரேன்", "சரி, பாப்பா தூங்கட்டும், பாப்போம்"),
+        ("കുട്ടിയെ നോക്കാൻ 6 മണിക്ക് വരാം", "കുട്ടിയെ നോക്കാൻ വരാം, നോക്കാം"),
+        ("Kuttiye nokkan 6 manikku varam", "Nokkam, 6 manikku"),
+        ("Haan, khana main dekh lungi, 6 baje aaungi", "Khana dekh lungi, baaki dekhte hain"),
+        ("हां, खाना मैं देख लूंगी, 6 बजे आऊंगी", "हां, मैं देख लूंगी"),
+        ("Ji dekhiye, main 6 baje aa jaungi", "Ji dekhiye, dekhti hoon"),
+    ],
+)
+def test_words_that_only_look_like_a_maybe(fine, still_a_maybe):
+    assert maybe_word(fine) is None
+    assert maybe_word(still_a_maybe)
