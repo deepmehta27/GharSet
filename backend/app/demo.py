@@ -5,9 +5,9 @@ can't be reached, and they are marked `saved` so the app never shows them as liv
 """
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time
 
-from app.household import DEMO_HELPERS, MEN, Helper
+from app.household import DEMO_HELPERS, MEN, Helper, Language
 from app.phrases import say_clock
 from app.plan import Plans, build_plans
 from app.verdict import Verdict, decide
@@ -23,7 +23,8 @@ HOUSE_REQUEST = (
 class ScriptedReply:
     text: str
     meaning: str
-    # What Prism answered for this line, at 6 PM, in a real run on 25 or 26 Dec 2026.
+    # What Prism answered for this line in a real run on 25 or 26 Dec 2026. The time was 6 PM, but
+    # 4 PM in Kannada and 7 PM for a man in Hindi, like in the house sample.
     probabilities: dict[str, float]
     contradiction: float
     other_time: float
@@ -93,9 +94,9 @@ SCRIPT = {
     ("Hindi", "yes, a man"): ScriptedReply(
         text="जी, {time} बजे पहुंच जाऊंगा।",
         meaning=YES,
-        probabilities={"confirmed": 0.9751, "declined": 0.0116, "unclear": 0.0133},
-        contradiction=0.0250,
-        other_time=0.0264,
+        probabilities={"confirmed": 0.9749, "declined": 0.0124, "unclear": 0.0128},
+        contradiction=0.0243,
+        other_time=0.0270,
     ),
     ("Marathi", "no"): ScriptedReply(
         text="नाही हो, मला गावी जायचं आहे. नाही जमणार.",
@@ -128,9 +129,9 @@ SCRIPT = {
     ("Kannada", "yes"): ScriptedReply(
         text="ಹೌದು, {time} ಗಂಟೆಗೆ ಬರ್ತೀನಿ.",
         meaning=YES,
-        probabilities={"confirmed": 0.9727, "declined": 0.0125, "unclear": 0.0148},
-        contradiction=0.0267,
-        other_time=0.0286,
+        probabilities={"confirmed": 0.9766, "declined": 0.0109, "unclear": 0.0124},
+        contradiction=0.0265,
+        other_time=0.0273,
     ),
     ("Tamil", "no"): ScriptedReply(
         text="இல்லைங்க, நான் ஊருக்கு போகணும். என்னால வர முடியாது.",
@@ -238,6 +239,17 @@ SCRIPT = {
         other_time=0.0227,
     ),
 }
+
+
+def sample_calls() -> list[tuple[Helper, time]]:
+    """Every call in the sample stories. Their voices are saved, so they can be heard without a
+    key. Sunita's is saved in every language, because the user can pick another one."""
+    sunita, rekha, lakshmi, ramesh = DEMO_HELPERS
+    in_every_language = [sunita.model_copy(update={"language": name}) for name in Language]
+    return [(helper, time(18)) for helper in [*in_every_language, rekha]] + [
+        (lakshmi, time(CLEANING["hour"] + 12)),
+        (ramesh, time(STATION["hour"] + 12)),
+    ]
 
 
 def script_for(helper: Helper) -> ScriptedReply:

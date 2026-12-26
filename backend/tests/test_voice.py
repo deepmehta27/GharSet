@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from app import main, voice
 from app.config import get_settings
-from app.demo import scripted_reply
+from app.demo import HOUSE_REQUEST, SAVED_JOBS, sample_calls, scripted_reply
 from app.household import DEMO_HELPERS, DEMO_OWNER, Language
 from app.main import app
 from app.phrases import PHRASES, opening_line
@@ -64,16 +64,18 @@ def test_the_sample_story_is_heard_without_a_key(client):
 
 
 SUNITA, REKHA = DEMO_HELPERS[:2]
-STORY = [*(SUNITA.model_copy(update={"language": name}) for name in voice.CODES), REKHA]
+STORY = sample_calls()
 
 
-@pytest.mark.parametrize("helper", STORY, ids=lambda helper: f"{helper.name} {helper.language}")
-def test_both_sides_of_the_sample_story_are_saved(helper):
+@pytest.mark.parametrize(
+    ("helper", "clock"), STORY, ids=[f"{helper.name} {helper.language}" for helper, _ in STORY]
+)
+def test_both_sides_of_the_sample_stories_are_saved(helper, clock):
     """If a line is changed, run scripts.save_clips again."""
-    six = datetime(2026, 12, 26, 18)
-    question = opening_line(helper.language, helper.name, DEMO_OWNER, six, date(2026, 12, 25))
+    when = datetime.combine(date(2026, 12, 26), clock)
+    question = opening_line(helper.language, helper.name, DEMO_OWNER, when, date(2026, 12, 25))
     assert voice.clip_path(question, voice.CALLER[helper.language]).exists()
-    reply, _ = scripted_reply(helper, six)
+    reply, _ = scripted_reply(helper, when)
     assert voice.clip_path(reply, voice.voice_of(helper)).exists()
 
 
@@ -87,8 +89,16 @@ def test_every_helper_can_be_heard_in_every_language(language):
     assert voices["Ramesh"] not in (voices["Sunita"], voices["Rekha"], voices["Lakshmi"])
 
 
+def test_the_house_sample_only_has_calls_with_a_saved_voice():
+    planned = {(helper.name, clock.hour) for helper, clock in STORY}
+    jobs = SAVED_JOBS[HOUSE_REQUEST]
+    assert {(job["helper_name"], job["hour"] + 12) for job in jobs} < planned
+
+
 def test_sunita_and_her_backup_never_sound_the_same():
-    for sunita in STORY[:-1]:
+    sunitas = [helper for helper, _ in STORY if helper.id == SUNITA.id]
+    assert len(sunitas) == len(voice.CODES)
+    for sunita in sunitas:
         assert voice.voice_of(sunita) != voice.voice_of(REKHA)
 
 
