@@ -18,7 +18,9 @@
 body {
   margin: 0;
   background: #f6f6f4;
-  font-family: var(--latin), var(--deva), var(--knda), system-ui, sans-serif;
+  font-family:
+    var(--latin), var(--deva), var(--knda), var(--taml), var(--telu), var(--beng), var(--gujr),
+    var(--mlym), var(--guru), var(--orya), system-ui, sans-serif;
   font-size: 17px;
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
