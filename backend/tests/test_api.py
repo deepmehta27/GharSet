@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.demo import SAMPLE_REQUEST
 from app.main import app
 from app.sarvam import SarvamError, get_sarvam
 
@@ -42,3 +43,8 @@ def test_a_sarvam_problem_becomes_a_plain_message(client):
     response = client.post("/api/plans", json={"text": "Sunita ko bulao"})
     assert response.status_code == 503
     assert response.json() == {"error": "The Sarvam credits have run out."}
+
+
+def test_a_plan_says_which_language_was_typed(client):
+    response = client.post("/api/plans", json={"text": SAMPLE_REQUEST})
+    assert response.json()["language"] == "Hindi"

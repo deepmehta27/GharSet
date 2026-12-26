@@ -138,8 +138,11 @@ class Sarvam:
         self._log_rupees(LISTENING_MODEL, None)
         return response.transcript.strip()
 
-    async def take_dictation(self, audio: bytes, kind: str, names: list[str]) -> str:
-        """Dictate writes what the user meant: no "um", times in digits, our helpers' names."""
+    async def take_dictation(
+        self, audio: bytes, kind: str, names: list[str]
+    ) -> tuple[str, str | None]:
+        """Dictate writes what the user meant: no "um", times in digits, our helpers' names. It also
+        tells us which language it heard, as a code like "hi-IN"."""
         self._need_key()
         try:
             response = await self._client.dictate.transcribe(
@@ -152,7 +155,7 @@ class Sarvam:
         except (ApiError, httpx.HTTPError) as error:
             raise _friendly(error) from None
         self._log_rupees("dictate", response.usage.audio_duration_s / 60 * RUPEES_PER_MINUTE)
-        return response.text.strip()
+        return response.text.strip(), response.language_code
 
     async def in_english(self, text: str) -> str:
         self._need_key()

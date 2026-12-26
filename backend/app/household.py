@@ -20,6 +20,11 @@ class Language(StrEnum):
     ODIA = "Odia"
 
 
+# What the user can speak. The results are told in this language.
+ENGLISH = "English"
+LISTENERS = [*Language, ENGLISH]
+
+
 class Helper(BaseModel):
     id: str
     household_id: str

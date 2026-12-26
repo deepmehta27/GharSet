@@ -18,13 +18,16 @@ export const visit = { refused: false };
 export type MicState = "off" | "asking" | "listening" | "writing";
 
 /**
- * Records until you stop talking, has it written down, then hands over the text. A second tap
+ * Records until you stop talking, has it written down, then hands over what was heard. A second tap
  * ends it too, for noisy rooms and browsers that can't tell how loud it is.
  *
  * `cancel` turns the microphone off at any moment and drops what was said. Every recording has a
  * number, so one that was dropped can't come back later.
  */
-export function useMic(hear: (recording: Blob) => Promise<string>, use: (text: string) => void) {
+export function useMic<Heard>(
+  hear: (recording: Blob) => Promise<Heard>,
+  use: (heard: Heard) => void,
+) {
   const [state, setState] = useState<MicState>("off");
   const [error, setError] = useState("");
   // Only known in the browser, so the button appears after the first render.
@@ -107,11 +110,11 @@ export function useMic(hear: (recording: Blob) => Promise<string>, use: (text: s
       if (dropped()) return;
       setState("writing");
       try {
-        const text = await latest.current.hear(new Blob(parts, { type: recording.mimeType }));
+        const heard = await latest.current.hear(new Blob(parts, { type: recording.mimeType }));
         // They may have stopped the call or answered in another way while we were writing.
         if (dropped()) return;
         setState("off");
-        latest.current.use(text);
+        latest.current.use(heard);
       } catch (problem) {
         fail((problem as Error).message);
       }

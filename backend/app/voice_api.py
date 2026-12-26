@@ -1,7 +1,7 @@
 """Hearing and speaking in the demo.
 
 Speech costs credits, so nobody can make us say their own text. We only speak the lines that
-belong to a call. Recordings go to Sarvam to be written down. We never keep them.
+belong to a call, and our own sentences about how it went. Recordings go to Sarvam to be written down. We never keep them.
 """
 
 from typing import Annotated, Literal
@@ -10,12 +10,13 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
 
 from app.demo import scripted_reply
-from app.household import DEMO_HELPERS
+from app.household import DEMO_HELPERS, LISTENERS
 from app.limits import Limits, get_limits, limit_changes
+from app.listener import language_heard
 from app.sarvam import RUPEES_PER_MINUTE, Sarvam, get_sarvam
 from app.task import Call, TaskError, find_call
 from app.tasks_api import StoreDep
-from app.voice import CALLER, say, voice_of
+from app.voice import CALLER, RESULT_VOICES, say, voice_of
 
 router = APIRouter(prefix="/api", dependencies=[Depends(limit_changes)])
 
@@ -35,8 +36,17 @@ class Line(BaseModel):
     line: Literal["question", "reply"]
 
 
+class ResultRequest(BaseModel):
+    language: Literal[*LISTENERS]
+
+
 class Heard(BaseModel):
     text: str
+
+
+class HeardRequest(Heard):
+    # What the user spoke. Nothing if we don't know it, or can't speak it.
+    language: str | None
 
 
 @router.post("/tasks/{task_id}/calls/{call_id}/voice")
@@ -50,7 +60,21 @@ async def speak_line(
         text, voice = scripted_reply(helper, call.planned_for)[0], voice_of(helper)
         if call.reply != text:
             raise TaskError("I only speak the scripted answers.")
-    return Response(await say(sarvam, limits, text, helper, voice), media_type="audio/mpeg")
+    return Response(
+        await say(sarvam, limits, text, helper.language, voice), media_type="audio/mpeg"
+    )
+
+
+@router.post("/tasks/{task_id}/voice")
+async def speak_result(
+    task_id: str, body: ResultRequest, store: StoreDep, sarvam: SarvamDep, limits: LimitsDep
+) -> Response:
+    """How the last call went and what we ask next, for someone who listens instead of reads."""
+    task = await store.get(task_id)
+    if body.language not in task.says:
+        raise TaskError("There is no result to tell yet.")
+    text, voice = task.says[body.language], RESULT_VOICES[body.language]
+    return Response(await say(sarvam, limits, text, body.language, voice), media_type="audio/mpeg")
 
 
 @router.post("/tasks/{task_id}/calls/{call_id}/listen")
@@ -71,11 +95,12 @@ async def hear_reply(
 
 
 @router.post("/listen")
-async def hear_request(request: Request, sarvam: SarvamDep, limits: LimitsDep) -> Heard:
+async def hear_request(request: Request, sarvam: SarvamDep, limits: LimitsDep) -> HeardRequest:
     """Who should come, and when. The user sees the text before anything happens with it."""
     audio, kind = await _recording(request)
     await limits.spend_on_voice(LISTEN_SECONDS / 60 * RUPEES_PER_MINUTE)
-    return _heard(await sarvam.take_dictation(audio, kind, [h.name for h in DEMO_HELPERS]))
+    text, code = await sarvam.take_dictation(audio, kind, [h.name for h in DEMO_HELPERS])
+    return HeardRequest(text=_heard(text).text, language=language_heard(code))
 
 
 def _simulated(call: Call) -> Call:

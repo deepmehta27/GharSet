@@ -1,9 +1,10 @@
-"""What short vague answers mean, written by us.
+"""What some short answers mean, written by us.
 
-They are the answers this app is about, and a translation can turn them into something else: Mayura
+Most are the vague answers this app is about, and a translation can turn them into something else: Mayura
 read "हो, बघते" ("yes, I'll see") as "Yes, I will". Everything else is still translated by Mayura.
 """
 
+import re
 from dataclasses import dataclass
 
 from app.maybe import plain
@@ -61,5 +62,15 @@ def _known() -> dict[str, str]:
 _KNOWN = _known()
 
 
+# "6 nahi, 7 vajta yete". Mayura read this one as "6, not 7".
+_CLOCK = r"(\d{1,2}(?::\d\d)?)"
+_OFFER = re.compile(
+    rf"{_CLOCK} nahi,? {_CLOCK} (?:vajta|baje) (?:nakki |pakka )?"
+    r"(?:yete|yeto|yein|aaungi|aaunga)[.!]?"
+)
+
+
 def our_meaning(reply: str) -> str | None:
+    if offer := _OFFER.fullmatch(reply.strip().casefold()):
+        return f"Not at {offer[1]}. I'll come at {offer[2]}."
     return _KNOWN.get(plain(reply))

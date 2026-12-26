@@ -9,6 +9,7 @@ import {
   dayNumber,
   keepTimes,
   kindOfCall,
+  OWN_NAMES,
   passed,
   sayDay,
   sayTime,
@@ -18,6 +19,9 @@ import {
 
 interface Props {
   task: Task;
+  /** What the user speaks. The result is told in it. */
+  language: string;
+  onLanguage: (language: string) => void;
   busy: boolean;
   onPress: (action: Action) => void;
   onStartAgain: () => void;
@@ -56,10 +60,12 @@ function Checks({ call, agreed }: { call: Call; agreed: boolean }) {
   );
 }
 
-export function Result({ task, busy, onPress, onStartAgain, onBack }: Props) {
+export function Result(props: Props) {
+  const { task, language, onLanguage, busy, onPress, onStartAgain, onBack } = props;
   const call = task.calls.at(-1);
   const agreed = accepted(task);
   const earlier = task.calls.slice(0, -1);
+  const told = language === "English" ? undefined : task.says[language];
   const over = ["confirmed", "failed", "cancelled"].includes(task.status);
 
   return (
@@ -76,7 +82,16 @@ export function Result({ task, busy, onPress, onStartAgain, onBack }: Props) {
           </span>
         </div>
       </div>
-      <h1 aria-live="polite">{keepTimes(task.headline)}</h1>
+      {told ? (
+        <>
+          <h1 className="told" aria-live="polite">
+            {told}
+          </h1>
+          <p className="lead">{keepTimes(task.headline)}</p>
+        </>
+      ) : (
+        <h1 aria-live="polite">{keepTimes(task.headline)}</h1>
+      )}
       <div className="actions">
         {task.options.map(({ action, label }, index) => (
           <button
@@ -105,6 +120,18 @@ export function Result({ task, busy, onPress, onStartAgain, onBack }: Props) {
           </button>
         )}
       </div>
+      {language in task.says && (
+        <label className="tell">
+          Tell me in
+          <select value={language} onChange={(event) => onLanguage(event.target.value)}>
+            {Object.entries(OWN_NAMES).map(([name, own]) => (
+              <option key={name} value={name}>
+                {own}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {call && (
         <article
           className="card verdict"

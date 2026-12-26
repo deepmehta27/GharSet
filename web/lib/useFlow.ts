@@ -258,6 +258,7 @@ export function useFlow() {
   const press = (action: Action) =>
     run(async (gone) => {
       if (!task) return;
+      sound.hush();
       try {
         const next = await pressButton(task, action);
         if (gone()) return abandon(next);

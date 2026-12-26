@@ -277,24 +277,26 @@ test.each(["Play the scripted answer", "Don't pick up", "Ho ho", "Stop the call"
 /** The first screen, with a microphone that hears `texts` one after the other. */
 function askWith(...texts: string[]) {
   const track = fakeMicrophone();
-  vi.stubGlobal("fetch", async () => Response.json({ text: texts.shift() }));
+  vi.stubGlobal("fetch", async () => Response.json({ text: texts.shift(), language: "Tamil" }));
   const onAsk = vi.fn();
-  render(<Ask helpers={[]} busy={false} onAsk={onAsk} />);
+  const onHeard = vi.fn();
+  render(<Ask helpers={[]} busy={false} onAsk={onAsk} onHeard={onHeard} />);
   const box = screen.getByRole<HTMLTextAreaElement>("textbox");
   const type = (value: string) => fireEvent.change(box, { target: { value } });
   const tap = async (name: string) => {
     fireEvent.click(screen.getByRole("button", { name }));
     await pass();
   };
-  return { track, onAsk, box, type, tap };
+  return { track, onAsk, onHeard, box, type, tap };
 }
 
 test("speaking never replaces what you typed", async () => {
-  const { box, type, tap } = askWith("6 baje");
+  const { box, type, tap, onHeard } = askWith("6 baje");
   await tap("Speak");
   type("Sunita ko bulao");
   await tap("Listening. Just talk");
   expect(box.value).toBe("Sunita ko bulao 6 baje");
+  expect(onHeard).toHaveBeenCalledWith("Tamil");
 });
 
 test("speaking again replaces what you said before", async () => {

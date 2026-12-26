@@ -13,6 +13,7 @@ from app.config import Settings, get_settings
 from app.demo import saved_plans
 from app.household import DEMO_HELPERS, Helper
 from app.limits import LimitReached, Limits, get_limits
+from app.listener import language_of
 from app.plan import Plans, make_plans
 from app.sarvam import Sarvam, SarvamError, get_sarvam
 from app.store import TaskNotFound, open_store
@@ -110,12 +111,13 @@ async def create_plans(
 ) -> Plans:
     try:
         await limits.one_live_request()
-        return await make_plans(sarvam, body.text, DEMO_HELPERS, now_ist())
+        plans = await make_plans(sarvam, body.text, DEMO_HELPERS, now_ist())
     except SarvamError:
-        saved = saved_plans(body.text, now_ist()) if settings.demo_mode else None
-        if saved is None:
+        plans = saved_plans(body.text, now_ist()) if settings.demo_mode else None
+        if plans is None:
             raise
-        return saved
+    plans.language = language_of(body.text)
+    return plans
 
 
 @app.get("/api/helpers")

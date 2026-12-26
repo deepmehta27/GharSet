@@ -1,5 +1,5 @@
 """Record the lines of the sample stories again. Needed after a line or a voice was changed. All of
-it is about Rs 5 of credits, but only what changed is recorded.
+it is about Rs 6 of credits, but only what changed is recorded.
 
     uv run python -m scripts.save_clips
 """
@@ -7,7 +7,7 @@ it is about Rs 5 of credits, but only what changed is recorded.
 import asyncio
 from datetime import datetime, timedelta
 
-from app.demo import sample_calls, scripted_reply
+from app.demo import sample_calls, sample_results, scripted_reply
 from app.household import DEMO_OWNER
 from app.phrases import opening_line
 from app.sarvam import get_sarvam
@@ -25,6 +25,8 @@ async def main() -> None:
         reply, _ = scripted_reply(helper, when)
         for text, voice in [(question, CALLER[helper.language]), (reply, voice_of(helper))]:
             wanted[clip_path(text, voice)] = (text, CODES[helper.language], voice)
+    for text in sample_results(today):
+        wanted[clip_path(text, CALLER["Hindi"])] = (text, CODES["Hindi"], CALLER["Hindi"])
 
     CLIPS.mkdir(exist_ok=True)
     for path, line in wanted.items():
