@@ -58,19 +58,22 @@ def test_a_vague_answer_is_told_as_no_clear_yes():
 
 
 def test_a_yes_without_a_time_is_put_to_the_user():
-    task = after(verdict(Outcome.UNCLEAR, no_time=True))
+    task = after(verdict(Outcome.UNCLEAR, can_accept=True))
     assert says(task) == "Sunita said yes, but didn't say the time. Is that OK?"
     # A bare "haan haan" is still told as no clear yes.
-    task = after(verdict(Outcome.UNCLEAR, no_time=True, bare=True))
+    task = after(verdict(Outcome.UNCLEAR, can_accept=True, shaky=True))
     assert says(task) == "Sunita didn't give a clear yes. Should I call once more?"
 
 
 def test_a_bare_yes_with_nobody_else_to_call():
-    task = after(verdict(Outcome.UNCLEAR, no_time=True, bare=True), LAKSHMI)
+    task = after(verdict(Outcome.UNCLEAR, can_accept=True, shaky=True), LAKSHMI)
     call = act(task, Action.CALL_AGAIN, task.version, DEMO_HELPERS, NOW)
-    bare = verdict(Outcome.UNCLEAR, no_time=True, bare=True)
+    bare = verdict(Outcome.UNCLEAR, can_accept=True, shaky=True)
     finish_call(task, call.id, CallResult.CONNECTED, bare, DEMO_HELPERS, NOW)
-    assert says(task) == "Lakshmi said yes, but didn't say the time. Is that OK?"
+    assert task.options[0].action == Action.ACCEPT_YES
+    # Both sentences on the screen say the same.
+    assert says(task) == "Lakshmi didn't give a clear yes. Is that OK?"
+    assert task.headline == "No clear answer from Lakshmi."
 
 
 @pytest.mark.parametrize("result", [CallResult.NO_ANSWER, CallResult.BUSY, CallResult.FAILED])

@@ -45,7 +45,7 @@ class Action(StrEnum):
     CALL_AGAIN = "call_again"
     CALL_BACKUP = "call_backup"
     ACCEPT_OFFER = "accept_offer"
-    # A yes in which the helper didn't say the time. Good enough only if the user says so.
+    # A yes, but the helper didn't say the time or may be late. Good enough only if the user says so.
     ACCEPT_YES = "accept_yes"
     STOP = "stop"
 
@@ -229,9 +229,9 @@ def _next_step(task: Task, call: Call, helpers: list[Helper], now: datetime) -> 
     can_retry = _attempts(task, call.helper) < MAX_ATTEMPTS and not said_stop(task, call.helper)
     options = []
     status = Status.NEEDS_DECISION
-    # Only the time is missing. We ask the user about it, but never first if it was a bare "haan".
+    # A yes, only not to the exact time. We ask the user, but don't suggest it first if it was shaky.
     accept = []
-    if verdict and verdict.no_time and task.planned_for > now.replace(tzinfo=None):
+    if verdict and verdict.can_accept and task.planned_for > now.replace(tzinfo=None):
         label = f"OK, {say_time(task.arrive_at)}"
         accept = [Option(action=Action.ACCEPT_YES, label=label)]
 
@@ -247,7 +247,7 @@ def _next_step(task: Task, call: Call, helpers: list[Helper], now: datetime) -> 
                 options.append(Option(action=Action.ACCEPT_OFFER, label=label))
     elif outcome == Outcome.UNCLEAR:
         headline = f"No clear answer from {name}."
-        if accept and not verdict.bare:
+        if accept and not verdict.shaky:
             headline = f"{name} said yes, but didn't say the time."
             options += accept
         if can_retry:
@@ -265,7 +265,7 @@ def _next_step(task: Task, call: Call, helpers: list[Helper], now: datetime) -> 
         headline += " They asked me not to call again, so I won't."
     if backup and not (accept and can_retry):
         options.append(Option(action=Action.CALL_BACKUP, label=f"Call {backup.name}"))
-    if accept and verdict.bare:
+    if accept and verdict.shaky:
         options += accept
     if not options:
         return task._move(Status.FAILED, f"{headline} There is no one else to call.")

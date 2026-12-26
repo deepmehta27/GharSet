@@ -297,8 +297,17 @@ def test_the_caller_says_who_and_when_in_every_language(language):
     assert len(PHRASES[language].weekdays) == 7
 
 
-def test_a_yes_in_the_second_call_counts_for_the_time_she_offered(client, fake_sarvam):
-    """What happened on a real phone: 6 was no, she offered 7, and then said "हा, मला जमेल"."""
+@pytest.mark.parametrize(
+    ("reply", "buttons"),
+    [
+        ("हा, मला जमेल.", None),
+        ("Haan aa jaungi, thoda late hoga", ["Call Rekha", "OK, 7 PM", "Stop here"]),
+        ("Haanji", ["Call Rekha", "OK, 7 PM", "Stop here"]),
+    ],
+)
+def test_a_yes_in_the_second_call_to_the_time_she_offered(client, fake_sarvam, reply, buttons):
+    """What happened on a real phone: 6 was no, she offered 7, and then said "हा, मला जमेल".
+    Sarvam calls all three a clear yes here. "Late" and a bare yes still don't count."""
 
     def answers(**kwargs):
         sarvam, _ = fake_sarvam(**kwargs)
@@ -316,7 +325,11 @@ def test_a_yes_in_the_second_call_counts_for_the_time_she_offered(client, fake_s
     task = press(client, task, "accept_offer").json()
     yes = {"confirmed": 0.97, "declined": 0.01, "unclear": 0.02}
     answers(answer=yes, chat=json.dumps({**nothing, "hour": None}))
-    task = simulate(client, task, reply="हा, मला जमेल.").json()
+    task = simulate(client, task, reply=reply).json()
+    if buttons:
+        assert task["status"] != "confirmed"
+        assert [option["label"] for option in task["options"]] == buttons
+        return
     assert (task["status"], task["headline"]) == (
         "confirmed",
         "Dinner sorted. Sunita, 7 PM, confirmed.",

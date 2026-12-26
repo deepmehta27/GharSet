@@ -4,6 +4,8 @@
 Prism took "ok, let's see at 6" for a yes in several languages. If one of these words is in the
 reply, it is never confirmed. In Tamil "paakalam" can also mean "see you at 6". Then we ask once
 more after a real yes, which is better than one wrong yes.
+
+"I'll be late" is here too. It can be a real yes, but not to the time we asked for.
 """
 
 import re
@@ -71,14 +73,41 @@ _MAYBE = re.compile(
 )
 
 
+# In our own scripts these count anywhere in a word, in English letters only at its start ("plate").
+# "I won't be late" is caught as well. Then the user decides, which costs one tap.
+_LATE_PARTS = (
+    "देर, लेट, विलंब, टाइम लग, टाईम लाग, समय लग, उशीर, उशिर, वेळ लाग, "  # Hindi, Marathi
+    "ತಡ, ಲೇಟ, தாமத, லேட், நேரமாகு, நேரம் ஆகு, ఆలస్య, లేట, "  # Kannada, Tamil, Telugu
+    "দেরি, দেরী, লেট, મોડું, મોડી, મોડા, મોડો, લેટ, "  # Bengali, Gujarati
+    "വൈക, വൈകി, താമസ, ലേറ്റ, ਦੇਰ, ਲੇਟ, ଡେରି, ବିଳମ୍ବ, ଲେଟ"  # Malayalam, Punjabi, Odia
+)
+_LATE_IN_ENGLISH_LETTERS = (
+    r"late|delay|der\b|deri|dheri|let ho|time lag|samay lag|ushir|usheer|ushee|vel lag"
+    r"|tada ?[av]|thada ?[av]|th?aa?mad?th?a|neram ?aa?g|aa?lasy|mod[uia]\b|vaik[iu]|thamas|bilamb"
+)
+_LATE = re.compile(
+    "|".join(re.escape(plain(part)) for part in _LATE_PARTS.split(","))
+    + rf"|\b(?:{_LATE_IN_ENGLISH_LETTERS})"
+)
+
+
+def _whole_word(text: str, found: re.Match) -> str:
+    """The word as they said it, not only the part we know."""
+    start = text.rfind(" ", 0, found.start() + 1) + 1
+    end = text.find(" ", found.end())
+    return (text[start:] if end < 0 else text[start:end]).strip("'")
+
+
+def late_word(reply: str) -> str | None:
+    """The first word in the reply that says they may come later than we asked."""
+    text = plain(reply)
+    found = _LATE.search(text)
+    return _whole_word(text, found) if found else None
+
+
 def maybe_word(reply: str) -> str | None:
     """The first word in the reply that promises nothing."""
     text = plain(reply)
     # Same length, so we can still find the word in the reply.
     found = _MAYBE.search(_SOMETHING_ELSE.sub(lambda other: "-" * len(other[0]), text))
-    if not found:
-        return None
-    # Show the whole word, not only the part we know.
-    start = text.rfind(" ", 0, found.start() + 1) + 1
-    end = text.find(" ", found.end())
-    return (text[start:] if end < 0 else text[start:end]).strip("'")
+    return _whole_word(text, found) if found else None

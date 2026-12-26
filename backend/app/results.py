@@ -222,8 +222,8 @@ def _result(task: Task, language: str, helpers: list[Helper], today: date) -> st
         said = [lines.offered.format(name=name, when=when)]
     else:
         line = lines.declined if verdict.outcome == Outcome.DECLINED else lines.unclear
-        # The same as the headline: a bare "haan" is told as no clear yes.
-        if action == Action.ACCEPT_YES:
+        # The same as the headline: a shaky yes is told as no clear yes.
+        if action == Action.ACCEPT_YES and not verdict.shaky:
             line = lines.no_time
         said = [line.format(name=name)]
     if said_stop(task, call.helper):

@@ -103,7 +103,8 @@ So a bare "haan haan" stays unclear, because no time was said back.
 If only the time is missing, you decide: "Sunita said yes, but didn't say the time." You can press
 **OK, 6 PM** or call once more. GharSet never accepts such a yes by itself, and an "I'll see" doesn't
 get that button at all. If Sunita offered 7 PM herself and then says "yes, I can" to 7 PM, that is
-a real yes.
+a real yes. But "I'll come, a bit late" never is, not even with the time in it: GharSet knows words like
+"late", "der se" and "उशीर" in all 10 languages, and leaves the decision to you.
 
 **We don't take the model's word for it.** In early runs, Sarvam 105B copied our own "6 baje"
 into a bare "haan haan", and once read "8 बजे" as 6. Now it never sees the time we asked for, it

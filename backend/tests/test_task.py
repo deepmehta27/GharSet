@@ -116,8 +116,8 @@ def test_vague_answer_gets_one_more_call_and_then_the_backup():
     assert [call.attempt for call in task.calls] == [1, 2]
 
 
-NO_TIME = verdict("unclear", firm=True, no_time=True)
-BARE = verdict("unclear", firm=True, no_time=True, bare=True)
+NO_TIME = verdict("unclear", firm=True, can_accept=True)
+BARE = verdict("unclear", firm=True, can_accept=True, shaky=True)
 
 
 def test_a_clear_yes_without_a_time_is_up_to_the_user():

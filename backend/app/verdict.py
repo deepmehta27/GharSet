@@ -9,7 +9,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel
 
-from app.maybe import maybe_word
+from app.maybe import late_word, maybe_word
 from app.meanings import only_yes
 from app.sarvam import Sarvam
 from app.when import (
@@ -157,10 +157,10 @@ class Verdict(BaseModel):
     firm: bool = False
     offered_day: date | None = None
     offered_time: time | None = None
-    # A clear yes in which only the time is missing. The user can still accept it.
-    no_time: bool = False
-    # And it was nothing more than "haan haan".
-    bare: bool = False
+    # A clear yes, but not one to the exact time. The user can still accept it.
+    can_accept: bool = False
+    # And a shaky one: nothing more than "haan haan", or they may be late.
+    shaky: bool = False
     # The helper wants no more calls. We have to respect that, whatever else they said.
     asked_not_to_call: bool = False
     # True if Sarvam was not reachable and this is a saved answer to a demo line.
@@ -180,11 +180,13 @@ def decide(
     planned: datetime,
     today: date,
     maybe: str | None = None,
+    late: str | None = None,
     bare: bool = False,
     said_before: bool = False,
 ) -> Verdict:
     """The rules. `heard` is the day and time we heard, or None if we never had to look.
-    `maybe` says why it is no promise, whatever else they said. `bare` is a yes and nothing else.
+    `maybe` says why it is no promise, whatever else they said. `late` is a word like "late" in
+    the reply. `bare` is a yes and nothing else.
     `said_before` means that this day and time was their own offer in the call before."""
     label = max(probabilities, key=probabilities.get)
     score = probabilities[label]
@@ -236,6 +238,12 @@ def decide(
 
     if not clear_yes and not (score >= OFFER_AT and (other_day or other_time)):
         return verdict(Outcome.UNCLEAR, "It sounded like a yes, but not a sure one.")
+    if late and not (other_day or other_time):
+        # Also if they said the time: "7 baje aaungi, thoda late hoga" is not a yes to 7.
+        detail = f"They said “{late}”"
+        checks.append(Check(name="Same day and time", passed=False, detail=detail))
+        reason = "They said yes, but they may be late."
+        return verdict(Outcome.UNCLEAR, reason, can_accept=True, shaky=True)
     if (other_day or other_time) != (other_time_score >= OTHER_TIME_AT):
         # sarvam-105b and Prism heard different things, so we don't trust either.
         checks.append(
@@ -255,7 +263,7 @@ def decide(
             Check(name="Same day and time", passed=False, detail="They didn't say a time")
         )
         reason = "They said yes, but didn't repeat the time."
-        return verdict(Outcome.UNCLEAR, reason, no_time=True, bare=bare)
+        return verdict(Outcome.UNCLEAR, reason, can_accept=True, shaky=bare)
 
     detail = f"Asked for {say_time(planned_time)}, they said {say_time(offered_time)}"
     checks.append(Check(name="Same day and time", passed=not other_time, detail=detail))
@@ -298,6 +306,7 @@ async def judge_reply(
         planned,
         today,
         maybe,
+        late=late_word(reply),
         bare=only_yes(reply),
         said_before=said_before,
     )
