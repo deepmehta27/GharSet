@@ -52,7 +52,7 @@ _SOMETHING_ELSE = re.compile(
 )
 
 
-def _plain(text: str) -> str:
+def plain(text: str) -> str:
     """Only letters, in one spelling, with one space for anything else between them."""
     text = unicodedata.normalize("NFC", text).casefold().replace("’", "'")
     letters = ""
@@ -65,7 +65,7 @@ def _plain(text: str) -> str:
 
 _MAYBE = re.compile(
     "|".join(
-        [re.escape(_plain(part)) for parts in _PARTS.values() for part in parts.split(",")]
+        [re.escape(plain(part)) for parts in _PARTS.values() for part in parts.split(",")]
         + [_WILL_SEE]
     )
 )
@@ -73,7 +73,7 @@ _MAYBE = re.compile(
 
 def maybe_word(reply: str) -> str | None:
     """The first word in the reply that promises nothing."""
-    text = _plain(reply)
+    text = plain(reply)
     # Same length, so we can still find the word in the reply.
     found = _MAYBE.search(_SOMETHING_ELSE.sub(lambda other: "-" * len(other[0]), text))
     if not found:

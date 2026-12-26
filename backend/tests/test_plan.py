@@ -145,15 +145,30 @@ def test_one_sentence_for_the_whole_house():
 
 def test_nobody_is_added_who_was_not_asked_for():
     """The model once made a job for every helper in the list."""
-    extra = [job(None, None, None, helper_name="Ramesh"), job("Lakshmi", None, None)]
+    empty = {"occasion": None, "people": None, "day_words": None}
+    extra = [job(None, None, None, **empty), job("Lakshmi", None, None, **empty)]
     plans = plans_for(TEXT, DINNER, *extra)
     assert said(plans) == [("Sunita", 18)]
     assert plans.notes == []
 
 
+def test_a_job_we_cannot_place_is_pointed_out():
+    text = "Kal Sunita 6 baje dinner banaye, aur 4 baje safai bhi karwani hai"
+    plans = plans_for(text, SUNITA, LAKSHMI | {"who_words": None})
+    assert said(plans) == [("Sunita", 18)]
+    assert plans.notes == ["I may have missed someone. Please check."]
+
+
+@pytest.mark.parametrize("people", [0, -1, 501])
+def test_odd_values_never_block_the_call(people):
+    plan = plan_for(people=people, occasion="x" * 70)
+    assert (plan.people, len(plan.occasion)) == (None, 60)
+
+
 def test_if_no_job_quotes_the_request_we_keep_only_one():
     plans = plans_for("6 baje bulao", *[job(name, "6 baje", 6) for name in ("Sunita", "Rekha")])
     assert len(plans.jobs) == 1
+    assert plans.notes[0] == "I may have missed someone. Please check."
 
 
 def test_a_name_without_a_plan_is_pointed_out():

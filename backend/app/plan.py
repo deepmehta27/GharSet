@@ -20,6 +20,9 @@ from app.when import (
 )
 
 MOST_JOBS = 4
+# What the form and the API take as well.
+LONGEST_OCCASION = 60
+MOST_PEOPLE = 500
 ROLES = ["cook", "maid", "driver", "not_stated"]
 
 SYSTEM = """You read one request from a person in India who wants their house help to come.
@@ -138,10 +141,13 @@ class Plans(BaseModel):
 
 
 def build_plans(raw: dict, text: str, helpers: list[Helper], now: datetime) -> Plans:
-    found = raw["jobs"]
+    found, missed = raw["jobs"], False
     if len(found) > 1:
         # It once made a job for every helper in the list when only one was asked for.
         found = [job for job in found if is_quote(job["who_words"], text)] or found[:1]
+        # A job for someone it made up is empty. If there is something in it, it may be real.
+        lost = [job for job in raw["jobs"] if job not in found]
+        missed = any(is_quote(job["time_words"], text) or job["occasion"] for job in lost)
     found = [_checked(job, text, helpers) for job in found] or [NOTHING_SAID.copy()]
     named = [h for h in helpers if is_named(h, text)]
     # The model sometimes misses a name that is right there in the text.
@@ -149,7 +155,7 @@ def build_plans(raw: dict, text: str, helpers: list[Helper], now: datetime) -> P
         found[0]["helper_name"] = named[0].name
 
     jobs = [build_plan(job, helpers, now) for job in found[:MOST_JOBS]]
-    notes = []
+    notes = ["I may have missed someone. Please check."] if missed else []
     if len(found) > MOST_JOBS:
         notes.append(f"I can plan {MOST_JOBS} helpers at a time. Ask me for the others after this.")
     planned = {job.helper.id for job in jobs if job.helper}
@@ -200,12 +206,13 @@ def build_plan(raw: dict, helpers: list[Helper], now: datetime) -> Plan:
     helper = find_helper(helpers, raw["helper_name"], raw["role"])
     day = resolve_day(raw["day"], now.date())
     clock = to_time(raw["hour"], raw["minute"], raw["period"])
+    people = raw["people"] if raw["people"] and 0 < raw["people"] <= MOST_PEOPLE else None
     plan = Plan(
         helper=helper,
         day=day,
         arrive_at=clock,
-        occasion=_occasion(raw["occasion"], raw["people"]),
-        people=raw["people"],
+        occasion=_occasion(raw["occasion"], people),
+        people=people,
         message=message,
     )
 
@@ -236,7 +243,8 @@ def build_plan(raw: dict, helpers: list[Helper], now: datetime) -> Plan:
 
 
 def _occasion(occasion: str | None, people: int | None) -> str | None:
-    return FOR_HOW_MANY.sub("", occasion) if occasion and people else occasion
+    occasion = FOR_HOW_MANY.sub("", occasion) if occasion and people else occasion
+    return occasion[:LONGEST_OCCASION].strip() if occasion else None
 
 
 async def make_plans(sarvam: Sarvam, text: str, helpers: list[Helper], now: datetime) -> Plans:

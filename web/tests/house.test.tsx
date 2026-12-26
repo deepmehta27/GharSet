@@ -313,6 +313,19 @@ test("a missing time is filled in first, and going back keeps it", async () => {
   expect(world.placed).toEqual(["Ramesh"]);
 });
 
+test("a time that has passed stays a question until the day or time changes", async () => {
+  const question = "That time has already passed. When should they come?";
+  const past = planFor(RAMESH, { questions: [question] });
+  const { house } = await start([PLAN, past]);
+  const change = async (changes: object) => {
+    act(() => house().show(1));
+    await act(async () => house().back({ ...draftOf(house().jobs[1].plan), ...changes }));
+    return house().jobs[1].plan.questions;
+  };
+  expect(await change({ people: 6 })).toEqual([question]);
+  expect(await change({ day: "2026-12-28" })).toEqual([]);
+});
+
 test("a change to a plan that was stopped makes it a new plan", async () => {
   const { house, calls, back } = await start();
   await calls(0);

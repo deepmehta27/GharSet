@@ -16,7 +16,9 @@ from app.config import Settings, get_settings
 from app.demo import saved_verdict, scripted_reply
 from app.household import DEMO_HELPERS, DEMO_HOUSEHOLD, DEMO_OWNER, Helper, Language
 from app.limits import Limits, get_limits, get_store, limit_changes
+from app.meanings import our_meaning
 from app.phrases import opening_line
+from app.plan import LONGEST_OCCASION, MOST_PEOPLE
 from app.sarvam import RUPEES_PER_CHARACTER, Sarvam, SarvamError, get_sarvam
 from app.store import Store
 from app.task import (
@@ -62,8 +64,8 @@ class TaskRequest(BaseModel):
     day: date
     # Indian time, for example 18:00
     arrive_at: time
-    occasion: Text | None = Field(default=None, max_length=60)
-    people: int | None = Field(default=None, ge=1, le=500)
+    occasion: Text | None = Field(default=None, max_length=LONGEST_OCCASION)
+    people: int | None = Field(default=None, ge=1, le=MOST_PEOPLE)
     message: Text = Field(default="", max_length=300)
 
     @field_validator("arrive_at")
@@ -152,13 +154,18 @@ async def simulate_call(
     if body.result != CallResult.CONNECTED:
         return await record_result(store, task_id, call, body.result, None, now)
 
+    if body.reply:
+        call.reply_en = our_meaning(body.reply)
     verdict = meaning = None
     try:
         await limits.one_live_request()
         async with still_here(store, task_id, call_id):
-            meaning = asyncio.create_task(in_english(sarvam, limits, body.reply))
+            if body.reply and not call.reply_en:
+                meaning = asyncio.create_task(in_english(sarvam, limits, body.reply))
             verdict = await judge_in_time(sarvam, call, now.date())
-            call.reply_en = await meaning or call.reply_en
+            if meaning:
+                call.reply_en = await meaning
+                call.translated = bool(call.reply_en)
     except SarvamError:
         if body.reply is not None:
             raise
@@ -204,10 +211,8 @@ async def judge_in_time(sarvam: Sarvam, call: Call, today: date) -> Verdict:
         raise SarvamError("Sarvam is taking too long right now. Please try again.") from None
 
 
-async def in_english(sarvam: Sarvam, limits: Limits, reply: str | None) -> str | None:
+async def in_english(sarvam: Sarvam, limits: Limits, reply: str) -> str | None:
     """For the user, who may not know the helper's language. Nice to have, so it never fails."""
-    if not reply:
-        return None
     try:
         async with asyncio.timeout(TRANSLATE_SECONDS):
             await limits.spend_on_voice(len(reply) * RUPEES_PER_CHARACTER)
@@ -247,7 +252,7 @@ async def record_result(
         finish_call(task, call.id, result, verdict, _helpers(task, blocked), now)
         kept = find_call(task, call.id)
         if call.reply_en and not kept.reply_en:
-            kept.reply_en, kept.translated = call.reply_en, True
+            kept.reply_en, kept.translated = call.reply_en, call.translated
     return task
 
 

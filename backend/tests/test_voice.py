@@ -1,5 +1,7 @@
 import json
+import re
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,6 +11,7 @@ from app.config import get_settings
 from app.demo import HOUSE_REQUEST, SAVED_JOBS, sample_calls, scripted_reply
 from app.household import DEMO_HELPERS, DEMO_OWNER, Language
 from app.main import app
+from app.meanings import our_meaning
 from app.phrases import PHRASES, opening_line
 from app.sarvam import Sarvam, get_sarvam
 from app.when import IST, now_ist
@@ -198,6 +201,37 @@ def test_a_typed_reply_is_shown_in_english(client, live):
     live(english="No, not tomorrow.")
     reply = client.post(f"{call(client)}/simulate", json={"reply": "Kal nahi"}).json()["calls"][0]
     assert (reply["reply_en"], reply["translated"]) == ("No, not tomorrow.", True)
+
+
+@pytest.mark.parametrize(
+    ("said", "meaning"),
+    [
+        ("हो, बघते।", "Yes, I'll see."),
+        ("Haan, dekhti hoon", "Yes, I'll see."),
+        ("हाँ देखती हूँ", "Yes, I'll see."),
+        ("हो हो", "Yes, yes."),
+        ("சரி, பார்க்கலாம்", "OK, let's see."),
+    ],
+)
+def test_a_vague_reply_gets_our_own_meaning(client, live, said, meaning):
+    """Mayura read "हो, बघते" as "Yes, I will"."""
+    sent = live(english="Yes, I will.")
+    reply = client.post(f"{call(client)}/simulate", json={"reply": said}).json()["calls"][0]
+    assert (reply["reply_en"], reply["translated"], sent) == (meaning, False, [])
+
+
+def test_every_vague_answer_to_try_has_our_own_meaning():
+    words = Path(__file__).parents[2].joinpath("web/lib/words.ts").read_text()
+    samples = re.findall(r'^  \w+: \["(.+?)", "(.+?)", "', words, re.MULTILINE)
+    assert len(samples) == 10
+    for vague, twice in samples:
+        assert "see" in our_meaning(vague)
+        assert our_meaning(twice) in ("Yes, yes.", "OK, OK.")
+
+
+def test_an_answer_with_more_in_it_is_translated():
+    assert our_meaning("Haan, 6 baje aaungi") is None
+    assert our_meaning("Haan, dekhti hoon, 6 baje aaungi") is None
 
 
 def test_english_is_not_translated_into_english(client, live):

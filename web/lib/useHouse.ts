@@ -38,12 +38,16 @@ export function readyToCall(plan: Plan): TaskDetails | null {
 
 /** The plan as the user changed it. What they filled in is no longer a question. */
 function changed(plan: Plan, draft: Draft, helpers: Helper[]): Plan {
-  if (JSON.stringify(draft) === JSON.stringify(draftOf(plan))) return plan;
+  const before = draftOf(plan);
+  if (JSON.stringify(draft) === JSON.stringify(before)) return plan;
   const helper = helpers.find((item) => item.id === draft.helper_id);
+  const sameTime = draft.day === before.day && draft.arrive_at === before.arrive_at;
   const questions = [
     !helper && "Who should I call?",
     !draft.day && "Which day should they come?",
     !draft.arrive_at && "What time should they come?",
+    // Only another day or time helps against this one.
+    ...plan.questions.filter((question) => sameTime && question.startsWith("That time")),
   ];
   return {
     ...plan,
