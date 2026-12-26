@@ -53,8 +53,8 @@ def test_a_blocked_visitor_does_not_use_up_everyones_tries(client, settings):
 
 def test_the_sample_still_works_after_the_limit(client, settings):
     settings.live_per_day = 0
-    plan = client.post("/api/plan", json={"text": SAMPLE_REQUEST})
-    assert (plan.status_code, plan.json()["saved"], client.paid()) == (200, True, 0)
+    plan = client.post("/api/plans", json={"text": SAMPLE_REQUEST})
+    assert (plan.status_code, plan.json()["jobs"][0]["saved"], client.paid()) == (200, True, 0)
 
 
 def test_too_many_changes_in_a_minute(client, settings):

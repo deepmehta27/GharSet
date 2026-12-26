@@ -3,13 +3,15 @@ from datetime import date, datetime, time
 
 import pytest
 
+from app.demo import HOUSE_REQUEST, SAVED_JOBS
 from app.household import DEMO_HELPERS
-from app.plan import build_plan, make_plan
+from app.plan import build_plans, make_plans
 from app.when import IST
 
 NOW = datetime(2026, 12, 25, 17, 0, tzinfo=IST)
 TEXT = "Kal 4 log dinner pe hain, Sunita ko bol do 6 baje aaye"
 DINNER = {
+    "who_words": "Sunita ko",
     "helper_name": "Sunita",
     "role": "cook",
     "day_words": "Kal",
@@ -25,8 +27,14 @@ DINNER = {
 }
 
 
+def plans_for(text, *jobs):
+    return build_plans({"jobs": list(jobs)}, text, DEMO_HELPERS, NOW)
+
+
 def plan_for(text=TEXT, **changes):
-    return build_plan(DINNER | changes, text, DEMO_HELPERS, NOW)
+    plans = plans_for(text, DINNER | changes)
+    assert (len(plans.jobs), plans.notes) == (1, [])
+    return plans.jobs[0]
 
 
 def test_the_main_story():
@@ -88,10 +96,11 @@ def test_the_message_never_carries_a_clock_time(message):
     assert plan_for(message=message).message == ""
 
 
-async def test_make_plan_sends_the_request_once(fake_sarvam):
-    sarvam, client = fake_sarvam(chat=json.dumps(DINNER))
-    plan = await make_plan(sarvam, TEXT, DEMO_HELPERS, NOW)
-    assert plan.ready
+async def test_the_request_is_sent_once(fake_sarvam):
+    jobs = SAVED_JOBS[HOUSE_REQUEST]
+    sarvam, client = fake_sarvam(chat=json.dumps({"jobs": jobs}))
+    plans = await make_plans(sarvam, HOUSE_REQUEST, DEMO_HELPERS, NOW)
+    assert [job.ready for job in plans.jobs] == [True] * 3
     assert len(client.chat_requests) == 1
     assert client.chat_requests[0]["model"] == "sarvam-105b"
     assert sarvam.rupees == pytest.approx(0.0125)
@@ -109,3 +118,118 @@ async def test_make_plan_sends_the_request_once(fake_sarvam):
 )
 def test_the_number_of_people_is_not_said_twice(occasion, people, expected):
     assert plan_for(occasion=occasion, people=people).occasion == expected
+
+
+SUNITA, LAKSHMI, RAMESH = SAVED_JOBS[HOUSE_REQUEST]
+
+
+def job(who, words, hour, **changes):
+    return (
+        DINNER | {"who_words": who, "helper_name": who, "time_words": words, "hour": hour} | changes
+    )
+
+
+def said(plans):
+    return [(plan.helper.name, plan.arrive_at.hour) for plan in plans.jobs if plan.helper]
+
+
+def test_one_sentence_for_the_whole_house():
+    plans = plans_for(HOUSE_REQUEST, SUNITA, LAKSHMI, RAMESH)
+    assert said(plans) == [("Sunita", 18), ("Lakshmi", 16), ("Ramesh", 19)]
+    assert [plan.occasion for plan in plans.jobs] == ["dinner", "cleaning", "station drop"]
+    assert [plan.people for plan in plans.jobs] == [4, None, None]
+    assert {plan.day for plan in plans.jobs} == {date(2026, 12, 26)}
+    assert plans.notes == []
+
+
+def test_nobody_is_added_who_was_not_asked_for():
+    """The model once made a job for every helper in the list."""
+    extra = [job(None, None, None, helper_name="Ramesh"), job("Lakshmi", None, None)]
+    plans = plans_for(TEXT, DINNER, *extra)
+    assert said(plans) == [("Sunita", 18)]
+    assert plans.notes == []
+
+
+def test_if_no_job_quotes_the_request_we_keep_only_one():
+    plans = plans_for("6 baje bulao", *[job(name, "6 baje", 6) for name in ("Sunita", "Rekha")])
+    assert len(plans.jobs) == 1
+
+
+def test_a_name_without_a_plan_is_pointed_out():
+    plans = plans_for(HOUSE_REQUEST, SUNITA, LAKSHMI)
+    assert plans.notes == ["You also said Ramesh, but I have no plan for them."]
+    plans = plans_for("कल सुनीता 6 बजे आए, रमेश भी", job("सुनीता", "6 बजे", 6, helper_name="Sunita"))
+    assert plans.notes == ["You also said Ramesh, but I have no plan for them."]
+
+
+def test_a_missing_time_is_asked_about_for_that_helper_only():
+    text = "Kal Sunita 6 baje aaye, Ramesh station jaaye"
+    plans = plans_for(text, SUNITA, RAMESH | {"time_words": "6 pm", "hour": 6})
+    assert [plan.questions for plan in plans.jobs] == [[], ["What time should they come?"]]
+
+
+def test_a_time_said_once_for_two_helpers_is_pointed_out():
+    text = "Kal Sunita aur Lakshmi 6 baje aaye, Ramesh 7 baje"
+    both = job("Sunita aur Lakshmi", "6 baje", 6)
+    jobs = [both | {"helper_name": name} for name in ("Sunita", "Lakshmi")]
+    plans = plans_for(text, *jobs, RAMESH)
+    assert plans.notes == ["You said 6 PM once, so I used it for Sunita and Lakshmi."]
+    # The same words, quoted a little longer, are still said only once.
+    jobs[1]["time_words"] = "6 baje aaye"
+    assert plans_for(text, *jobs, RAMESH).notes == plans.notes
+
+
+def test_two_helpers_who_each_have_the_same_time():
+    text = "Kal Sunita 6 baje aaye aur Lakshmi bhi 6 baje aaye"
+    assert plans_for(text, SUNITA, job("Lakshmi", "6 baje", 6)).notes == []
+
+
+def test_a_helper_who_is_not_in_the_list_does_not_stop_the_others():
+    text = "Kal Sunita 6 baje aaye, Meena 4 baje"
+    plans = plans_for(text, SUNITA, job("Meena", "4 baje", 4))
+    assert plans.jobs[0].ready
+    assert plans.jobs[1].questions == ["Meena is not in your helper list. Who should I call?"]
+
+
+def test_more_than_four_helpers():
+    names = ["Sunita", "Lakshmi", "Meena", "Gita", "Ramesh"]
+    text = "Kal " + ", ".join(f"{name} {hour} baje" for hour, name in enumerate(names, 3))
+    plans = plans_for(
+        text, *[job(name, f"{hour} baje", hour) for hour, name in enumerate(names, 3)]
+    )
+    assert len(plans.jobs) == 4
+    assert plans.notes == [
+        "I can plan 4 helpers at a time. Ask me for the others after this.",
+        "You also said Ramesh, but I have no plan for them.",
+    ]
+
+
+def test_no_job_at_all_asks_for_everything():
+    plans = plans_for("Hello ji")
+    assert [plan.questions for plan in plans.jobs] == [
+        ["Who should I call?", "Which day should they come?", "What time should they come?"]
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "words", "minute"),
+    [
+        ("Kal Sunita 6 baje aaye", "6 baje", 0),
+        ("कल सुनीता 6 बजे आए", "6 बजे", 0),
+        ("Kal Sunita saadhe 6 baje aaye", "6 baje", 30),
+        ("कल सुनीता साढ़े 6 बजे आए", "6 बजे", 30),
+        ("Sunita tomorrow at half past 6 PM", "6 PM", 30),
+        ("Sunita tomorrow at 6 thirty", "6 thirty", 30),
+        ("Kal Sunita 6:30 baje aaye", "6:30 baje", 30),
+    ],
+)
+def test_made_up_minutes_are_dropped(text, words, minute):
+    """The model once read "9 बजे" as 9:30."""
+    changes = {"day_words": text.split()[0], "time_words": words, "minute": 30}
+    changes["day_words"] = "tomorrow" if "tomorrow" in text else changes["day_words"]
+    assert plan_for(text, **changes).arrive_at == time(18, minute)
+
+
+def test_the_word_null_is_nothing():
+    plan = plan_for(occasion="null", message="null")
+    assert (plan.occasion, plan.message) == (None, "")

@@ -15,9 +15,10 @@ from collections import Counter
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
+from app.demo import HOUSE_REQUEST, SAMPLE_REQUEST
 from app.household import DEMO_HELPERS, DEMO_OWNER
 from app.phrases import opening_line
-from app.plan import make_plan
+from app.plan import make_plans
 from app.sarvam import SarvamError, get_sarvam
 from app.verdict import judge_reply
 from app.when import now_ist, resolve_day
@@ -25,11 +26,17 @@ from app.when import now_ist, resolve_day
 EVALS = Path(__file__).resolve().parent.parent / "evals"
 
 REQUESTS = [
-    "Kal 4 log dinner pe hain, Sunita ko bol do 6 baje aaye",
+    SAMPLE_REQUEST,
     "कल सुबह 8 बजे ड्राइवर को बोलो एयरपोर्ट जाना है",
     "Ask Rekha to come on Sunday at 11 in the morning, 10 people for lunch",
     "Lakshmi ko parso 7 baje bulao",
     "Cook ko bolna guests aa rahe hain",
+    # More than one helper
+    HOUSE_REQUEST,
+    "कल सुबह लक्ष्मी 9 बजे आए और रमेश 11 बजे एयरपोर्ट जाए",
+    "Sunday lunch for 10. Rekha at 10 AM, Sunita at 9 AM, Lakshmi at 8 AM, Ramesh at 12:30 PM",
+    "Sunita aur Lakshmi dono ko kal shaam 5 baje bulao",
+    "Sunita kal 6 baje dinner banaye, Ramesh ko bhi bol dena station jaana hai",
 ]
 
 
@@ -37,13 +44,15 @@ async def plans(only: list[str]) -> None:
     sarvam = get_sarvam()
     requests = only or REQUESTS
     results = await asyncio.gather(
-        *(make_plan(sarvam, text, DEMO_HELPERS, now_ist()) for text in requests)
+        *(make_plans(sarvam, text, DEMO_HELPERS, now_ist()) for text in requests)
     )
-    for text, plan in zip(requests, results, strict=True):
-        helper = f"{plan.helper.name} in {plan.helper.language}" if plan.helper else None
-        print(f"\n> {text}\n  who={helper} day={plan.day} arrive_at={plan.arrive_at}")
-        print(f"  occasion={plan.occasion} people={plan.people}\n  message={plan.message}")
-        print(f"  assumed={plan.assumptions}\n  ask={plan.questions}")
+    for text, plans in zip(requests, results, strict=True):
+        print(f"\n> {text}\n  notes={plans.notes}")
+        for plan in plans.jobs:
+            helper = plan.helper.name if plan.helper else None
+            print(f"  - who={helper} day={plan.day} arrive_at={plan.arrive_at}")
+            print(f"    occasion={plan.occasion} people={plan.people} message={plan.message}")
+            print(f"    assumed={plan.assumptions} ask={plan.questions}")
 
 
 async def replies(only: list[str]) -> None:

@@ -9,10 +9,14 @@ from datetime import date, datetime
 
 from app.household import DEMO_HELPERS, MEN, Helper
 from app.phrases import say_clock
-from app.plan import Plan, build_plan
+from app.plan import Plans, build_plans
 from app.verdict import Verdict, decide
 
 SAMPLE_REQUEST = "Kal 4 log dinner pe hain, Sunita ko bol do 6 baje aaye"
+HOUSE_REQUEST = (
+    "Kal 4 log dinner pe hain. Sunita 6 baje aaye, Lakshmi 4 baje safai kare, "
+    "Ramesh 7 baje station jaaye"
+)
 
 
 @dataclass(frozen=True)
@@ -25,8 +29,9 @@ class ScriptedReply:
     other_time: float
 
 
-# What sarvam-105b answered for SAMPLE_REQUEST in a real run on 25 Dec 2026.
-SAVED_PLAN = {
+# What sarvam-105b answered in a real run on 26 Dec 2026.
+DINNER = {
+    "who_words": "Sunita",
     "helper_name": "Sunita",
     "role": "cook",
     "day_words": "Kal",
@@ -38,8 +43,32 @@ SAVED_PLAN = {
     "period_basis": "from_context",
     "occasion": "dinner",
     "people": 4,
-    "message": "There are four people coming for dinner.",
+    "message": "There are four people for dinner.",
 }
+CLEANING = DINNER | {
+    "who_words": "Lakshmi",
+    "helper_name": "Lakshmi",
+    "role": "maid",
+    "time_words": "4 baje",
+    "hour": 4,
+    "period": "afternoon",
+    "occasion": "cleaning",
+    "people": None,
+    "message": None,
+}
+STATION = DINNER | {
+    "who_words": "Ramesh",
+    "helper_name": "Ramesh",
+    "role": "driver",
+    "time_words": "7 baje",
+    "hour": 7,
+    "occasion": "station drop",
+    "people": None,
+    "message": None,
+}
+
+# The jobs in each sample request, for when Sarvam can't be reached.
+SAVED_JOBS = {SAMPLE_REQUEST: [DINNER], HOUSE_REQUEST: [DINNER, CLEANING, STATION]}
 
 NO = "No, I have to go to my village. I won't be able to."
 YES = "Yes, I'll come at {time}."
@@ -239,7 +268,12 @@ def saved_verdict(helper: Helper, planned: datetime, today: date) -> Verdict:
     return verdict
 
 
-def saved_plan(now: datetime) -> Plan:
-    plan = build_plan(SAVED_PLAN, SAMPLE_REQUEST, DEMO_HELPERS, now)
-    plan.saved = True
-    return plan
+def saved_plans(text: str, now: datetime) -> Plans | None:
+    """Only the sample requests have one."""
+    request = text.strip(" .\n")
+    if request not in SAVED_JOBS:
+        return None
+    plans = build_plans({"jobs": SAVED_JOBS[request]}, request, DEMO_HELPERS, now)
+    for job in plans.jobs:
+        job.saved = True
+    return plans

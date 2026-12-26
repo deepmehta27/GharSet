@@ -10,7 +10,7 @@ from psycopg import OperationalError
 
 from app import main, tasks_api
 from app.config import get_settings
-from app.demo import SAMPLE_REQUEST, saved_verdict, scripted_reply
+from app.demo import HOUSE_REQUEST, SAMPLE_REQUEST, saved_verdict, scripted_reply
 from app.household import DEMO_HELPERS
 from app.main import app
 from app.phrases import PHRASES, opening_line
@@ -255,11 +255,15 @@ def test_bad_plans_are_refused(client, change):
     assert client.post("/api/tasks", json=PLAN | change).status_code == 422
 
 
-def test_only_the_sample_request_has_a_saved_plan(client):
-    assert client.post("/api/plan", json={"text": "Rekha ko bulao"}).status_code == 503
+def test_only_the_sample_requests_have_a_saved_plan(client):
+    assert client.post("/api/plans", json={"text": "Rekha ko bulao"}).status_code == 503
     for text in (SAMPLE_REQUEST, f" {SAMPLE_REQUEST}. "):
-        plan = client.post("/api/plan", json={"text": text}).json()
+        [plan] = client.post("/api/plans", json={"text": text}).json()["jobs"]
         assert (plan["helper"]["name"], plan["ready"], plan["saved"]) == ("Sunita", True, True)
+    house = client.post("/api/plans", json={"text": f"{HOUSE_REQUEST}."}).json()
+    assert [job["helper"]["name"] for job in house["jobs"]] == ["Sunita", "Lakshmi", "Ramesh"]
+    assert all(job["ready"] and job["saved"] for job in house["jobs"])
+    assert house["notes"] == []
 
 
 def test_every_demo_helper_can_be_called():
