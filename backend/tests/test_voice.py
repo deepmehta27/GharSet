@@ -277,6 +277,12 @@ def test_every_vague_answer_to_try_has_our_own_meaning():
         assert our_meaning(twice) in ("Yes, yes.", "OK, OK.")
 
 
+def test_an_offer_of_another_time_keeps_its_times_in_order():
+    assert our_meaning("6 nahi, 7 vajta yete") == "Not at 6. I'll come at 7."
+    assert our_meaning("6:30 nahi, 7:30 baje aaungi") == "Not at 6:30. I'll come at 7:30."
+    assert our_meaning("6 nahi, 7 vajta yete, pan paise vadhva") is None
+
+
 def test_an_answer_with_more_in_it_is_translated():
     assert our_meaning("Haan, 6 baje aaungi") is None
     assert our_meaning("Haan, dekhti hoon, 6 baje aaungi") is None
