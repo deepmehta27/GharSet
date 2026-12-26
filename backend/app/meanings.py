@@ -150,9 +150,21 @@ _OFFER = re.compile(
     rf"{_CLOCK} nahi,? {_CLOCK} (?:vajta|baje) (?:nakki |pakka )?"
     r"(?:yete|yeto|yein|aaungi|aaunga)[.!]?"
 )
+# "Ho, 6 vajta jamel". Mayura read it as "Got on at 6 AM", and "yete" as "it will arrive". In "jamla
+# tar yete" it lost the "if", right next to our "it was only a maybe".
+_MARATHI_YES = re.compile(
+    rf"(?:(?:ho|हो),? )?(?:(?:mala|मला) )?{_CLOCK} ?(?:vajta|vage|vaje|वाजता) (?:nakki |नक्की )?"
+    r"(?:(?P<works>jamel|जमेल)(?: mala| मला)?|(?P<if>jamla tar |जमलं तर )?(?:yete|yeto|yein|येते|येतो|येईन))"
+    r"[.!]?"
+)
 
 
 def our_meaning(reply: str) -> str | None:
     if offer := _OFFER.fullmatch(reply.strip().casefold()):
         return f"Not at {offer[1]}. I'll come at {offer[2]}."
+    if yes := _MARATHI_YES.fullmatch(reply.strip().casefold()):
+        clock = ":".join(f"{int(part):0{size}}" for part, size in zip(yes[1].split(":"), (1, 2)))
+        if yes["works"]:
+            return f"Yes, {clock} works for me."
+        return f"Yes, I'll come at {clock}{' if I can manage' if yes['if'] else ''}."
     return _KNOWN.get(plain(reply))
