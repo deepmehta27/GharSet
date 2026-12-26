@@ -8,7 +8,7 @@ import hashlib
 from collections import OrderedDict
 from pathlib import Path
 
-from app.household import MEN, Helper
+from app.household import ENGLISH, MEN, Helper
 from app.limits import Limits
 from app.sarvam import RUPEES_PER_CHARACTER, Sarvam
 
@@ -38,6 +38,9 @@ CALLER = {
     "Punjabi": "anand_pa_customer",
     "Odia": "snigdha_or_customer",
 }
+# The user can also speak English. Then only the results are spoken, never a call.
+RESULT_CODES = CODES | {ENGLISH: "en-IN"}
+RESULT_VOICES = CALLER | {ENGLISH: "simran_en_customer"}
 # The helpers: a woman and a man. A Hindi voice can speak Gujarati and Punjabi too.
 HELPERS = {
     "Hindi": ("roopa_hi_conversational", "rahul_hi_conversational"),
@@ -69,13 +72,13 @@ def clip_path(text: str, voice: str) -> Path:
     return CLIPS / f"{hashlib.sha256(f'{voice}\n{text}'.encode()).hexdigest()[:16]}.mp3"
 
 
-async def say(sarvam: Sarvam, limits: Limits, text: str, helper: Helper, voice: str) -> bytes:
+async def say(sarvam: Sarvam, limits: Limits, text: str, language: str, voice: str) -> bytes:
     path = clip_path(text, voice)
     if path.exists():
         return path.read_bytes()
     if path.name not in _kept:
         await limits.spend_on_voice(len(text) * RUPEES_PER_CHARACTER)
-        _kept[path.name] = await sarvam.speak(text, CODES[helper.language], voice)
+        _kept[path.name] = await sarvam.speak(text, RESULT_CODES[language], voice)
     _kept.move_to_end(path.name)
     while len(_kept) > KEEP:
         _kept.popitem(last=False)

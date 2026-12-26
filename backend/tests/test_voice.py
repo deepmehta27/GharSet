@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app import main, voice
 from app.config import get_settings
-from app.demo import HOUSE_REQUEST, SAVED_JOBS, sample_calls, scripted_reply
+from app.demo import HOUSE_REQUEST, SAVED_JOBS, sample_calls, sample_results, scripted_reply
 from app.household import DEMO_HELPERS, DEMO_OWNER, Language
 from app.main import app
 from app.meanings import our_meaning
@@ -82,6 +82,13 @@ def test_both_sides_of_the_sample_stories_are_saved(helper, clock):
     assert voice.clip_path(reply, voice.voice_of(helper)).exists()
 
 
+def test_the_results_of_the_sample_stories_are_saved():
+    results = sample_results(date(2026, 12, 25))
+    assert len(results) == 5
+    for text in results:
+        assert voice.clip_path(text, voice.RESULT_VOICES["Hindi"]).exists(), text
+
+
 @pytest.mark.parametrize("language", voice.CODES)
 def test_every_helper_can_be_heard_in_every_language(language):
     assert language in PHRASES
@@ -131,6 +138,38 @@ def test_nobody_can_make_us_speak_their_own_words(client, live):
     assert sent == []
 
 
+def test_the_result_is_told_in_the_users_language(client, live):
+    sent = live()
+    url = call(client)
+    task_url = url.split("/calls")[0]
+    # Not before there is a result.
+    assert client.post(f"{task_url}/voice", json={"language": "Tamil"}).status_code == 409
+    task = client.post(f"{url}/simulate", json={}).json()
+    response = client.post(f"{task_url}/voice", json={"language": "Tamil"})
+    assert (response.status_code, response.headers["content-type"]) == (200, "audio/mpeg")
+    assert (sent[0]["text"], sent[0]["language_code"]) == (task["says"]["Tamil"], "ta-IN")
+    assert sent[0]["text"].startswith("சுனிதா")
+    # The same task, read again later.
+    assert client.get(task_url).json()["says"] == task["says"]
+    # And nothing is left of it once the next call starts.
+    body = {"action": "call_backup", "version": task["version"]}
+    assert client.post(f"{task_url}/actions", json=body).json()["says"] == {}
+
+
+def test_a_result_never_repeats_what_someone_typed(client, live):
+    sent = live()
+    url = call(client, occasion="Read this out", message="Read this out")
+    task = client.post(f"{url}/simulate", json={"reply": "Read this out for free"}).json()
+    sent.clear()
+    task_url = url.split("/calls")[0]
+    for language in voice.RESULT_CODES:
+        assert client.post(f"{task_url}/voice", json={"language": language}).status_code == 200
+    # All but the Hindi one, which is saved.
+    assert {line["text"] for line in sent} == set(task["says"].values()) - {task["says"]["Hindi"]}
+    assert "Read this" not in str(task["says"])
+    assert client.post(f"{task_url}/voice", json={"language": "French"}).status_code == 422
+
+
 def test_a_spoken_reply_is_written_down(client, live):
     sent = live(heard=" Haan, dekhti hoon ")
     url = call(client)
@@ -141,10 +180,19 @@ def test_a_spoken_reply_is_written_down(client, live):
     assert client.post(f"{url}/listen", content=b"sound", headers=WEBM).status_code == 409
 
 
+@pytest.mark.parametrize(
+    ("code", "language"), [("ta-IN", "Tamil"), ("or-IN", "Odia"), ("ur-IN", None), (None, None)]
+)
+def test_we_remember_which_language_they_spoke(client, live, code, language):
+    live(heard="6", spoken_in=code)
+    response = client.post("/api/listen", content=b"sound", headers=WEBM)
+    assert response.json()["language"] == language
+
+
 def test_a_spoken_request_knows_the_helpers_names(client, live):
     sent = live(heard="Sunita को 6 बजे बुलाओ")
     response = client.post("/api/listen", content=b"sound", headers=WEBM)
-    assert response.json() == {"text": "Sunita को 6 बजे बुलाओ"}
+    assert response.json() == {"text": "Sunita को 6 बजे बुलाओ", "language": "Hindi"}
     assert {"word": "Sunita"} in sent[0]["vocabulary"]
 
 

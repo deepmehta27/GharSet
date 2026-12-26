@@ -161,6 +161,11 @@ class Verdict(BaseModel):
     # True if Sarvam was not reachable and this is a saved answer to a demo line.
     saved: bool = False
 
+    @property
+    def settled(self) -> bool:
+        """A sure yes to an exact time. If the user agrees too, there is nothing left to ask."""
+        return self.firm and self.offered_time is not None
+
 
 def decide(
     probabilities: dict[str, float],

@@ -76,6 +76,7 @@ class FakeClient:
         holds_back: float = 0.0,
         maybe: float = 0.0,
         heard: str = "",
+        spoken_in: str | None = "hi-IN",
         english: str = "",
     ):
         self.chat_requests: list[dict] = []
@@ -117,7 +118,9 @@ class FakeClient:
         self.speech_to_text = SimpleNamespace(transcribe=voice(transcript=heard))
         self.text = SimpleNamespace(translate=voice(translated_text=english))
         usage = SimpleNamespace(audio_duration_s=4.0)
-        self.dictate = SimpleNamespace(transcribe=voice(text=heard, usage=usage))
+        self.dictate = SimpleNamespace(
+            transcribe=voice(text=heard, language_code=spoken_in, usage=usage)
+        )
 
 
 @pytest.fixture

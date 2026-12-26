@@ -5,7 +5,7 @@ from datetime import date, datetime, time
 
 from pydantic import BaseModel, computed_field
 
-from app.household import Helper, find_helper, is_named
+from app.household import ENGLISH, Helper, find_helper, is_named
 from app.sarvam import Sarvam
 from app.when import (
     DAY_WORDS,
@@ -138,6 +138,8 @@ class Plans(BaseModel):
     jobs: list[Plan]
     # Things the user should look at before calling anyone.
     notes: list[str] = []
+    # What the request was typed in, so we can tell the results in the same language.
+    language: str = ENGLISH
 
 
 def build_plans(raw: dict, text: str, helpers: list[Helper], now: datetime) -> Plans:

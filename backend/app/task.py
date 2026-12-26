@@ -104,6 +104,8 @@ class Task(BaseModel):
     headline: str = ""
     options: list[Option] = []
     calls: list[Call] = []
+    # The headline for a call that is over, in every language the user may speak.
+    says: dict[str, str] = {}
 
     @computed_field
     @property
@@ -147,7 +149,7 @@ def act(
         verdict = task.calls[-1].verdict
         task.day = verdict.offered_day
         task.arrive_at = verdict.offered_time or task.arrive_at
-        if _is_settled(verdict):
+        if verdict.settled:
             _confirm(task)
             return None
     if action == Action.CALL_BACKUP:
@@ -209,7 +211,7 @@ def _next_step(task: Task, call: Call, helpers: list[Helper], now: datetime) -> 
         return _confirm(task)
 
     backup = next_backup(task, helpers)
-    can_retry = _attempts(task, call.helper) < MAX_ATTEMPTS and not _said_stop(task, call.helper)
+    can_retry = _attempts(task, call.helper) < MAX_ATTEMPTS and not said_stop(task, call.helper)
     options = []
     status = Status.NEEDS_DECISION
 
@@ -218,7 +220,7 @@ def _next_step(task: Task, call: Call, helpers: list[Helper], now: datetime) -> 
         said = _say_offer(offer, task.planned_for)
         headline = f"{name} can come {said}."
         if offer > now.replace(tzinfo=None):
-            if _is_settled(verdict):
+            if verdict.settled:
                 options.append(Option(action=Action.ACCEPT_OFFER, label=f"OK, {said}"))
             elif can_retry:
                 label = f"Call {name} again to fix {offer:%A}, {say_time(offer.time())}"
@@ -236,7 +238,7 @@ def _next_step(task: Task, call: Call, helpers: list[Helper], now: datetime) -> 
         if can_retry:
             options.append(Option(action=Action.CALL_AGAIN, label=f"Try {name} again"))
 
-    if _said_stop(task, call.helper):
+    if said_stop(task, call.helper):
         headline += " They asked me not to call again, so I won't."
     if backup:
         options.append(Option(action=Action.CALL_BACKUP, label=f"Call {backup.name}"))
@@ -286,11 +288,6 @@ def _confirm(task: Task) -> None:
     )
 
 
-def _is_settled(verdict: Verdict) -> bool:
-    """A sure yes to an exact time. If the user agrees too, there is nothing left to ask."""
-    return verdict.firm and verdict.offered_time is not None
-
-
 def _say_offer(offer: datetime, planned: datetime) -> str:
     clock = say_time(offer.time())
     if offer.date() == planned.date():
@@ -302,7 +299,7 @@ def _attempts(task: Task, helper: Helper) -> int:
     return sum(call.helper.id == helper.id for call in task.calls)
 
 
-def _said_stop(task: Task, helper: Helper) -> bool:
+def said_stop(task: Task, helper: Helper) -> bool:
     return any(
         call.verdict and call.verdict.asked_not_to_call
         for call in task.calls
@@ -311,7 +308,7 @@ def _said_stop(task: Task, helper: Helper) -> bool:
 
 
 def _check_consent(task: Task, helper: Helper) -> None:
-    if not helper.agreed_to_calls or _said_stop(task, helper):
+    if not helper.agreed_to_calls or said_stop(task, helper):
         raise TaskError(f"{helper.name} has not agreed to these calls.")
 
 

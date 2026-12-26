@@ -5,12 +5,15 @@ can't be reached, and they are marked `saved` so the app never shows them as liv
 """
 
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 from app.household import DEMO_HELPERS, MEN, Helper, Language
 from app.phrases import say_clock
 from app.plan import Plans, build_plans
+from app.results import results_of
+from app.task import Action, CallResult, Task, act, finish_call, new_task
 from app.verdict import Verdict, decide
+from app.when import IST
 
 SAMPLE_REQUEST = "Kal 4 log dinner pe hain, Sunita ko bol do 6 baje aaye"
 HOUSE_REQUEST = (
@@ -250,6 +253,23 @@ def sample_calls() -> list[tuple[Helper, time]]:
         (lakshmi, time(CLEANING["hour"] + 12)),
         (ramesh, time(STATION["hour"] + 12)),
     ]
+
+
+def sample_results(today: date) -> set[str]:
+    """What the user hears after those calls, and after a vague answer from Sunita. Only in Hindi,
+    because that is what the sample requests are written in."""
+    now, said = datetime.combine(today, time(9), IST), set()
+    vague = decide({"confirmed": 0, "declined": 0, "unclear": 1}, 0, 0, None, now, today)
+    for helper, clock in sample_calls():
+        for verdict in (None, vague) if helper.id == "h1" else (None,):
+            task = Task(
+                simulated=True, helper=helper, day=today + timedelta(days=1), arrive_at=clock
+            )
+            call = act(new_task(task, now), Action.CALL, task.version, DEMO_HELPERS, now)
+            verdict = verdict or saved_verdict(helper, task.planned_for, today)
+            finish_call(task, call.id, CallResult.CONNECTED, verdict, DEMO_HELPERS, now)
+            said.add(results_of(task, DEMO_HELPERS, today)[Language.HINDI])
+    return said
 
 
 def script_for(helper: Helper) -> ScriptedReply:

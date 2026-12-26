@@ -19,6 +19,7 @@ from app.limits import Limits, get_limits, get_store, limit_changes
 from app.meanings import our_meaning
 from app.phrases import opening_line
 from app.plan import LONGEST_OCCASION, MOST_PEOPLE
+from app.results import results_of
 from app.sarvam import RUPEES_PER_CHARACTER, Sarvam, SarvamError, get_sarvam
 from app.store import Store
 from app.task import (
@@ -121,7 +122,9 @@ async def read_task(task_id: str, store: StoreDep, now: Now) -> Task:
 async def press_button(task_id: str, body: ActionRequest, store: StoreDep, now: Now) -> Task:
     blocked = await store.not_to_call(DEMO_HOUSEHOLD)
     async with store.change(task_id) as task:
-        call = act(task, body.action, body.version, _helpers(task, blocked), now)
+        helpers = _helpers(task, blocked)
+        call = act(task, body.action, body.version, helpers, now)
+        task.says = results_of(task, helpers, now.date())
         if call:
             helper, planned, today = call.helper, call.planned_for, now.date()
             call.question = opening_line(helper.language, helper.name, DEMO_OWNER, planned, today)
@@ -249,7 +252,9 @@ async def record_result(
     blocked = await store.not_to_call(DEMO_HOUSEHOLD)
     # The user may have pressed stop in the meantime, so this reads the task again.
     async with store.change(task_id) as task:
-        finish_call(task, call.id, result, verdict, _helpers(task, blocked), now)
+        helpers = _helpers(task, blocked)
+        finish_call(task, call.id, result, verdict, helpers, now)
+        task.says = results_of(task, helpers, now.date())
         kept = find_call(task, call.id)
         if call.reply_en and not kept.reply_en:
             kept.reply_en, kept.translated = call.reply_en, call.translated
