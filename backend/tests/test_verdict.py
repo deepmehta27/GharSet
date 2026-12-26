@@ -1,10 +1,12 @@
 import json
 from datetime import date, datetime, time
+from pathlib import Path
 
 import pytest
 
+from app.demo import SCRIPT
 from app.maybe import late_word, maybe_word
-from app.meanings import only_yes
+from app.meanings import only_yes, says_yes_to
 from app.verdict import decide, judge_reply
 
 TODAY = date(2026, 12, 25)
@@ -335,3 +337,105 @@ def test_a_real_yes_has_no_maybe_in_it(reply):
 def test_words_that_only_look_like_a_maybe(fine, still_a_maybe):
     assert maybe_word(fine) is None
     assert maybe_word(still_a_maybe)
+
+
+OVERLOOKED = read(None, None)  # sarvam-105b found no time in the reply.
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["ho 6 vajta jamel mala", "ho 6 vage jamel", "हो, ६ वाजता जमेल", "Haan ji, 6baje aa jaungi!"],
+)
+async def test_a_time_that_sarvam_overlooked_is_still_heard(fake_sarvam, reply):
+    sarvam, _ = fake_sarvam(answer=YES, chat=OVERLOOKED)
+    verdict = await judge_reply(sarvam, "6 baje?", reply, SIX_PM, TODAY)
+    assert (verdict.outcome, verdict.offered_time) == ("confirmed", time(18))
+    assert verdict.checks[-1].detail == "Asked for 6 PM, they said 6 PM"
+
+
+@pytest.mark.parametrize(
+    "prism",
+    [
+        {"answer": FAIRLY_SURE},
+        {"answer": VAGUE},
+        {"answer": YES, "contradiction": 0.6},
+        {"answer": YES, "maybe": 0.6},
+        {"answer": YES, "holds_back": 0.6},
+        {"answer": YES, "other_time": 0.6},
+    ],
+)
+async def test_reading_the_time_ourselves_replaces_no_other_check(fake_sarvam, prism):
+    sarvam, _ = fake_sarvam(chat=OVERLOOKED, **prism)
+    verdict = await judge_reply(sarvam, "6 baje?", "ho 6 vajta jamel mala", SIX_PM, TODAY)
+    assert verdict.outcome == "unclear"
+
+
+async def test_a_time_that_sarvam_did_read_is_never_replaced(fake_sarvam):
+    sarvam, _ = fake_sarvam(answer=YES, chat=read("6 baje", period="morning", period_words="aa"))
+    verdict = await judge_reply(sarvam, "6 baje?", "6 baje aa jaungi", SIX_PM, TODAY)
+    # It read 6 in the morning, and Prism heard no other time. The two disagree, so we ask.
+    assert verdict.outcome == "unclear"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        # Another time, or the same number for something else.
+        "Haan, subah 6 baje aa jaungi",
+        "सुबह 6 बजे आ जाऊंगी",
+        "Haan, 6 baje ke baad aaungi",
+        "6 vajta nantar yete",
+        "Haan, saadhe 6 baje aaungi",
+        "Haan, 6 baje nahi, saat baje aaungi",
+        "6 nahi, 7 vajta yete",
+        "Haan, 6:30 baje aaungi",
+        "Haan, 7 baje aaungi",
+        "Haan, 16 baje aaungi",
+        "Haan, 30 baje aaungi",
+        "Haan, 6 baje aaungi, 7",
+        "Haan, 6½ baje aaungi",
+        "Haan, 6+ baje aaungi",
+        "Haan, 6 log ka khana, aa jaungi",
+        "Haan aaungi, 6",
+        "6 baje jaungi",
+        # Another day.
+        "Parso 6 baje aaungi",
+        "Somvaar 6 baje pakka",
+        # No promise.
+        "6 baje",
+        "Haan haan",
+        "Haan aa jaungi",
+        "6 baje aaungi kya",
+        "6 baje aaungi?",
+        "6 vajta jamla tar yete",
+        "Haan 6 baje aaungi, thoda late hoga",
+        "Haan 6 baje aaungi, agar baarish nahi hui",
+    ],
+)
+def test_one_word_we_do_not_know_is_enough_to_ask_again(reply):
+    assert not says_yes_to(reply, time(18))
+
+
+def test_only_the_time_we_asked_for():
+    assert says_yes_to("Haan, 6 baje aaungi", time(6))
+    assert says_yes_to("Haan, 18 baje aaungi", time(18))
+    assert says_yes_to("Ho, 6:30 vajta yete", time(18, 30))
+    assert not says_yes_to("Ho, 6 vajta yete", time(18, 30))
+
+
+@pytest.mark.parametrize("language", sorted({language for language, answer in SCRIPT}))
+def test_we_can_read_a_plain_yes_in_every_language(language):
+    assert says_yes_to(SCRIPT[language, "yes"].text.format(time=6), time(18))
+    assert not says_yes_to(SCRIPT[language, "no"].text, time(18))
+
+
+def test_no_practice_reply_that_is_not_a_yes_gets_through():
+    evals = Path(__file__).parent.parent / "evals"
+    replies = [
+        reply
+        for file in ("replies_dev.json", "replies_languages.json")
+        for reply in json.loads((evals / file).read_text())["replies"]
+    ]
+    read_by_us = [reply for reply in replies if says_yes_to(reply["reply"], time(18))]
+    assert len(read_by_us) > 20
+    assert {reply["expected"] for reply in read_by_us} == {"confirmed"}

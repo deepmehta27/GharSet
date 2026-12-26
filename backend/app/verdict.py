@@ -10,7 +10,7 @@ from enum import StrEnum
 from pydantic import BaseModel
 
 from app.maybe import late_word, maybe_word
-from app.meanings import only_yes
+from app.meanings import only_yes, says_yes_to
 from app.sarvam import Sarvam
 from app.when import (
     DAY_WORDS,
@@ -297,6 +297,8 @@ async def judge_reply(
     if not maybe and max(probabilities, key=probabilities.get) == "confirmed":
         raw = await sarvam.extract("agreed_time", TIME_SYSTEM, f"Reply: {reply}", TIME_SCHEMA)
         heard = keep_what_was_said(raw, reply)
+        if heard["hour"] is None and says_yes_to(reply, planned.time()):
+            heard |= {"hour": planned.hour, "minute": planned.minute}
     other_time_score = answers["other_time"].noul
     verdict = decide(
         probabilities,

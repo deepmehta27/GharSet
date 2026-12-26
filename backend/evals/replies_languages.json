@@ -100,6 +100,7 @@
     {"language": "Hindi", "reply": "6 baje pakka", "expected": "confirmed"},
     {"language": "Marathi", "reply": "हो, सहा वाजता", "expected": "confirmed"},
     {"language": "Marathi", "reply": "Ho, kaam sampavun 6 vajta yete", "expected": "confirmed"},
+    {"language": "Marathi", "reply": "Ho 6 vajta jamel mala", "expected": "confirmed"},
     {"language": "Kannada", "reply": "ಸರಿ, 6 ಗಂಟೆಗೆ", "expected": "confirmed"},
     {"language": "Kannada", "reply": "Hoon, 6 gantege barteeni", "expected": "confirmed"},
     {"language": "Tamil", "reply": "சரி, 6 மணி", "expected": "confirmed"},

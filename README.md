@@ -108,7 +108,10 @@ a real yes. But "I'll come, a bit late" never is, not even with the time in it: 
 
 **We don't take the model's word for it.** In early runs, Sarvam 105B copied our own "6 baje"
 into a bare "haan haan", and once read "8 बजे" as 6. Now it never sees the time we asked for, it
-has to quote the words it read, and code drops anything that isn't in the reply.
+has to quote the words it read, and code drops anything that isn't in the reply. It also overlooked
+the time in "ho 6 vajta jamel mala" ("yes, 6 works for me") once. If that happens after a clear yes,
+plain code reads the time, but only if it knows every word of the reply and the time is the one we
+asked for.
 
 Prism was over 90% sure that "ok, let's see at 6" is a yes in Telugu, Malayalam and other languages.
 So [maybe.py](backend/app/maybe.py) knows the common words for "I'll see" in all 10, in both scripts,
@@ -190,7 +193,7 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 - No real phone calls yet, and one made-up home with four made-up helpers.
 - We can't give an accuracy number yet. The prompts were tuned on
   [13 replies](backend/evals/replies_dev.json) and
-  [103 more in 10 languages](backend/evals/replies_languages.json) that we wrote ourselves. A report
+  [104 more in 10 languages](backend/evals/replies_languages.json) that we wrote ourselves. A report
   on 30 other replies is next.
 - A no with another day in it, like "kal nahi, parso aaungi", is sometimes read as a plain no.
   Then GharSet offers the backup and you don't see the other day.

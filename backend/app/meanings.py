@@ -6,6 +6,7 @@ read "हो, बघते" ("yes, I'll see") as "Yes, I will". Everything else 
 
 import re
 from dataclasses import dataclass
+from datetime import time
 
 from app.maybe import plain
 
@@ -87,6 +88,60 @@ _YES_WORDS = {
 def only_yes(reply: str) -> bool:
     """A bare "haan" or "haan haan ji". People say it to be polite, so it never counts alone."""
     return all(word in _YES_WORDS for word in plain(reply).split())
+
+
+# What comes right after the number in "6 baje".
+_AT = (
+    "बजे, वाजता, ಗಂಟೆಗೆ, மணிக்கு, గంటలకు, টায়, વાગ્યે, વાગે, മണിക്ക്, ਵਜੇ, ଟାରେ, "
+    "baje, vajta, vaajta, vage, vaje, gantege, manikku, maniku, gantalaku, tay, vagye, tare, o'clock"
+)
+# "I'll come", "that works for me" and "for sure". Nothing here may change the day or the time.
+_COMING = (
+    "आऊंगी, आऊँगी, आऊंगा, आऊँगा, आ जाऊंगी, आ जाऊँगी, आ जाऊंगा, आ जाऊँगा, "
+    "पहुंच जाऊंगी, पहुँच जाऊँगी, पहुंच जाऊंगा, पहुँच जाऊँगा, पक्का, जरूर, ज़रूर, मैं, "
+    "aaungi, aaunga, aungi, aunga, aa jaungi, aa jaunga, aajaungi, aajaunga, "
+    "pahunch jaungi, pahunch jaunga, pakka, zaroor, zarur, jarur, main, "
+    "येते, येतो, येईन, जमेल, नक्की, मी, मला, yete, yeto, yein, jamel, nakki, mi, mala, "
+    "ಬರ್ತೀನಿ, ಬರುತ್ತೇನೆ, ಖಂಡಿತ, ನಾನು, bartini, barteeni, khandita, naanu, "
+    "வரேன், வருவேன், வந்துடுறேன், கண்டிப்பா, நான், varen, varuven, kandippa, naan, "
+    "వస్తాను, తప్పకుండా, నేను, అండీ, అండి, vastanu, vasthanu, tappakunda, nenu, andi, "
+    "আসব, আসবো, চলে আসব, নিশ্চয়ই, আমি, asbo, ashbo, chole asbo, chole ashbo, ami, "
+    "આવીશ, આવી જઈશ, ચોક્કસ, હું, aavish, avish, aavi jaish, avi jaish, chokkas, "
+    "വരാം, എത്തിക്കോളാം, ഞാൻ, varam, varaam, njan, "
+    "ਆਵਾਂਗੀ, ਆਵਾਂਗਾ, ਆ ਜਾਵਾਂਗੀ, ਆ ਜਾਵਾਂਗਾ, ਪੱਕਾ, ਮੈਂ, aavangi, aavanga, aa javangi, aa javanga, "
+    "ଆସିବି, ଆସିଯିବି, ନିଶ୍ଚୟ, ମୁଁ, asibi, aasibi, "
+    "i'll come, i will come, i can come, i'll be there, i will be there, for sure, definitely"
+)
+
+
+def _one_of(words: set[str]) -> str:
+    # Up to a space, because \b sees an end inside many Indian words.
+    return f"(?:{'|'.join(re.escape(word) for word in sorted(words))})(?: |$)"
+
+
+_WE_KNOW = f"(?:{_one_of(_YES_WORDS | {plain(word) for word in _COMING.split(',')})})*"
+_BEFORE = re.compile(_WE_KNOW)
+_AFTER = re.compile(_one_of({plain(word) for word in _AT.split(",")}) + _WE_KNOW)
+
+
+def says_yes_to(reply: str, asked: time) -> bool:
+    """A reply like "ho, 6 vajta jamel", to exactly the time we asked for.
+
+    sarvam-105b sometimes overlooks a time that is there. Then we read it here, but only if we know
+    every word: "subah 6 baje", "6 baje ke baad" or "6 baje nahi" must never pass for a yes to 6 PM.
+    """
+    numbers = list(re.finditer(r"(\d+)(?:[:.](\d+))?", reply))
+    # "6 baje aaungi?" is a question, and "6½ baje" is another time.
+    if len(numbers) != 1 or any(sign in reply for sign in "?½¼¾+/"):
+        return False
+    number = numbers[0]
+    hour, minute = int(number[1]), int(number[2] or 0)
+    same_hour = hour == asked.hour or (1 <= hour <= 12 and hour % 12 == asked.hour % 12)
+    if not same_hour or minute != asked.minute:
+        return False
+    before, after = plain(reply[: number.start()]), plain(reply[number.end() :])
+    # "6 baje" and nothing else is not a promise.
+    return bool(_BEFORE.fullmatch(before) and _AFTER.fullmatch(after) and (before or " " in after))
 
 
 # "6 nahi, 7 vajta yete". Mayura read this one as "6, not 7".
