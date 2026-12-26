@@ -225,7 +225,32 @@ def test_unknown_task(client):
     assert client.get("/api/tasks/nope").status_code == 404
 
 
-@pytest.mark.parametrize("change", [{"arrive_at": "18:00Z"}, {"people": 0}, {"day": "soon"}])
+def test_the_language_you_pick_stays_for_the_second_call_but_not_for_the_backup(client):
+    task = client.post("/api/tasks", json=PLAN | {"language": "Tamil"}).json()
+    assert task["headline"] == "Call Sunita in Tamil?"
+    task = press(client, task, "call").json()
+    task = simulate(client, task, result="no_answer").json()
+    task = press(client, task, "call_again").json()
+    assert [call["helper"]["language"] for call in task["calls"]] == ["Tamil", "Tamil"]
+    assert all(call["question"].startswith("வணக்கம் Sunita") for call in task["calls"])
+    task = simulate(client, task).json()
+    assert task["calls"][-1]["reply"].startswith("இல்லைங்க")
+    task = press(client, task, "call_backup").json()
+    assert task["calls"][-1]["helper"]["language"] == "Hindi"
+    # It was only for that plan.
+    assert client.post("/api/tasks", json=PLAN).json()["helper"]["language"] == "Marathi"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"arrive_at": "18:00Z"},
+        {"people": 0},
+        {"day": "soon"},
+        {"language": "English"},
+        {"language": "Klingon"},
+    ],
+)
 def test_bad_plans_are_refused(client, change):
     assert client.post("/api/tasks", json=PLAN | change).status_code == 422
 

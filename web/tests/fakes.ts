@@ -21,6 +21,7 @@ export const PLAN: Plan = {
 
 export const DETAILS = {
   helper_id: "h1",
+  language: "Marathi",
   day: "2026-12-26",
   arrive_at: "18:00",
   occasion: "dinner",

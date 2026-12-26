@@ -67,10 +67,27 @@ export function callTitle(call: Call): string {
   return call.result ? "No one picked up" : "Call stopped";
 }
 
+/** The languages we can call in, with "yes, I'll see" in each. It sounds nice, and it is not a yes. */
+const MAYBE = {
+  Hindi: "Haan, dekhti hoon",
+  Marathi: "Ho, baghte",
+  Kannada: "ಹೂಂ, ನೋಡ್ತೀನಿ",
+  Tamil: "சரி, பார்க்கலாம்",
+  Telugu: "సరే, చూస్తాను",
+  Bengali: "হ্যাঁ, দেখছি",
+  Gujarati: "હા, જોઈશ",
+  Malayalam: "ആ, നോക്കാം",
+  Punjabi: "ਹਾਂ, ਦੇਖਦੀ ਹਾਂ",
+  Odia: "ହଁ, ଦେଖିବି",
+};
+type Language = keyof typeof MAYBE;
+export const LANGUAGES = Object.keys(MAYBE) as Language[];
+
 /** Replies a judge can try with one tap. The times follow the plan. */
-export function sampleReplies(arriveAt: string): string[] {
+export function sampleReplies(arriveAt: string, language: string): string[] {
   const [hour, minute] = arriveAt.split(":").map(Number);
   const say = (h: number) =>
     `${h % 12 || 12}${minute ? `:${String(minute).padStart(2, "0")}` : ""}`;
-  return ["Haan, dekhti hoon", "Haan haan", `${say(hour)} nahi, ${say(hour + 1)} baje aaungi`];
+  const maybe = MAYBE[language as Language] ?? MAYBE.Hindi;
+  return [maybe, "Haan haan", `${say(hour)} nahi, ${say(hour + 1)} baje aaungi`];
 }

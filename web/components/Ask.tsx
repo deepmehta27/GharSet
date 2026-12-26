@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 
 import { type Helper, hearRequest } from "@/lib/api";
 import { useMic } from "@/lib/useMic";
+import { LANGUAGES } from "@/lib/words";
 
 import { Mic, MicNote } from "./Mic";
 
@@ -45,8 +46,8 @@ export function Ask({ helpers, busy, onAsk }: Props) {
         Get a real yes.
       </h1>
       <p className="lead">
-        GharSet calls your helper in their language, works out if they really agreed, and asks you
-        before calling the backup.
+        GharSet calls your helper in any of {LANGUAGES.length} Indian languages, works out if they
+        really agreed, and asks you before calling the backup.
       </p>
       <form
         className="card ask"

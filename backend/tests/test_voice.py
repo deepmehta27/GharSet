@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from app import main, voice
 from app.config import get_settings
 from app.demo import scripted_reply
-from app.household import DEMO_HELPERS, DEMO_OWNER
+from app.household import DEMO_HELPERS, DEMO_OWNER, Language
 from app.main import app
 from app.phrases import PHRASES, opening_line
 from app.sarvam import Sarvam, get_sarvam
@@ -93,7 +93,8 @@ def test_sunita_and_her_backup_never_sound_the_same():
 
 
 def test_only_the_languages_with_a_voice_are_offered():
-    assert set(voice.CODES) == set(voice.CALLER) == set(voice.HELPERS) == set(PHRASES) - {"English"}
+    assert set(voice.CODES) == set(voice.CALLER) == set(voice.HELPERS) == set(Language)
+    assert set(PHRASES) == {*Language, "English"}
 
 
 def test_another_time_is_spoken_live_and_paid_for_once(client, live):
