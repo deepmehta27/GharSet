@@ -54,7 +54,13 @@ export interface Call {
   verdict: Verdict | null;
 }
 
-export type Action = "call" | "call_again" | "call_backup" | "accept_offer" | "stop";
+export type Action =
+  | "call"
+  | "call_again"
+  | "call_backup"
+  | "accept_offer"
+  | "accept_yes"
+  | "stop";
 
 export interface Task {
   id: string;
