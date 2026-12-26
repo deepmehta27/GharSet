@@ -45,6 +45,8 @@ class Action(StrEnum):
     CALL_AGAIN = "call_again"
     CALL_BACKUP = "call_backup"
     ACCEPT_OFFER = "accept_offer"
+    # A yes in which the helper didn't say the time. Good enough only if the user says so.
+    ACCEPT_YES = "accept_yes"
     STOP = "stop"
 
 
@@ -152,6 +154,10 @@ def act(
         if verdict.settled:
             _confirm(task)
             return None
+    if action == Action.ACCEPT_YES:
+        _check_time(task.planned_for, now)
+        _confirm(task)
+        return None
     if action == Action.CALL_BACKUP:
         helper = next_backup(task, helpers)
     else:
@@ -189,6 +195,15 @@ def find_call(task: Task, call_id: str) -> Call:
     return call
 
 
+def offered_before(task: Task, call: Call) -> bool:
+    """This call is about the day and time that the helper offered in the call before it."""
+    earlier = [c for c in task.calls if c.helper.id == call.helper.id and c.attempt < call.attempt]
+    verdict = earlier[-1].verdict if earlier else None
+    if not verdict or verdict.outcome != Outcome.COUNTER_OFFER or not verdict.offered_time:
+        return False
+    return datetime.combine(verdict.offered_day, verdict.offered_time) == call.planned_for
+
+
 def next_backup(task: Task, helpers: list[Helper]) -> Helper | None:
     """The next helper with the same job who agreed to calls and wasn't tried yet."""
     tried = {call.helper.id for call in task.calls}
@@ -214,6 +229,11 @@ def _next_step(task: Task, call: Call, helpers: list[Helper], now: datetime) -> 
     can_retry = _attempts(task, call.helper) < MAX_ATTEMPTS and not said_stop(task, call.helper)
     options = []
     status = Status.NEEDS_DECISION
+    # Only the time is missing. We ask the user about it, but never first if it was a bare "haan".
+    accept = []
+    if verdict and verdict.no_time and task.planned_for > now.replace(tzinfo=None):
+        label = f"OK, {say_time(task.arrive_at)}"
+        accept = [Option(action=Action.ACCEPT_YES, label=label)]
 
     if outcome == Outcome.COUNTER_OFFER:
         offer = datetime.combine(verdict.offered_day, verdict.offered_time or task.arrive_at)
@@ -227,6 +247,9 @@ def _next_step(task: Task, call: Call, helpers: list[Helper], now: datetime) -> 
                 options.append(Option(action=Action.ACCEPT_OFFER, label=label))
     elif outcome == Outcome.UNCLEAR:
         headline = f"No clear answer from {name}."
+        if accept and not verdict.bare:
+            headline = f"{name} said yes, but didn't say the time."
+            options += accept
         if can_retry:
             options.append(Option(action=Action.CALL_AGAIN, label=f"Call {name} once more"))
     elif outcome == Outcome.DECLINED:
@@ -240,8 +263,10 @@ def _next_step(task: Task, call: Call, helpers: list[Helper], now: datetime) -> 
 
     if said_stop(task, call.helper):
         headline += " They asked me not to call again, so I won't."
-    if backup:
+    if backup and not (accept and can_retry):
         options.append(Option(action=Action.CALL_BACKUP, label=f"Call {backup.name}"))
+    if accept and verdict.bare:
+        options += accept
     if not options:
         return task._move(Status.FAILED, f"{headline} There is no one else to call.")
 

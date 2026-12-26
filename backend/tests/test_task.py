@@ -1,9 +1,9 @@
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 import pytest
 
 from app.household import DEMO_HELPERS
-from app.task import CallResult, Task, TaskError, act, finish_call, new_task
+from app.task import CallResult, Task, TaskError, act, finish_call, new_task, offered_before
 from app.verdict import Outcome, Verdict
 from app.when import IST
 
@@ -114,6 +114,78 @@ def test_vague_answer_gets_one_more_call_and_then_the_backup():
     end(task, VAGUE)
     assert (task.status, buttons(task)) == ("awaiting_backup_approval", ["call_backup", "stop"])
     assert [call.attempt for call in task.calls] == [1, 2]
+
+
+NO_TIME = verdict("unclear", firm=True, no_time=True)
+BARE = verdict("unclear", firm=True, no_time=True, bare=True)
+
+
+def test_a_clear_yes_without_a_time_is_up_to_the_user():
+    task = make_task()
+    press(task, "call")
+    end(task, NO_TIME)
+    assert (task.status, buttons(task)) == ("needs_decision", ["accept_yes", "call_again", "stop"])
+    assert task.headline == "Sunita said yes, but didn't say the time."
+    assert task.options[0].label == "OK, 6 PM"
+    press(task, "call_again")
+    end(task, NO_TIME)
+    assert buttons(task) == ["accept_yes", "call_backup", "stop"]
+    press(task, "accept_yes")
+    assert task.headline == "Dinner sorted. Sunita, 6 PM, confirmed."
+    assert len(task.calls) == 2
+
+
+def test_a_bare_yes_is_never_the_first_thing_we_suggest():
+    task = make_task()
+    press(task, "call")
+    end(task, BARE)
+    assert buttons(task) == ["call_again", "accept_yes", "stop"]
+    assert task.headline == "No clear answer from Sunita."
+    press(task, "call_again")
+    end(task, BARE)
+    assert buttons(task) == ["call_backup", "accept_yes", "stop"]
+    assert task.headline == "No clear answer from Sunita. Call Rekha, your backup?"
+
+
+def test_only_a_yes_without_a_time_can_be_accepted():
+    for answer in (VAGUE, NO):
+        task = make_task()
+        press(task, "call")
+        end(task, answer)
+        with pytest.raises(TaskError):
+            press(task, "accept_yes")
+
+
+def test_a_yes_can_not_be_accepted_after_its_time():
+    task = make_task()
+    press(task, "call")
+    end(task, NO_TIME)
+    with pytest.raises(TaskError, match="already passed"):
+        press(task, "accept_yes", now=NOW + timedelta(days=3))
+    assert task.status == "needs_decision"
+
+
+def test_we_remember_the_time_they_offered():
+    task = make_task()
+    press(task, "call")
+    assert not offered_before(task, task.calls[-1])
+    end(task, SEVEN_PM.model_copy(update={"firm": False}))
+    press(task, "accept_offer")
+    assert offered_before(task, task.calls[-1])
+
+
+def test_what_we_asked_for_is_not_their_offer():
+    task = make_task()
+    press(task, "call")
+    end(task, VAGUE)
+    press(task, "call_again")
+    assert not offered_before(task, task.calls[-1])
+    # A day without a time is not enough either.
+    task = make_task()
+    press(task, "call")
+    end(task, verdict("counter_offer", firm=True, offered_day=date(2026, 12, 27)))
+    press(task, "accept_offer")
+    assert not offered_before(task, task.calls[-1])
 
 
 @pytest.mark.parametrize("result", ["no_answer", "busy", "failed"])

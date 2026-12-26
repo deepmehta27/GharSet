@@ -57,6 +57,22 @@ def test_a_vague_answer_is_told_as_no_clear_yes():
     assert says(task, "Hindi") == expected
 
 
+def test_a_yes_without_a_time_is_put_to_the_user():
+    task = after(verdict(Outcome.UNCLEAR, no_time=True))
+    assert says(task) == "Sunita said yes, but didn't say the time. Is that OK?"
+    # A bare "haan haan" is still told as no clear yes.
+    task = after(verdict(Outcome.UNCLEAR, no_time=True, bare=True))
+    assert says(task) == "Sunita didn't give a clear yes. Should I call once more?"
+
+
+def test_a_bare_yes_with_nobody_else_to_call():
+    task = after(verdict(Outcome.UNCLEAR, no_time=True, bare=True), LAKSHMI)
+    call = act(task, Action.CALL_AGAIN, task.version, DEMO_HELPERS, NOW)
+    bare = verdict(Outcome.UNCLEAR, no_time=True, bare=True)
+    finish_call(task, call.id, CallResult.CONNECTED, bare, DEMO_HELPERS, NOW)
+    assert says(task) == "Lakshmi said yes, but didn't say the time. Is that OK?"
+
+
 @pytest.mark.parametrize("result", [CallResult.NO_ANSWER, CallResult.BUSY, CallResult.FAILED])
 def test_a_call_that_never_got_through(result):
     assert says(after(result)) == "I couldn't reach Sunita. Should I call once more?"
@@ -120,7 +136,7 @@ def test_nothing_is_said_during_a_call_or_after_stop():
 
 
 FIELDS = {"confirmed": {"name", "when"}, "offered": {"name", "when"}, "call_backup": {"backup"}}
-NAMED = ("declined", "unclear", "not_reached")
+NAMED = ("declined", "unclear", "no_time", "not_reached")
 
 
 @pytest.mark.parametrize("language", LISTENERS)
