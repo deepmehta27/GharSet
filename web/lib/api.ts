@@ -99,15 +99,23 @@ export class Problem extends Error {
   }
 }
 
-async function send(path: string, body?: unknown): Promise<Response> {
+/**
+ * Only for requests that are safe to send twice. Phones drop connections, for example when you
+ * switch between apps, and Safari then fails the request instead of sending it again.
+ */
+const TWICE = true;
+
+async function send(path: string, body?: unknown, twice = false): Promise<Response> {
   const recording = body instanceof Blob;
-  let response: Response;
-  try {
-    response = await fetch(`/api${path}`, {
+  const ask = () =>
+    fetch(`/api${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: { "Content-Type": recording ? body.type : "application/json" },
       body: body === undefined || recording ? body : JSON.stringify(body),
     });
+  let response: Response;
+  try {
+    response = await (twice ? ask().catch(ask) : ask());
   } catch {
     throw new Problem("I can't reach GharSet. Check your internet and try again.");
   }
@@ -118,8 +126,8 @@ async function send(path: string, body?: unknown): Promise<Response> {
   throw new Problem(message, response.status);
 }
 
-async function request<T>(path: string, body?: unknown): Promise<T> {
-  const response = await send(path, body);
+async function request<T>(path: string, body?: unknown, twice = false): Promise<T> {
+  const response = await send(path, body, twice);
   try {
     return (await response.json()) as T;
   } catch {
@@ -127,14 +135,14 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
   }
 }
 
-export const getHelpers = () => request<Helper[]>("/helpers");
-export const makePlans = (text: string) => request<Plans>("/plans", { text });
+export const getHelpers = () => request<Helper[]>("/helpers", undefined, TWICE);
+export const makePlans = (text: string) => request<Plans>("/plans", { text }, TWICE);
 
 /** We pick the id, so sending the same plan again can never start a second task. */
 export const createTask = (id: string, details: TaskDetails) =>
-  request<Task>("/tasks", { id, ...details });
+  request<Task>("/tasks", { id, ...details }, TWICE);
 
-export const readTask = (id: string) => request<Task>(`/tasks/${id}`);
+export const readTask = (id: string) => request<Task>(`/tasks/${id}`, undefined, TWICE);
 
 /** `version` tells the backend what we were looking at, so a double tap can't call twice. */
 export const pressButton = (task: Task, action: Action) =>
@@ -148,16 +156,16 @@ const callPath = (task: Task, call: Call) => `/tasks/${task.id}/calls/${call.id}
 
 /** One line of the call, spoken. An MP3. */
 export const loadVoice = async (task: Task, call: Call, line: "question" | "reply") =>
-  (await send(`${callPath(task, call)}/voice`, { line })).arrayBuffer();
+  (await send(`${callPath(task, call)}/voice`, { line }, TWICE)).arrayBuffer();
 
 /** What `says` has in this language, spoken. An MP3. */
 export const loadResult = async (id: string, language: string) =>
-  (await send(`/tasks/${id}/voice`, { language })).arrayBuffer();
+  (await send(`/tasks/${id}/voice`, { language }, TWICE)).arrayBuffer();
 
 /** What they said while playing the helper. */
 export const hearReply = async (task: Task, call: Call, recording: Blob) =>
-  (await request<{ text: string }>(`${callPath(task, call)}/listen`, recording)).text;
+  (await request<{ text: string }>(`${callPath(task, call)}/listen`, recording, TWICE)).text;
 
 /** Who should come, and when. Also in which language, if it is one we speak. */
 export const hearRequest = (recording: Blob) =>
-  request<{ text: string; language: string | null }>("/listen", recording);
+  request<{ text: string; language: string | null }>("/listen", recording, TWICE);

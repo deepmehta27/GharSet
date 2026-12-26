@@ -5,16 +5,41 @@
 
 let context: AudioContext | undefined;
 let stopPlaying = () => {};
+let microphones = 0;
+
+/**
+ * iPhones treat sound from a page as background sound, and mute it when the phone is on silent.
+ * Like a video, a call should be heard. But they also turn off the microphone while the page is
+ * only set to play, so this has to follow the microphone. Other browsers don't have this setting.
+ */
+function tellPhone() {
+  const { audioSession } = navigator as { audioSession?: { type: string } };
+  if (audioSession) audioSession.type = microphones ? "play-and-record" : "playback";
+}
 
 export const sound = {
   /** Call this directly from a tap. */
   unlock() {
+    tellPhone();
     if (typeof AudioContext === "undefined") return;
     context ??= new AudioContext();
     if (context.state !== "running") void context.resume().catch(() => {});
   },
 
   ready: () => context?.state === "running",
+
+  /** Call this before the microphone opens, and what it returns after it is closed. */
+  forMicrophone(): () => void {
+    microphones++;
+    tellPhone();
+    let closed = false;
+    return () => {
+      if (closed) return;
+      closed = true;
+      microphones--;
+      tellPhone();
+    };
+  },
 
   /** The Indian ringing tone: 0.4s on, 0.2s off, 0.4s on, 2s off. */
   ring() {
