@@ -761,6 +761,11 @@ blockquote {
 }
 
 @media (width < 420px) {
+  /* The button that answers the question has to stay in sight. */
+  h1.told {
+    font-size: 1.5rem;
+  }
+
   .verdict header {
     grid-template-columns: auto 1fr;
   }

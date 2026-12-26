@@ -94,7 +94,7 @@ RESULTS = {
     "Bengali": Results(
         confirmed="{name} {when} আসছেন, কথা পাকা।",
         declined="{name} আসতে পারবেন না।",
-        unclear="{name} পাকা হ্যাঁ বলেননি।",
+        unclear="{name} স্পষ্ট করে হ্যাঁ বলেননি।",
         offered="{name} {when} আসার কথা বলেছেন।",
         not_reached="{name}কে ফোনে পাওয়া যায়নি।",
         no_more_calls="উনি আর ফোন করতে বারণ করেছেন।",

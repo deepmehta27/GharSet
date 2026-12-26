@@ -30,6 +30,23 @@ Hindi, Marathi, Kannada, Tamil, Telugu, Bengali, Gujarati, Malayalam, Punjabi an
 approve a call, pick what the helper speaks. GharSet asks in that language, you answer in it, by
 voice or by typing, and you see the answer in English.
 
+## It answers in your language too
+
+Ask for dinner in Tamil, and GharSet tells you in Tamil how each call went: a yes, a no, another
+time, no clear answer, or nobody picked up. Then it asks about the next step. After "हो, बघते" someone
+who spoke Hindi hears:
+
+> सुनीता ने पक्की हां नहीं कही। क्या मैं उन्हें एक बार फिर फोन करूं?
+>
+> _Sunita didn't give a clear yes. Should I call once more?_
+
+- The same words are big on the screen, for when the sound is off, with English under them.
+- If you speak, Dictate tells us the language. If you type, we go by the script and a few common
+  words. You can pick another one next to the result, and GharSet keeps it until you reload.
+- These are fixed sentences that we wrote, in [results.py](backend/app/results.py), in all 10
+  languages and English. Plain code picks one, so no model can make up a result.
+- It only tells and asks. A call still needs a tap, so a TV in the background can't start one.
+
 ## Run it yourself
 
 You need [Docker](https://docs.docker.com/get-docker/).
@@ -110,9 +127,9 @@ flowchart LR
 
 | Step | Sarvam service |
 | --- | --- |
-| Write down what you ask for, with your helpers' names spelled right | Dictate |
+| Write down what you ask for, with your helpers' names spelled right, and notice your language | Dictate |
 | Turn your sentence into a plan for each helper | `sarvam-105b` |
-| Speak as the caller and the helpers, in 10 languages | Bulbul, `bulbul:v4-flash` |
+| Speak as the caller and the helpers in 10 languages, and tell you the result in yours | Bulbul, `bulbul:v4-flash` |
 | Write down a spoken reply | Saaras, `saaras:v4` |
 | Judge if they really agreed | `sarvam-prism` |
 | Read the day and time in the reply | `sarvam-105b` |
@@ -124,6 +141,7 @@ flowchart LR
 | [backend/app/task.py](backend/app/task.py) | The call flow and every rule about calling people. No model or network code, so every path is tested |
 | [backend/app/verdict.py](backend/app/verdict.py) | Is it really a yes? |
 | [backend/app/plan.py](backend/app/plan.py) | One sentence to a plan for each helper |
+| [backend/app/results.py](backend/app/results.py) | What you hear after a call, in every language |
 | [backend/app/voice.py](backend/app/voice.py) | Who sounds like what, and the saved voices |
 | [backend/app/store.py](backend/app/store.py) | Tasks in Postgres, or in memory |
 | [web/lib/useHouse.ts](web/lib/useHouse.ts) | Everyone from one request, one open at a time |
@@ -152,7 +170,8 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
   that happens when it next wakes up. Without a database, they are gone after a restart.
 - Only our own scripts run in the page, and other websites can't frame it or send requests to it.
 - Voice and translation have their own daily limit in rupees. After that you can still type.
-- Nobody can make the app say their own words. It only speaks the lines of the call.
+- Nobody can make the app say their own words. It only speaks the lines of the call and
+  our own sentences about how it went.
 - In a call the microphone opens by itself after the question. The first time, your browser asks if
   that is OK. If you say no, you can type, and it doesn't ask by itself again until you reload the
   page. It closes when you stop talking or start typing. If nobody talks, nothing is sent. With the
@@ -169,8 +188,8 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
   on 30 other replies is next.
 - A no with another day in it, like "kal nahi, parso aaungi", is sometimes read as a plain no.
   Then GharSet offers the backup and you don't see the other day.
-- No native speaker has checked our lines in any of the 10 languages yet. If something sounds odd in
-  yours, please open an issue.
+- No native speaker has checked our lines in any of the 10 languages yet, for the calls or for the
+  results. If something sounds odd in yours, please open an issue.
 - Bengali, Gujarati and Punjabi have few voices, so there the caller is a man.
 
 ## Connect a database

@@ -10,6 +10,7 @@ from app import voice
 from app.demo import HOUSE_REQUEST, SAMPLE_REQUEST
 from app.household import DEMO_HELPERS, LISTENERS, Language
 from app.listener import SCRIPTS, language_heard, language_of
+from app.phrases import say_day
 from app.results import NAMES, RESULTS, results_of
 from app.task import Action, CallResult, Task, act, finish_call, new_task
 from app.verdict import Outcome, Verdict
@@ -73,6 +74,14 @@ def test_another_time_is_only_asked_about_if_it_is_sure():
 def test_another_day_without_a_time_has_no_made_up_time():
     offer = verdict(Outcome.COUNTER_OFFER, firm=True, offered_day=date(2026, 12, 28))
     assert says(after(offer)) == "Sunita can come on Monday. Should I call once more?"
+
+
+@pytest.mark.parametrize(
+    ("day", "said"),
+    [(24, "on Thursday"), (25, "today"), (27, "the day after tomorrow"), (28, "on Monday")],
+)
+def test_how_a_day_is_said(day, said):
+    assert say_day("English", date(2026, 12, day), date(2026, 12, 25)) == said
 
 
 def test_an_accepted_offer_is_told_with_the_new_time():
