@@ -246,7 +246,7 @@ test("allowing the microphone after you answered doesn't turn it on", async () =
   expect(result.current.state).toBe("off");
 });
 
-test.each(["Play the scripted answer", "Don't pick up", "Haan haan", "Stop the call"])(
+test.each(["Play the scripted answer", "Don't pick up", "Ho ho", "Stop the call"])(
   "%s turns the microphone off and drops the recording",
   async (button) => {
     const track = fakeMicrophone();

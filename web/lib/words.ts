@@ -67,27 +67,31 @@ export function callTitle(call: Call): string {
   return call.result ? "No one picked up" : "Call stopped";
 }
 
-/** The languages we can call in, with "yes, I'll see" in each. It sounds nice, and it is not a yes. */
-const MAYBE = {
-  Hindi: "Haan, dekhti hoon",
-  Marathi: "Ho, baghte",
-  Kannada: "ಹೂಂ, ನೋಡ್ತೀನಿ",
-  Tamil: "சரி, பார்க்கலாம்",
-  Telugu: "సరే, చూద్దాం",
-  Bengali: "আচ্ছা, দেখি",
-  Gujarati: "હા, જોઈશ",
-  Malayalam: "ആ, നോക്കാം",
-  Punjabi: "ਹਾਂ, ਦੇਖਦੇ ਹਾਂ",
-  Odia: "ହଁ, ଦେଖିବି",
+/**
+ * Three answers to try in every language we can call in. "Yes, I'll see" and "yes, yes" sound nice
+ * and are not a yes. The third one offers the next hour.
+ */
+const ANSWERS = {
+  Hindi: ["Haan, dekhti hoon", "Haan haan", "{asked} nahi, {later} baje aaungi"],
+  Marathi: ["Ho, baghte", "Ho ho", "{asked} nahi, {later} vajta yete"],
+  Kannada: ["ಹೂಂ, ನೋಡ್ತೀನಿ", "ಹೂಂ ಹೂಂ", "{asked} ಗಂಟೆಗೆ ಆಗಲ್ಲ, {later} ಗಂಟೆಗೆ ಬರ್ತೀನಿ"],
+  Tamil: ["சரி, பார்க்கலாம்", "சரி சரி", "{asked} மணிக்கு முடியாது, {later} மணிக்கு வரேன்"],
+  Telugu: ["సరే, చూద్దాం", "సరే సరే", "{asked} గంటలకు కుదరదు, {later} గంటలకు వస్తాను"],
+  Bengali: ["আচ্ছা, দেখি", "হ্যাঁ হ্যাঁ", "{asked}টায় হবে না, {later}টায় আসব"],
+  Gujarati: ["હા, જોઈશ", "હા હા", "{asked} વાગ્યે નહીં ફાવે, {later} વાગ્યે આવીશ"],
+  Malayalam: ["ആ, നോക്കാം", "ശരി ശരി", "{asked} മണിക്ക് പറ്റില്ല, {later} മണിക്ക് വരാം"],
+  Punjabi: ["ਹਾਂ, ਦੇਖਦੇ ਹਾਂ", "ਹਾਂ ਹਾਂ", "{asked} ਵਜੇ ਨਹੀਂ, {later} ਵਜੇ ਆਵਾਂਗੀ"],
+  Odia: ["ହଁ, ଦେଖିବି", "ହଁ ହଁ", "{asked}ଟାରେ ହେବ ନାହିଁ, {later}ଟାରେ ଆସିବି"],
 };
-type Language = keyof typeof MAYBE;
-export const LANGUAGES = Object.keys(MAYBE) as Language[];
+type Language = keyof typeof ANSWERS;
+export const LANGUAGES = Object.keys(ANSWERS) as Language[];
 
 /** Replies a judge can try with one tap. The times follow the plan. */
 export function sampleReplies(arriveAt: string, language: string): string[] {
   const [hour, minute] = arriveAt.split(":").map(Number);
   const say = (h: number) =>
     `${h % 12 || 12}${minute ? `:${String(minute).padStart(2, "0")}` : ""}`;
-  const maybe = MAYBE[language as Language] ?? MAYBE.Hindi;
-  return [maybe, "Haan haan", `${say(hour)} nahi, ${say(hour + 1)} baje aaungi`];
+  return (ANSWERS[language as Language] ?? ANSWERS.Hindi).map((answer) =>
+    answer.replace("{asked}", say(hour)).replace("{later}", say(hour + 1)),
+  );
 }

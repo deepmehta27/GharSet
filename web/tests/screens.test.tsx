@@ -118,10 +118,11 @@ test("we offer exactly the languages the backend can call in", () => {
   expect(LANGUAGES).toEqual(known);
 });
 
-test("the vague answer to try is in the helper's language", () => {
-  const answers = LANGUAGES.map((language) => sampleReplies("18:00:00", language)[0]);
-  expect(new Set(answers).size).toBe(LANGUAGES.length);
-  expect(answers[0]).toBe("Haan, dekhti hoon");
+test("all answers to try are in the helper's language, with the times of the plan", () => {
+  const answers = LANGUAGES.map((language) => sampleReplies("18:30:00", language));
+  expect(new Set(answers.flat()).size).toBe(LANGUAGES.length * 3);
+  for (const [, , other] of answers) expect(other).toMatch(/^6:30.+7:30/);
+  expect(answers[0]).toEqual(["Haan, dekhti hoon", "Haan haan", "6:30 nahi, 7:30 baje aaungi"]);
 });
 
 test("the house matches the checks", () => {
