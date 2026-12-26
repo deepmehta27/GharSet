@@ -295,3 +295,42 @@ def test_the_caller_says_who_and_when_in_every_language(language):
     # Another day or time is never the same words.
     assert len(said) == 8 * 24
     assert len(PHRASES[language].weekdays) == 7
+
+
+@pytest.mark.parametrize(
+    ("reply", "buttons"),
+    [
+        ("हा, मला जमेल.", None),
+        ("Haan aa jaungi, thoda late hoga", ["Call Rekha", "OK, 7 PM", "Stop here"]),
+        ("Haanji", ["Call Rekha", "OK, 7 PM", "Stop here"]),
+    ],
+)
+def test_a_yes_in_the_second_call_to_the_time_she_offered(client, fake_sarvam, reply, buttons):
+    """What happened on a real phone: 6 was no, she offered 7, and then said "हा, मला जमेल".
+    Sarvam calls all three a clear yes here. "Late" and a bare yes still don't count."""
+
+    def answers(**kwargs):
+        sarvam, _ = fake_sarvam(**kwargs)
+        app.dependency_overrides[get_sarvam] = lambda: sarvam
+
+    nothing = {"minute": None, "period": "not_stated", "period_words": None}
+    nothing |= {"day": "not_stated", "day_words": None, "time_words": None}
+    seven = {**nothing, "hour": 7, "time_words": "7 vajta"}
+    fairly = {"confirmed": 0.75, "declined": 0.2, "unclear": 0.05}
+    answers(answer=fairly, other_time=0.9, chat=json.dumps(seven))
+    task = press(client, client.post("/api/tasks", json=PLAN).json(), "call").json()
+    task = simulate(client, task, reply="6 nahi, 7 vajta yete").json()
+    assert task["options"][0]["label"] == "Call Sunita again to fix Saturday, 7 PM"
+
+    task = press(client, task, "accept_offer").json()
+    yes = {"confirmed": 0.97, "declined": 0.01, "unclear": 0.02}
+    answers(answer=yes, chat=json.dumps({**nothing, "hour": None}))
+    task = simulate(client, task, reply=reply).json()
+    if buttons:
+        assert task["status"] != "confirmed"
+        assert [option["label"] for option in task["options"]] == buttons
+        return
+    assert (task["status"], task["headline"]) == (
+        "confirmed",
+        "Dinner sorted. Sunita, 7 PM, confirmed.",
+    )

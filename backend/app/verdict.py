@@ -9,7 +9,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel
 
-from app.maybe import maybe_word
+from app.maybe import late_word, maybe_word
+from app.meanings import only_yes
 from app.sarvam import Sarvam
 from app.when import (
     DAY_WORDS,
@@ -156,6 +157,10 @@ class Verdict(BaseModel):
     firm: bool = False
     offered_day: date | None = None
     offered_time: time | None = None
+    # A clear yes, but not one to the exact time. The user can still accept it.
+    can_accept: bool = False
+    # And a shaky one: nothing more than "haan haan", or they may be late.
+    shaky: bool = False
     # The helper wants no more calls. We have to respect that, whatever else they said.
     asked_not_to_call: bool = False
     # True if Sarvam was not reachable and this is a saved answer to a demo line.
@@ -175,9 +180,14 @@ def decide(
     planned: datetime,
     today: date,
     maybe: str | None = None,
+    late: str | None = None,
+    bare: bool = False,
+    said_before: bool = False,
 ) -> Verdict:
     """The rules. `heard` is the day and time we heard, or None if we never had to look.
-    `maybe` says why it is no promise, whatever else they said."""
+    `maybe` says why it is no promise, whatever else they said. `late` is a word like "late" in
+    the reply. `bare` is a yes and nothing else.
+    `said_before` means that this day and time was their own offer in the call before."""
     label = max(probabilities, key=probabilities.get)
     score = probabilities[label]
     clear_yes = label == "confirmed" and score >= CONFIRM_AT and not maybe
@@ -196,14 +206,14 @@ def decide(
         ),
     ]
 
-    def verdict(outcome: Outcome, reason: str, **offer) -> Verdict:
+    def verdict(outcome: Outcome, reason: str, **more) -> Verdict:
         return Verdict(
             outcome=outcome,
             reason=reason,
             checks=checks,
             probabilities=probabilities,
             firm=clear_yes and consistent,
-            **offer,
+            **more,
         )
 
     if label == "declined" and score >= DECLINE_AT:
@@ -228,6 +238,12 @@ def decide(
 
     if not clear_yes and not (score >= OFFER_AT and (other_day or other_time)):
         return verdict(Outcome.UNCLEAR, "It sounded like a yes, but not a sure one.")
+    if late and not (other_day or other_time):
+        # Also if they said the time: "7 baje aaungi, thoda late hoga" is not a yes to 7.
+        detail = f"They said “{late}”"
+        checks.append(Check(name="Same day and time", passed=False, detail=detail))
+        reason = "They said yes, but they may be late."
+        return verdict(Outcome.UNCLEAR, reason, can_accept=True, shaky=True)
     if (other_day or other_time) != (other_time_score >= OTHER_TIME_AT):
         # sarvam-105b and Prism heard different things, so we don't trust either.
         checks.append(
@@ -238,11 +254,16 @@ def decide(
         day_name = f"{offered_day:%A}"
         checks.append(Check(name="Same day and time", passed=False, detail=f"They said {day_name}"))
         return verdict(Outcome.COUNTER_OFFER, f"They can come, but on {day_name}.", **offer)
+    if offered_time is None and said_before and not bare:
+        detail = f"They offered {say_time(planned_time)} in the call before"
+        checks.append(Check(name="Same day and time", passed=True, detail=detail))
+        return verdict(Outcome.CONFIRMED, f"They will come at {say_time(planned_time)}.")
     if offered_time is None:
         checks.append(
             Check(name="Same day and time", passed=False, detail="They didn't say a time")
         )
-        return verdict(Outcome.UNCLEAR, "They said yes, but didn't repeat the time.")
+        reason = "They said yes, but didn't repeat the time."
+        return verdict(Outcome.UNCLEAR, reason, can_accept=True, shaky=bare)
 
     detail = f"Asked for {say_time(planned_time)}, they said {say_time(offered_time)}"
     checks.append(Check(name="Same day and time", passed=not other_time, detail=detail))
@@ -253,7 +274,12 @@ def decide(
 
 
 async def judge_reply(
-    sarvam: Sarvam, question: str, reply: str, planned: datetime, today: date
+    sarvam: Sarvam,
+    question: str,
+    reply: str,
+    planned: datetime,
+    today: date,
+    said_before: bool = False,
 ) -> Verdict:
     # Prism does get the question, because "haan" alone means nothing.
     conversation = {"caller_asked": question, "helper_replied": reply}
@@ -272,6 +298,17 @@ async def judge_reply(
         raw = await sarvam.extract("agreed_time", TIME_SYSTEM, f"Reply: {reply}", TIME_SCHEMA)
         heard = keep_what_was_said(raw, reply)
     other_time_score = answers["other_time"].noul
-    verdict = decide(probabilities, contradiction, other_time_score, heard, planned, today, maybe)
+    verdict = decide(
+        probabilities,
+        contradiction,
+        other_time_score,
+        heard,
+        planned,
+        today,
+        maybe,
+        late=late_word(reply),
+        bare=only_yes(reply),
+        said_before=said_before,
+    )
     verdict.asked_not_to_call = answers["no_more_calls"].noul >= NO_MORE_CALLS_AT
     return verdict

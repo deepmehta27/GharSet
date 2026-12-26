@@ -32,6 +32,7 @@ from app.task import (
     find_call,
     finish_call,
     new_task,
+    offered_before,
 )
 from app.text import Text
 from app.verdict import Verdict, judge_reply
@@ -146,6 +147,7 @@ async def simulate_call(
         call = find_call(task, call_id)
         if not call.simulated:
             raise TaskError("This is a real call.")
+        said_before = offered_before(task, call)
         # Already finished, or another request is judging it right now. Don't pay twice.
         if call.ended_at or is_judging(call, now):
             return task
@@ -165,7 +167,7 @@ async def simulate_call(
         async with still_here(store, task_id, call_id):
             if body.reply and not call.reply_en:
                 meaning = asyncio.create_task(in_english(sarvam, limits, body.reply))
-            verdict = await judge_in_time(sarvam, call, now.date())
+            verdict = await judge_in_time(sarvam, call, now.date(), said_before)
             if meaning:
                 call.reply_en = await meaning
                 call.translated = bool(call.reply_en)
@@ -206,10 +208,11 @@ async def still_here(store: Store, task_id: str, call_id: str) -> AsyncIterator[
         await asyncio.gather(saying, return_exceptions=True)
 
 
-async def judge_in_time(sarvam: Sarvam, call: Call, today: date) -> Verdict:
+async def judge_in_time(sarvam: Sarvam, call: Call, today: date, said_before: bool) -> Verdict:
+    planned = call.planned_for
     try:
         async with asyncio.timeout(JUDGE_SECONDS):
-            return await judge_reply(sarvam, call.question, call.reply, call.planned_for, today)
+            return await judge_reply(sarvam, call.question, call.reply, planned, today, said_before)
     except TimeoutError:
         raise SarvamError("Sarvam is taking too long right now. Please try again.") from None
 

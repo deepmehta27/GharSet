@@ -30,6 +30,16 @@ test("an accepted offer doesn't show a red no", () => {
   expect(screen.queryByText("No")).toBeNull();
 });
 
+test("a yes without a time shows that you agreed to it", () => {
+  const noTime = verdict("unclear", [["Same day and time", false, "They didn't say a time"]]);
+  const calls = [call({ verdict: noTime })];
+  const { rerender } = render(<Result {...results} task={task({ status: "needs_decision", calls })} />);
+  expect(screen.getByText("Not a yes yet")).toBeTruthy();
+  rerender(<Result {...results} task={task({ status: "confirmed", options: [], calls })} />);
+  expect(screen.getByText("A yes you both agreed on")).toBeTruthy();
+  expect(screen.getByText("They didn't say a time, and you agreed")).toBeTruthy();
+});
+
 test("a time never breaks over two lines", () => {
   render(<Result {...results} task={task({ headline: "Dinner sorted. Rekha, 6 PM, confirmed." })} />);
   expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("6\u00a0PM");

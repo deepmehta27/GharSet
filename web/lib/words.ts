@@ -53,9 +53,9 @@ export function passed(verdict: Verdict, name: string): boolean | null {
 
 export const kindOfCall = (call: Call) => (call.simulated ? "Simulated call" : "Phone call");
 
-/** The helper offered another time and the user said yes to it. */
+/** The helper offered another time, or left the time out, and the user said yes to it. */
 export const accepted = (task: Task) =>
-  task.status === "confirmed" && task.calls.at(-1)?.verdict?.outcome === "counter_offer";
+  task.status === "confirmed" && task.calls.at(-1)?.verdict?.outcome !== "confirmed";
 
 export function callTitle(call: Call): string {
   if (call.verdict) {

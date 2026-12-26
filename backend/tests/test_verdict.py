@@ -3,7 +3,8 @@ from datetime import date, datetime, time
 
 import pytest
 
-from app.maybe import maybe_word
+from app.maybe import late_word, maybe_word
+from app.meanings import only_yes
 from app.verdict import decide, judge_reply
 
 TODAY = date(2026, 12, 25)
@@ -49,6 +50,108 @@ def test_rules(probabilities, contradiction, time_heard, outcome):
     other_time = 0.9 if outcome == "counter_offer" else 0.1
     verdict = decide(probabilities, contradiction, other_time, time_heard, SIX_PM, TODAY)
     assert verdict.outcome == outcome
+
+
+def test_a_yes_to_the_time_they_offered_themselves_is_a_yes():
+    """First "6 nahi, 7 vajta yete", and in the next call "हा, मला जमेल" to 7."""
+    no_time = heard(hour=None)
+    verdict = decide(YES, 0.1, 0.1, no_time, SIX_PM, TODAY, said_before=True)
+    assert verdict.outcome == "confirmed"
+    assert all(check.passed for check in verdict.checks)
+    assert verdict.checks[-1].detail == "They offered 6 PM in the call before"
+
+
+@pytest.mark.parametrize(
+    ("probabilities", "contradiction", "changes"),
+    [
+        (YES, 0.1, {"bare": True}),
+        (YES, 0.1, {"maybe": "They said “dekhti hoon”"}),
+        (YES, 0.7, {}),
+        (FAIRLY_SURE, 0.1, {}),
+        (NO, 0.1, {}),
+    ],
+)
+def test_having_offered_it_before_replaces_no_other_check(probabilities, contradiction, changes):
+    verdict = decide(
+        probabilities, contradiction, 0.1, None, SIX_PM, TODAY, said_before=True, **changes
+    )
+    assert verdict.outcome != "confirmed"
+    # Only a clear yes can be accepted by the user, never a maybe or two different things.
+    assert verdict.can_accept == bool(changes.get("bare"))
+
+
+@pytest.mark.parametrize("said_before", [True, False])
+@pytest.mark.parametrize("hour", [None, 6])
+@pytest.mark.parametrize("other_time", [0.1, 0.9])
+def test_a_yes_that_may_be_late_is_never_confirmed_by_itself(said_before, hour, other_time):
+    """Not even with the time in it: "6 baje aaungi, thoda late hoga"."""
+    verdict = decide(
+        *(YES, 0.1, other_time, heard(hour=hour), SIX_PM, TODAY),
+        late="late",
+        said_before=said_before,
+    )
+    assert (verdict.outcome, verdict.can_accept, verdict.shaky) == ("unclear", True, True)
+    assert verdict.reason == "They said yes, but they may be late."
+    assert verdict.checks[-1].detail == "They said “late”"
+
+
+def test_late_does_not_hide_another_time():
+    """ "8 baje aaungi, thoda late hoga" is an offer for 8."""
+    verdict = decide(YES, 0.1, 0.9, heard(hour=8), SIX_PM, TODAY, late="late")
+    assert verdict.outcome == "counter_offer"
+
+
+LATE = """
+Haan aa jaungi, thoda late hoga | हां आ जाऊंगी, थोड़ी देर होगी | Haan, der se aaungi
+हां, थोड़ा लेट हो जाएगा | हो येते, थोडा उशीर होईल | Ho yete, thoda ushir hoil | उशिरा येईन
+ಬರ್ತೀನಿ, ಸ್ವಲ್ಪ ತಡ ಆಗುತ್ತೆ | ಸ್ವಲ್ಪ ಲೇಟಾಗುತ್ತೆ | Bartini, swalpa tada aagutte
+வரேன், கொஞ்சம் லேட் ஆகும் | கொஞ்சம் தாமதமா வரேன் | Varen, konjam neram aagum
+వస్తాను, కొంచెం ఆలస్యం అవుతుంది | కొంచెం లేట్ అవుతుంది | Vastanu, konchem aalasyam
+আসব, একটু দেরি হবে | Asbo, ektu deri hobe | આવીશ, થોડું મોડું થશે | Aavish, thodu modu thashe
+വരാം, കുറച്ച് വൈകും | Varam, kurach vaikum | ਆਵਾਂਗੀ, ਥੋੜ੍ਹੀ ਦੇਰ ਹੋਵੇਗੀ | ଆସିବି, ଟିକେ ଡେରି ହେବ
+Yes, but I'll be a bit late | थोड़ा टाइम लगेगा | थोडा वेळ लागेल
+"""
+
+
+@pytest.mark.parametrize("reply", LATE.strip().replace("\n", " | ").split(" | "))
+def test_we_know_late_in_every_language(reply):
+    assert late_word(reply)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["हा, मला जमेल.", "Haan, 6 baje aa jaungi", "Plate laga dungi, 6 baje", "Under aa jaungi"]
+    + ["Ho, nakki yete", "வரேன், 6 மணிக்கு", "Haan, model wali gali se aaungi"],
+)
+def test_a_reply_without_late(reply):
+    assert late_word(reply) is None
+
+
+def test_the_word_is_shown_as_they_said_it():
+    assert late_word("ಸ್ವಲ್ಪ ಲೇಟಾಗುತ್ತೆ") == "ಲೇಟಾಗುತ್ತೆ"
+
+
+def test_having_offered_it_before_does_not_hide_a_new_time():
+    verdict = decide(YES, 0.1, 0.9, heard(hour=8), SIX_PM, TODAY, said_before=True)
+    assert verdict.outcome == "counter_offer"
+    # Prism heard another time, but we couldn't read which one.
+    verdict = decide(YES, 0.1, 0.9, heard(hour=None), SIX_PM, TODAY, said_before=True)
+    assert (verdict.outcome, verdict.can_accept) == ("unclear", False)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["Haan haan", "हो हो", "Ho", "ಹೂಂ ಹೂಂ", "சரி சரி", "हा, हा.", "Haan ji, theek hai", "OK"]
+    + ["Haanji", "हांजी", "होय", "अच्छा ठीक है", "ಸರಿ", "Haan didi", "ஆமா", "అవును", "ঠিক আছে"]
+    + ["હા, સારું", "അതെ", "ਹਾਂਜੀ, ਠੀਕ ਹੈ", "ହଉ, ଠିକ ଅଛି"],
+)
+def test_a_bare_yes(reply):
+    assert only_yes(reply)
+
+
+@pytest.mark.parametrize("reply", ["हा, मला जमेल.", "Haan, aa jaungi", "ಹೌದು, ಬರ್ತೀನಿ", "சரி, வரேன்"])
+def test_more_than_a_bare_yes(reply):
+    assert not only_yes(reply)
 
 
 @pytest.mark.parametrize(

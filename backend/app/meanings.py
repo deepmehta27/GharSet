@@ -60,6 +60,33 @@ def _known() -> dict[str, str]:
 
 
 _KNOWN = _known()
+# More ways to say no more than "yes", with "didi" or "madam" or without.
+_MORE_YESES = (
+    "yes, yeah, yep, ok, okay, sure, fine, alright, all right, hmm, "
+    "हा, हांजी, हाँजी, हूं, हूँ, हम्म, अच्छा, ठीक, ओके, बिल्कुल, बिलकुल, "
+    "han, hanji, haanji, haji, accha, achha, acha, achcha, theek, thik hai, bilkul, "
+    "होय, ठीक आहे, बरं, बरे, चालेल, hoy, hoya, theek ahe, theek aahe, thik ahe, thik aahe, bara, chalel, "
+    "ಸರಿ, ಆಯ್ತು, ಓಕೆ, ಹಾ, ಹಾಂ, sari, aytu, aythu, ayitu, howdu, haudu, "
+    "ஆமா, ஆமாம், சரிங்க, ஓகே, ம், aama, aamaa, aamam, ama, amam, saringa, seri, "
+    "అవును, అలాగే, ఓకే, హా, సరేనండి, avunu, alage, alaage, sarenandi, "
+    "হ্যা, হুম, ঠিক আছে, ওকে, hya, thik ache, thik achhe, thik acche, "
+    "હાજી, સારું, ઠીક છે, બરાબર, ઓકે, saru, saaru, thik che, thik chhe, barabar, "
+    "അതെ, ഉം, ഓക്കെ, ഓകെ, ഓക്കേ, athe, shari, "
+    "ਹਾਂਜੀ, ਜੀ, ਠੀਕ ਹੈ, ਅੱਛਾ, ਚੰਗਾ, ਓਕੇ, changa, "
+    "ଠିକ ଅଛି, ହଉ, ଆଜ୍ଞା, ଓକେ, hau, thik achi, thik achhi, agyan, "
+    "दीदी, मैडम, मॅडम, सर, भैया, ताई, didi, madam, maam, ma'am, sir, bhaiya, tai, akka, amma"
+)
+_YES_WORDS = {
+    word
+    for yeses in [_MORE_YESES, *(vague.yes for vague in VAGUE)]
+    for yes in yeses.split(",")
+    for word in plain(yes).split()
+}
+
+
+def only_yes(reply: str) -> bool:
+    """A bare "haan" or "haan haan ji". People say it to be polite, so it never counts alone."""
+    return all(word in _YES_WORDS for word in plain(reply).split())
 
 
 # "6 nahi, 7 vajta yete". Mayura read this one as "6, not 7".
