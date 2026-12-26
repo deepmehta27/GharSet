@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/components/App";
 import { House, howFar } from "@/components/House";
 import type { Helper, Plan, Task } from "@/lib/api";
+import { sceneFor, toneFor } from "@/lib/scene";
 import { draftOf, type Job, useHouse } from "@/lib/useHouse";
 
 import { call, PLAN, problem, SUNITA, task, verdict } from "./fakes";
@@ -129,6 +130,10 @@ async function start(plans: Plan[] = HOUSE, notes?: string[]) {
 }
 
 const far = (house: () => ReturnType<typeof useHouse>) => howFar(house().jobs).join(" ").trim();
+const scene = (house: () => ReturnType<typeof useHouse>) => {
+  const { task, moment, jobs } = house();
+  return sceneFor(task, moment, jobs);
+};
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -147,18 +152,28 @@ test("the whole house, with a no and the backup in the middle", async () => {
   expect(world.placed).toEqual([]);
 
   await calls(0, "no");
+  expect(scene(house)).toMatchObject({ floor: "fallen", car: true });
   await act(() => house().press("call_backup"));
   await act(() => house().answer({ reply: "yes" }));
   await back();
   expect(far(house)).toBe("1 of 3 confirmed. Lakshmi and Ramesh are still open.");
+  expect(scene(house)).toMatchObject({
+    ...{ floor: "set", walls: "loose", roof: "loose" },
+    lights: { cook: true, maid: false, driver: false },
+  });
 
   await calls(1, "yes");
   await back();
   expect(far(house)).toBe("2 of 3 confirmed. Ramesh is still open.");
+  expect(scene(house)).toMatchObject({ walls: "set", roof: "loose" });
 
   await calls(2, "yes");
   await back();
   expect(far(house)).toBe("House ready. 3 of 3 confirmed.");
+  expect(scene(house)).toMatchObject({
+    ...{ floor: "set", walls: "set", roof: "set", dark: true },
+    lights: { cook: true, maid: true, driver: true },
+  });
   expect(world.placed).toEqual(["Sunita", "Rekha", "Lakshmi", "Ramesh"]);
   expect(world.stopped).toEqual([]);
 });
@@ -168,6 +183,8 @@ test("a vague answer never counts", async () => {
   await calls(0, "Haan, dekhti hoon");
   await back();
   expect(far(house)).toBe("0 of 3 confirmed. Sunita, Lakshmi and Ramesh are still open.");
+  expect(scene(house)).toMatchObject({ floor: "loose", lights: { cook: false } });
+  expect(toneFor(null, house().jobs)).toBe("plain");
 });
 
 test("going back and opening the same helper again never calls or stops anyone", async () => {
@@ -341,6 +358,12 @@ test("the list only offers a call when nothing is missing", () => {
   screen.getByText("Look here");
   fireEvent.click(screen.getByRole("button", { name: "Call Sunita" }));
   expect(onCall).toHaveBeenCalledWith(0);
+});
+
+test("with a single helper the house looks like before", () => {
+  const done = task({ status: "confirmed" });
+  const { floor, roof, lights, car } = sceneFor(done, "talking", [{ plan: PLAN, task: done }]);
+  expect([floor, roof, lights.cook, lights.maid, car]).toEqual(["set", "set", true, true, false]);
 });
 
 test("clicking through the page: call, a yes, and back to the list", async () => {

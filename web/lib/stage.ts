@@ -24,14 +24,22 @@ import {
  */
 export type Pose = "set" | "loose" | "aside" | "fallen" | "call";
 
+/** A real yes from a helper lights their own light: front window, side window or car. */
+export interface Lights {
+  cook: boolean;
+  maid: boolean;
+  driver: boolean;
+}
+
 export interface Scene {
   floor: Pose;
   walls: Pose;
   roof: Pose;
   /** What the ring does during a call. */
   sound: "ringing" | "talking" | "thinking";
-  /** The window light. Only on when the task is confirmed. */
-  lit: boolean;
+  lights: Lights;
+  /** The driver's car is there if the request needs a driver. */
+  car: boolean;
   dark: boolean;
 }
 
@@ -60,6 +68,8 @@ const RING_SIZE: Record<Part, number> = { floor: 1.05, walls: 1.75, roof: 2.45 }
 const MIDDLE = new THREE.Vector3(0, 1.7, 0);
 const AMBER = new THREE.Color("#ffbe55");
 const UNLIT = new THREE.Color("#33453c");
+// In front of the house, with its lights towards us.
+const CAR = { x: 1.75, z: 2.95, turn: -2.05 };
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
@@ -95,8 +105,10 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   lamp.position.set(0.6, 1.4, 0);
   const spill = new THREE.PointLight(AMBER, 0, 6, 1.8);
   spill.position.set(0.85, 1.2, 2.3);
+  const sideSpill = new THREE.PointLight(AMBER, 0, 6, 1.8);
+  sideSpill.position.set(SIDE + 0.9, 1.2, 0);
   world.add(sky, sun);
-  house.add(lamp, spill);
+  house.add(lamp, spill, sideSpill);
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(60, 60),
@@ -143,33 +155,44 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   });
 
   // --- Glass, with the light behind it
-  const glass = new THREE.MeshBasicMaterial({
-    color: UNLIT,
-    transparent: true,
-    opacity: 0,
-    toneMapped: false,
-  });
   const pane = (width: number, height: number, x: number, z: number, turn: number) => {
+    const glass = new THREE.MeshBasicMaterial({
+      color: UNLIT,
+      transparent: true,
+      opacity: 0,
+      toneMapped: false,
+    });
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(width, height), glass);
     plane.position.set(x, 1.35, z);
     plane.rotation.y = turn;
     house.add(plane);
+    return glass;
   };
   const [left, right] = WINDOW.along;
-  pane(right - left, 0.7, (left + right) / 2, FRONT, 0);
-  pane(SIDE_WINDOW.along[1] - SIDE_WINDOW.along[0], 0.7, SIDE, 0, Math.PI / 2);
+  const windows = {
+    cook: pane(right - left, 0.7, (left + right) / 2, FRONT, 0),
+    maid: pane(SIDE_WINDOW.along[1] - SIDE_WINDOW.along[0], 0.7, SIDE, 0, Math.PI / 2),
+  };
 
   // --- The tulsi plant by the door. It is always there, whatever happens to the house.
-  const tulsi = new THREE.Group();
-  const solid = (geometry: THREE.BufferGeometry, color: string, x: number, y: number, z: number) => {
+  const solidIn = (group: THREE.Group) => (
+    geometry: THREE.BufferGeometry,
+    color: string,
+    x: number,
+    y: number,
+    z: number,
+  ) => {
     const item = new THREE.Mesh(
       geometry,
       new THREE.MeshStandardMaterial({ color, roughness: 0.85 }),
     );
     item.position.set(x, y, z);
     item.castShadow = item.receiveShadow = true;
-    tulsi.add(item);
+    group.add(item);
+    return item;
   };
+  const tulsi = new THREE.Group();
+  const solid = solidIn(tulsi);
   solid(new RoundedBoxGeometry(0.62, 0.12, 0.62, 2, 0.02), "#c05c35", 0, 0.06, 0);
   solid(new RoundedBoxGeometry(0.42, 0.5, 0.42, 2, 0.03), "#f3ead9", 0, 0.36, 0);
   solid(new RoundedBoxGeometry(0.54, 0.09, 0.54, 2, 0.02), "#c05c35", 0, 0.64, 0);
@@ -188,17 +211,64 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   tulsi.position.set(-2.25, 0, 2.55);
   house.add(tulsi);
 
+  // --- The driver's car. It drives in along its own x axis.
+  const car = new THREE.Group();
+  const metal = solidIn(car);
+  metal(new RoundedBoxGeometry(1.5, 0.3, 0.72, 3, 0.09), "#f4efe2", 0, 0.32, 0);
+  metal(new RoundedBoxGeometry(0.82, 0.3, 0.62, 3, 0.1), "#33453c", -0.12, 0.58, 0);
+  metal(new RoundedBoxGeometry(0.7, 0.05, 0.6, 2, 0.02), "#f4efe2", -0.12, 0.74, 0);
+  for (const x of [-0.46, 0.46]) {
+    for (const z of [-0.34, 0.34]) {
+      metal(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 20), "#26302b", x, 0.16, z).rotation.x =
+        Math.PI / 2;
+    }
+  }
+  const headlight = new THREE.MeshBasicMaterial({ color: UNLIT, toneMapped: false });
+  const beam = new THREE.MeshBasicMaterial({
+    color: AMBER,
+    transparent: true,
+    opacity: 0,
+    vertexColors: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+  // Bright at the lamp and gone at the far end. A cone stands with its tip up.
+  const ray = new THREE.ConeGeometry(0.34, 1.7, 32, 12, true);
+  const points = ray.getAttribute("position");
+  const fade = new Float32Array(points.count * 4).fill(1);
+  for (let point = 0; point < points.count; point++) {
+    fade[point * 4 + 3] = Math.max(0, points.getY(point) / 1.7 + 0.5) ** 1.5;
+  }
+  ray.setAttribute("color", new THREE.BufferAttribute(fade, 4));
+  for (const z of [-0.24, 0.24]) {
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), headlight);
+    bulb.position.set(0.74, 0.35, z);
+    const cone = new THREE.Mesh(ray, beam);
+    cone.rotation.z = Math.PI / 2 - 0.12;
+    cone.position.set(1.6, 0.25, z);
+    car.add(bulb, cone);
+  }
+  car.rotation.y = CAR.turn;
+  car.visible = false;
+  house.add(car);
+
   // --- State
   let scene: Scene = {
     floor: "loose",
     walls: "loose",
     roof: "loose",
     sound: "ringing",
-    lit: false,
+    lights: { cook: false, maid: false, driver: false },
+    car: false,
     dark: false,
   };
   let changedAt = -10;
-  let light = 0;
+  const roles = ["cook", "maid", "driver"] as const;
+  /** How bright each light is, and when it was switched on. */
+  const light = { cook: 0, maid: 0, driver: 0 };
+  const litAt = { cook: 0, maid: 0, driver: 0 };
+  let arrived = 0;
   let night = 0;
   let loudness = 0;
   let time = 0;
@@ -275,7 +345,11 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
           ? 0.45 + 0.4 * Math.sin(time * 5.3) * Math.sin(time * 2.1)
           : 0.12;
     loudness += (target - loudness) * ease(12);
-    light += ((scene.lit && (calm || sinceChange > 1.3) ? 1 : 0) - light) * ease(3);
+    for (const role of roles) {
+      const on = scene.lights[role] && (calm || time - litAt[role] > 1.3);
+      light[role] += ((on ? 1 : 0) - light[role]) * ease(3);
+    }
+    arrived += ((scene.car ? 1 : 0) - arrived) * ease(1.8);
     night += ((scene.dark ? 1 : 0) - night) * ease(2.2);
 
     bodies.forEach((body, index) => {
@@ -303,11 +377,22 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     sun.intensity = 3.2 - night * 2;
     sun.color.set("#fff1da").lerp(new THREE.Color("#9fc0ff"), night * 0.7);
     (ground.material as THREE.ShadowMaterial).opacity = 0.16 + night * 0.22;
-    lamp.intensity = light * 26;
-    spill.intensity = light * 9;
-    glass.color.copy(UNLIT).lerp(AMBER, light);
+    lamp.intensity = Math.max(light.cook, light.maid) * 26;
+    spill.intensity = light.cook * 9;
+    sideSpill.intensity = light.maid * 9;
     const glazed = scene.walls === "set" && (calm || sinceChange > 0.9);
-    glass.opacity += ((glazed ? 1 : 0) - glass.opacity) * ease(6);
+    for (const role of ["cook", "maid"] as const) {
+      const glass = windows[role];
+      glass.color.copy(UNLIT).lerp(AMBER, light[role]);
+      // A light that is on is seen, even before the wall around it stands.
+      const shown = glazed || light[role] > 0.05;
+      glass.opacity += ((shown ? 1 : 0) - glass.opacity) * ease(6);
+    }
+    headlight.color.copy(UNLIT).lerp(AMBER, light.driver);
+    beam.opacity = light.driver * (0.3 + night * 0.25);
+    car.visible = arrived > 0.01;
+    const away = (1 - arrived) * 7;
+    car.position.set(CAR.x - Math.cos(CAR.turn) * away, 0, CAR.z + Math.sin(CAR.turn) * away);
 
     lean.lerp(pointer, ease(3));
     house.rotation.y = calm ? 0 : Math.sin(time * 0.22) * 0.07 + lean.x * 0.12;
@@ -359,9 +444,12 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
 
   return {
     show(next) {
-      const moved = (["floor", "walls", "roof", "sound", "lit"] as const).some(
+      const moved = (["floor", "walls", "roof", "sound"] as const).some(
         (key) => next[key] !== scene[key],
       );
+      for (const role of roles) {
+        if (next.lights[role] && !scene.lights[role]) litAt[role] = time;
+      }
       scene = next;
       if (moved) changedAt = time;
     },

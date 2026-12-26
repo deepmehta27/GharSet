@@ -4,6 +4,7 @@ import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { useEffect, useMemo } from "react";
 
 import { sceneFor, toneFor } from "@/lib/scene";
+import type { Scene } from "@/lib/stage";
 import { useHouse } from "@/lib/useHouse";
 
 import { Ask } from "./Ask";
@@ -17,7 +18,9 @@ export function App() {
   const flow = useHouse();
   const { task, plan, jobs, isHouse, callId, moment, saying, busy, error } = flow;
 
-  const scene = useMemo(() => sceneFor(task, moment), [task, moment]);
+  // The list is new on every render, but the scene only changes with the state of the calls.
+  const state = JSON.stringify(sceneFor(task, moment, jobs));
+  const scene = useMemo(() => JSON.parse(state) as Scene, [state]);
   const start = isHouse ? "house" : "ask";
   const screen = !task ? (plan ? "plan" : start) : (callId ?? `${task.id}-${task.version}`);
 
@@ -28,7 +31,7 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user" transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
-      <main className="app" data-tone={toneFor(task)}>
+      <main className="app" data-tone={toneFor(task, jobs)}>
         <Stage scene={scene} />
         <header className="top">
           <button type="button" className="brand" onClick={flow.startAgain}>
