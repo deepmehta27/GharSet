@@ -63,20 +63,37 @@ def test_the_sample_story_is_heard_without_a_key(client):
     assert len({question.content, reply.content}) == 2
 
 
-@pytest.mark.parametrize("helper", DEMO_HELPERS[:2], ids=lambda helper: helper.name)
+SUNITA, REKHA = DEMO_HELPERS[:2]
+STORY = [*(SUNITA.model_copy(update={"language": name}) for name in voice.CODES), REKHA]
+
+
+@pytest.mark.parametrize("helper", STORY, ids=lambda helper: f"{helper.name} {helper.language}")
 def test_both_sides_of_the_sample_story_are_saved(helper):
     """If a line is changed, run scripts.save_clips again."""
     six = datetime(2026, 12, 26, 18)
     question = opening_line(helper.language, helper.name, DEMO_OWNER, six, date(2026, 12, 25))
     assert voice.clip_path(question, voice.CALLER[helper.language]).exists()
-    reply, _ = scripted_reply(helper.id, six)
-    assert voice.clip_path(reply, voice.HELPERS[helper.id]).exists()
+    reply, _ = scripted_reply(helper, six)
+    assert voice.clip_path(reply, voice.voice_of(helper)).exists()
 
 
-def test_every_helper_can_be_heard():
-    assert {helper.id for helper in DEMO_HELPERS} == set(voice.HELPERS)
-    assert {helper.language for helper in DEMO_HELPERS} == set(voice.CALLER) == set(voice.CODES)
-    assert set(voice.CODES) < set(PHRASES)
+@pytest.mark.parametrize("language", voice.CODES)
+def test_every_helper_can_be_heard_in_every_language(language):
+    assert language in PHRASES
+    helpers = [helper.model_copy(update={"language": language}) for helper in DEMO_HELPERS]
+    voices = {helper.name: voice.voice_of(helper) for helper in helpers}
+    # You can always hear who is talking: the caller or the helper, and a woman or a man.
+    assert voice.CALLER[language] not in voices.values()
+    assert voices["Ramesh"] not in (voices["Sunita"], voices["Rekha"], voices["Lakshmi"])
+
+
+def test_sunita_and_her_backup_never_sound_the_same():
+    for sunita in STORY[:-1]:
+        assert voice.voice_of(sunita) != voice.voice_of(REKHA)
+
+
+def test_only_the_languages_with_a_voice_are_offered():
+    assert set(voice.CODES) == set(voice.CALLER) == set(voice.HELPERS) == set(PHRASES) - {"English"}
 
 
 def test_another_time_is_spoken_live_and_paid_for_once(client, live):

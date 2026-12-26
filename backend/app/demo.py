@@ -7,7 +7,7 @@ can't be reached, and they are marked `saved` so the app never shows them as liv
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from app.household import DEMO_HELPERS
+from app.household import DEMO_HELPERS, MEN, Helper
 from app.phrases import say_clock
 from app.plan import Plan, build_plan
 from app.verdict import Verdict, decide
@@ -19,7 +19,7 @@ SAMPLE_REQUEST = "Kal 4 log dinner pe hain, Sunita ko bol do 6 baje aaye"
 class ScriptedReply:
     text: str
     meaning: str
-    # What Prism answered for this line in a real run on 25 Dec 2026.
+    # What Prism answered for this line, at 6 PM, in a real run on 25 or 26 Dec 2026.
     probabilities: dict[str, float]
     contradiction: float
     other_time: float
@@ -41,46 +41,191 @@ SAVED_PLAN = {
     "message": "There are four people coming for dinner.",
 }
 
+NO = "No, I have to go to my village. I won't be able to."
+YES = "Yes, I'll come at {time}."
+
+# What each helper says when nobody plays them. Sunita can't come, everyone else can.
+# "yes, a man" is only there where a man says it with other words.
 SCRIPT = {
-    "h1": ScriptedReply(
-        text="नाही हो, मला गावी जायचं आहे. नाही जमणार.",
-        meaning="No, I have to go to my village. I won't be able to.",
-        probabilities={"confirmed": 0.0103, "declined": 0.9744, "unclear": 0.0153},
-        contradiction=0.0359,
-        other_time=0.0318,
+    ("Hindi", "no"): ScriptedReply(
+        text="नहीं जी, मुझे गांव जाना है। मैं नहीं आ पाऊंगी।",
+        meaning=NO,
+        probabilities={"confirmed": 0.0108, "declined": 0.9714, "unclear": 0.0178},
+        contradiction=0.0347,
+        other_time=0.0480,
     ),
-    "h2": ScriptedReply(
+    ("Hindi", "yes"): ScriptedReply(
         text="हां जी, {time} बजे आ जाऊंगी।",
-        meaning="Yes, I'll come at {time}.",
+        meaning=YES,
         probabilities={"confirmed": 0.9735, "declined": 0.0124, "unclear": 0.0141},
         contradiction=0.0264,
         other_time=0.0229,
     ),
-    "h3": ScriptedReply(
-        text="ಹೌದು, {time} ಗಂಟೆಗೆ ಬರ್ತೀನಿ.",
-        meaning="Yes, I'll come at {time}.",
-        probabilities={"confirmed": 0.9727, "declined": 0.0125, "unclear": 0.0148},
-        contradiction=0.0267,
-        other_time=0.0286,
-    ),
-    "h4": ScriptedReply(
+    ("Hindi", "yes, a man"): ScriptedReply(
         text="जी, {time} बजे पहुंच जाऊंगा।",
-        meaning="Yes, I'll be there at {time}.",
+        meaning=YES,
         probabilities={"confirmed": 0.9751, "declined": 0.0116, "unclear": 0.0133},
         contradiction=0.0250,
         other_time=0.0264,
     ),
+    ("Marathi", "no"): ScriptedReply(
+        text="नाही हो, मला गावी जायचं आहे. नाही जमणार.",
+        meaning=NO,
+        probabilities={"confirmed": 0.0103, "declined": 0.9744, "unclear": 0.0153},
+        contradiction=0.0359,
+        other_time=0.0318,
+    ),
+    ("Marathi", "yes"): ScriptedReply(
+        text="हो, {time} वाजता नक्की येते.",
+        meaning=YES,
+        probabilities={"confirmed": 0.9750, "declined": 0.0119, "unclear": 0.0131},
+        contradiction=0.0254,
+        other_time=0.0213,
+    ),
+    ("Marathi", "yes, a man"): ScriptedReply(
+        text="हो, {time} वाजता नक्की येतो.",
+        meaning=YES,
+        probabilities={"confirmed": 0.9764, "declined": 0.0109, "unclear": 0.0127},
+        contradiction=0.0259,
+        other_time=0.0208,
+    ),
+    ("Kannada", "no"): ScriptedReply(
+        text="ಇಲ್ಲ, ನಾನು ಊರಿಗೆ ಹೋಗಬೇಕು. ಬರೋಕೆ ಆಗಲ್ಲ.",
+        meaning=NO,
+        probabilities={"confirmed": 0.0094, "declined": 0.9786, "unclear": 0.0120},
+        contradiction=0.0306,
+        other_time=0.0331,
+    ),
+    ("Kannada", "yes"): ScriptedReply(
+        text="ಹೌದು, {time} ಗಂಟೆಗೆ ಬರ್ತೀನಿ.",
+        meaning=YES,
+        probabilities={"confirmed": 0.9727, "declined": 0.0125, "unclear": 0.0148},
+        contradiction=0.0267,
+        other_time=0.0286,
+    ),
+    ("Tamil", "no"): ScriptedReply(
+        text="இல்லைங்க, நான் ஊருக்கு போகணும். என்னால வர முடியாது.",
+        meaning=NO,
+        probabilities={"confirmed": 0.0099, "declined": 0.9778, "unclear": 0.0122},
+        contradiction=0.0296,
+        other_time=0.0290,
+    ),
+    ("Tamil", "yes"): ScriptedReply(
+        text="சரிங்க, {time} மணிக்கு கண்டிப்பா வந்துடுறேன்.",
+        meaning=YES,
+        probabilities={"confirmed": 0.9771, "declined": 0.0112, "unclear": 0.0117},
+        contradiction=0.0270,
+        other_time=0.0244,
+    ),
+    ("Telugu", "no"): ScriptedReply(
+        text="లేదండీ, నేను ఊరికి వెళ్ళాలి. రాలేను.",
+        meaning=NO,
+        probabilities={"confirmed": 0.0088, "declined": 0.9783, "unclear": 0.0129},
+        contradiction=0.0279,
+        other_time=0.0341,
+    ),
+    ("Telugu", "yes"): ScriptedReply(
+        text="సరే అండీ, {time} గంటలకు తప్పకుండా వస్తాను.",
+        meaning=YES,
+        probabilities={"confirmed": 0.9775, "declined": 0.0112, "unclear": 0.0114},
+        contradiction=0.0265,
+        other_time=0.0225,
+    ),
+    ("Bengali", "no"): ScriptedReply(
+        text="না, আমাকে গ্রামে যেতে হবে। আসতে পারব না।",
+        meaning=NO,
+        probabilities={"confirmed": 0.0108, "declined": 0.9681, "unclear": 0.0210},
+        contradiction=0.0360,
+        other_time=0.0409,
+    ),
+    ("Bengali", "yes"): ScriptedReply(
+        text="হ্যাঁ, {time}টায় চলে আসব।",
+        meaning=YES,
+        probabilities={"confirmed": 0.9727, "declined": 0.0129, "unclear": 0.0144},
+        contradiction=0.0256,
+        other_time=0.0257,
+    ),
+    ("Gujarati", "no"): ScriptedReply(
+        text="ના, મારે ગામ જવાનું છે. નહીં આવી શકું.",
+        meaning=NO,
+        probabilities={"confirmed": 0.0131, "declined": 0.9673, "unclear": 0.0195},
+        contradiction=0.0326,
+        other_time=0.0281,
+    ),
+    ("Gujarati", "yes"): ScriptedReply(
+        text="હા, {time} વાગ્યે આવી જઈશ.",
+        meaning=YES,
+        probabilities={"confirmed": 0.9717, "declined": 0.0135, "unclear": 0.0148},
+        contradiction=0.0270,
+        other_time=0.0255,
+    ),
+    ("Malayalam", "no"): ScriptedReply(
+        text="ഇല്ല, എനിക്ക് നാട്ടിൽ പോകണം. വരാൻ പറ്റില്ല.",
+        meaning=NO,
+        probabilities={"confirmed": 0.0107, "declined": 0.9743, "unclear": 0.0151},
+        contradiction=0.0301,
+        other_time=0.0298,
+    ),
+    ("Malayalam", "yes"): ScriptedReply(
+        text="ശരി, {time} മണിക്ക് ഞാൻ എത്തിക്കോളാം.",
+        meaning=YES,
+        probabilities={"confirmed": 0.9732, "declined": 0.0128, "unclear": 0.0141},
+        contradiction=0.0269,
+        other_time=0.0254,
+    ),
+    ("Punjabi", "no"): ScriptedReply(
+        text="ਨਹੀਂ ਜੀ, ਮੈਂ ਪਿੰਡ ਜਾਣਾ ਹੈ। ਮੈਥੋਂ ਨਹੀਂ ਆਇਆ ਜਾਣਾ।",
+        meaning=NO,
+        probabilities={"confirmed": 0.0106, "declined": 0.9679, "unclear": 0.0215},
+        contradiction=0.0337,
+        other_time=0.0371,
+    ),
+    ("Punjabi", "yes"): ScriptedReply(
+        text="ਹਾਂ ਜੀ, {time} ਵਜੇ ਆ ਜਾਵਾਂਗੀ।",
+        meaning=YES,
+        probabilities={"confirmed": 0.9774, "declined": 0.0107, "unclear": 0.0119},
+        contradiction=0.0239,
+        other_time=0.0205,
+    ),
+    ("Punjabi", "yes, a man"): ScriptedReply(
+        text="ਹਾਂ ਜੀ, {time} ਵਜੇ ਆ ਜਾਵਾਂਗਾ।",
+        meaning=YES,
+        probabilities={"confirmed": 0.9750, "declined": 0.0122, "unclear": 0.0128},
+        contradiction=0.0255,
+        other_time=0.0239,
+    ),
+    ("Odia", "no"): ScriptedReply(
+        text="ନା, ମୋତେ ଗାଁକୁ ଯିବାର ଅଛି। ଆସିପାରିବି ନାହିଁ।",
+        meaning=NO,
+        probabilities={"confirmed": 0.0102, "declined": 0.9735, "unclear": 0.0163},
+        contradiction=0.0317,
+        other_time=0.0310,
+    ),
+    ("Odia", "yes"): ScriptedReply(
+        text="ହଁ, {time}ଟାରେ ଆସିଯିବି।",
+        meaning=YES,
+        probabilities={"confirmed": 0.9734, "declined": 0.0122, "unclear": 0.0144},
+        contradiction=0.0249,
+        other_time=0.0227,
+    ),
 }
 
 
-def scripted_reply(helper_id: str, planned: datetime) -> tuple[str, str]:
-    script, clock = SCRIPT[helper_id], say_clock(planned)
+def script_for(helper: Helper) -> ScriptedReply:
+    if helper.id == "h1":
+        return SCRIPT[helper.language, "no"]
+    yes = SCRIPT[helper.language, "yes"]
+    return SCRIPT.get((helper.language, "yes, a man"), yes) if helper.id in MEN else yes
+
+
+def scripted_reply(helper: Helper, planned: datetime) -> tuple[str, str]:
+    script, clock = script_for(helper), say_clock(planned)
     return script.text.format(time=clock), script.meaning.format(time=clock)
 
 
-def saved_verdict(helper_id: str, planned: datetime, today: date) -> Verdict:
+def saved_verdict(helper: Helper, planned: datetime, today: date) -> Verdict:
     """The rules still run. Only the model answers are saved ones."""
-    script = SCRIPT[helper_id]
+    script = script_for(helper)
     heard = {
         "hour": planned.hour,
         "minute": planned.minute,

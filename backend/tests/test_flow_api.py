@@ -10,7 +10,7 @@ from psycopg import OperationalError
 
 from app import main, tasks_api
 from app.config import get_settings
-from app.demo import SAMPLE_REQUEST, SCRIPT
+from app.demo import SAMPLE_REQUEST, saved_verdict, scripted_reply
 from app.household import DEMO_HELPERS
 from app.main import app
 from app.phrases import PHRASES, opening_line
@@ -238,8 +238,19 @@ def test_only_the_sample_request_has_a_saved_plan(client):
 
 
 def test_every_demo_helper_can_be_called():
-    assert all(helper.id in SCRIPT for helper in DEMO_HELPERS)
     assert {helper.language for helper in DEMO_HELPERS} < set(PHRASES)
+
+
+@pytest.mark.parametrize("language", sorted(set(PHRASES) - {"English"}))
+def test_the_scripted_story_is_the_same_in_every_language(language):
+    six = datetime(2026, 12, 26, 18)
+    for helper in DEMO_HELPERS:
+        asked = helper.model_copy(update={"language": language})
+        text, meaning = scripted_reply(asked, six)
+        verdict = saved_verdict(asked, six, NOW.date())
+        coming = helper.name != "Sunita"
+        assert verdict.outcome == ("confirmed" if coming else "declined")
+        assert ("6" in text) == ("6" in meaning) == coming
 
 
 @pytest.mark.parametrize("language", PHRASES)

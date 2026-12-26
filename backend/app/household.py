@@ -15,6 +15,8 @@ class Helper(BaseModel):
     agreed_to_calls: bool = False
 
 
+# Some languages say "I will come" differently for a man.
+MEN = {"h4"}
 DEMO_HOUSEHOLD = "demo"
 DEMO_OWNER = "Asha"
 DEMO_HELPERS = [

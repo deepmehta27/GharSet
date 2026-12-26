@@ -143,7 +143,7 @@ async def simulate_call(
         if body.result == CallResult.CONNECTED:
             call.reply, call.reply_en, call.replied_at = body.reply, None, now
             if body.reply is None:
-                call.reply, call.reply_en = scripted_reply(call.helper.id, call.planned_for)
+                call.reply, call.reply_en = scripted_reply(call.helper, call.planned_for)
 
     if body.result != CallResult.CONNECTED:
         return await record_result(store, task_id, call, body.result, None, now)
@@ -158,7 +158,7 @@ async def simulate_call(
     except SarvamError:
         if body.reply is not None:
             raise
-        verdict = saved_verdict(call.helper.id, call.planned_for, now.date())
+        verdict = saved_verdict(call.helper, call.planned_for, now.date())
     finally:
         if meaning:
             meaning.cancel()
