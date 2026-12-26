@@ -14,6 +14,7 @@ import { call, calling, PLAN, SUNITA, task, verdict } from "./fakes";
 
 afterEach(cleanup);
 const nothing = () => {};
+const results = { language: "English", onLanguage: nothing, busy: false, onPress: nothing, onStartAgain: nothing };
 
 const SEVEN = verdict("counter_offer", [
   ["Clear yes", true, "Prism: 95% confirmed"],
@@ -23,27 +24,20 @@ const SEVEN = verdict("counter_offer", [
 
 test("an accepted offer doesn't show a red no", () => {
   const done = task({ status: "confirmed", options: [], calls: [call({ verdict: SEVEN })] });
-  render(<Result task={done} busy={false} onPress={nothing} onStartAgain={nothing} />);
+  render(<Result {...results} task={done} />);
   expect(screen.getByText("A yes you both agreed on")).toBeTruthy();
   expect(screen.getByText("Asked for 6 PM, they said 7 PM, and you agreed")).toBeTruthy();
   expect(screen.queryByText("No")).toBeNull();
 });
 
 test("a time never breaks over two lines", () => {
-  render(
-    <Result
-      task={task({ headline: "Dinner sorted. Rekha, 6 PM, confirmed." })}
-      busy={false}
-      onPress={nothing}
-      onStartAgain={nothing}
-    />,
-  );
+  render(<Result {...results} task={task({ headline: "Dinner sorted. Rekha, 6 PM, confirmed." })} />);
   expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("6\u00a0PM");
 });
 
 test("before you accept it, the other time is shown as it is", () => {
   const open = task({ status: "needs_decision", calls: [call({ verdict: SEVEN })] });
-  render(<Result task={open} busy={false} onPress={nothing} onStartAgain={nothing} />);
+  render(<Result {...results} task={open} />);
   expect(screen.getByText("Yes, but not then")).toBeTruthy();
   expect(screen.getByText("No")).toBeTruthy();
 });
@@ -65,7 +59,7 @@ test("the call can be stopped while the reply is judged", () => {
 
 test("Enter sends the request, but not while picking a suggested word", () => {
   const ask = vi.fn();
-  render(<Ask helpers={[SUNITA]} busy={false} onAsk={ask} />);
+  render(<Ask helpers={[SUNITA]} busy={false} onAsk={ask} onHeard={nothing} />);
   const box = screen.getByLabelText("Who should come, and when?");
   fireEvent.change(box, { target: { value: "सुनीता को बुलाओ" } });
 

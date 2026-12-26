@@ -74,6 +74,7 @@ export function task(changes: Partial<Task> = {}): Task {
       { action: "stop", label: "Not now" },
     ],
     calls: [],
+    says: {},
     ...changes,
   };
 }

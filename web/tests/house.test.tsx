@@ -92,7 +92,7 @@ function backend(plans: Plan[], notes: string[] = []) {
 
   async function handle(path: string, body: any) {
     if (path === "/helpers") return HELPERS;
-    if (path === "/plans") return { jobs: plans, notes };
+    if (path === "/plans") return { jobs: plans, notes, language: "Hindi" };
     if (path === "/tasks") {
       const helper = HELPERS.find((item) => item.id === body.helper_id)!;
       const { id, day, arrive_at, occasion, people } = body;
@@ -140,6 +140,13 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+test("the results are told in the language of the request, also after starting over", async () => {
+  const { house } = await start();
+  expect(house().listener.language).toBe("Hindi");
+  act(() => house().startAgain());
+  expect(house().listener.language).toBe("Hindi");
 });
 
 test("the whole house, with a no and the backup in the middle", async () => {

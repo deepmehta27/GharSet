@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import type { Helper, Plan, Task, TaskDetails } from "./api";
 import { useFlow } from "./useFlow";
+import { useListener } from "./useListener";
 
 /** One helper's part of the request. */
 export interface Job {
@@ -67,6 +68,7 @@ function changed(plan: Plan, draft: Draft, helpers: Helper[]): Plan {
  */
 export function useHouse() {
   const flow = useFlow();
+  const listener = useListener(flow.task, flow.quiet);
   const [saved, setJobs] = useState<Job[]>([]);
   const [notes, setNotes] = useState<string[]>([]);
   const [open, setOpen] = useState<number | null>(null);
@@ -82,6 +84,7 @@ export function useHouse() {
       const only = plans.jobs.length === 1;
       setJobs(plans.jobs.map((plan) => ({ plan, task: null })));
       setNotes(plans.notes);
+      listener.typed(plans.language);
       setOpen(only ? 0 : null);
       const [first] = plans.jobs;
       if (only) flow.open({ ...first, assumptions: [...first.assumptions, ...plans.notes] });
@@ -139,5 +142,5 @@ export function useHouse() {
     setOpen(null);
   }
 
-  return { ...flow, jobs, notes, isHouse, ask, show, call, approve, back, startAgain };
+  return { ...flow, listener, jobs, notes, isHouse, ask, show, call, approve, back, startAgain };
 }

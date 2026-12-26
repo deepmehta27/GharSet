@@ -19,14 +19,17 @@ interface Props {
   helpers: Helper[];
   busy: boolean;
   onAsk: (text: string) => void;
+  /** The language they spoke, or null if we can't tell or can't speak it. */
+  onHeard: (language: string | null) => void;
 }
 
-export function Ask({ helpers, busy, onAsk }: Props) {
+export function Ask({ helpers, busy, onAsk, onHeard }: Props) {
   const [text, setText] = useState("");
   const spoken = useRef("");
   // They see what we heard before anything happens with it. Speaking again replaces what they
   // said before, but never what they typed.
-  const mic = useMic(hearRequest, (heard) => {
+  const mic = useMic(hearRequest, ({ text: heard, language }) => {
+    onHeard(language);
     const before = spoken.current;
     spoken.current = heard;
     setText((now) => {

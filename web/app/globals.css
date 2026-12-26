@@ -155,6 +155,35 @@ h1 {
   text-wrap: balance;
 }
 
+/* The result in the user's own language. These scripts need more room between the lines. */
+h1.told {
+  font-size: clamp(1.75rem, 3.2vw, 2.6rem);
+  line-height: 1.3;
+  letter-spacing: 0;
+}
+
+.tell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 18px;
+  font-size: 0.9rem;
+  color: var(--soft);
+}
+
+.tell select {
+  min-height: 44px;
+  padding: 7px 10px 5px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  color: inherit;
+  background: transparent;
+}
+
+.tell option {
+  color: var(--dark);
+}
+
 h2 {
   margin: 18px 0 2px;
   font-size: 1.6rem;

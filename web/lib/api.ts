@@ -23,6 +23,8 @@ export interface Plan {
 export interface Plans {
   jobs: Plan[];
   notes: string[];
+  /** What the request was typed in. */
+  language: string;
 }
 
 export type Outcome = "confirmed" | "declined" | "unclear" | "counter_offer";
@@ -74,6 +76,8 @@ export interface Task {
   headline: string;
   options: { action: Action; label: string }[];
   calls: Call[];
+  /** How the last call went, in every language the user may speak. Empty during a call. */
+  says: Record<string, string>;
 }
 
 export interface TaskDetails {
@@ -146,10 +150,14 @@ const callPath = (task: Task, call: Call) => `/tasks/${task.id}/calls/${call.id}
 export const loadVoice = async (task: Task, call: Call, line: "question" | "reply") =>
   (await send(`${callPath(task, call)}/voice`, { line })).arrayBuffer();
 
+/** What `says` has in this language, spoken. An MP3. */
+export const loadResult = async (id: string, language: string) =>
+  (await send(`/tasks/${id}/voice`, { language })).arrayBuffer();
+
 /** What they said while playing the helper. */
 export const hearReply = async (task: Task, call: Call, recording: Blob) =>
   (await request<{ text: string }>(`${callPath(task, call)}/listen`, recording)).text;
 
-/** Who should come, and when. */
-export const hearRequest = async (recording: Blob) =>
-  (await request<{ text: string }>("/listen", recording)).text;
+/** Who should come, and when. Also in which language, if it is one we speak. */
+export const hearRequest = (recording: Blob) =>
+  request<{ text: string; language: string | null }>("/listen", recording);

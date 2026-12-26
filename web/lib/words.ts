@@ -87,6 +87,21 @@ const ANSWERS = {
   Punjabi: ["ਹਾਂ, ਦੇਖਦੇ ਹਾਂ", "ਹਾਂ ਹਾਂ", "{asked} ਵਜੇ ਨਹੀਂ, {later} ਵਜੇ ਆਵਾਂਗੀ"],
   Odia: ["ହଁ, ଦେଖିବି", "ହଁ ହଁ", "{asked}ଟାରେ ହେବ ନାହିଁ, {later}ଟାରେ ଆସିବି"],
 };
+/** Every language by its own name, because that is the one its speakers can find. */
+export const OWN_NAMES = {
+  Hindi: "हिन्दी",
+  Marathi: "मराठी",
+  Kannada: "ಕನ್ನಡ",
+  Tamil: "தமிழ்",
+  Telugu: "తెలుగు",
+  Bengali: "বাংলা",
+  Gujarati: "ગુજરાતી",
+  Malayalam: "മലയാളം",
+  Punjabi: "ਪੰਜਾਬੀ",
+  Odia: "ଓଡ଼ିଆ",
+  English: "English",
+};
+
 type Language = keyof typeof ANSWERS;
 export const LANGUAGES = Object.keys(ANSWERS) as Language[];
 

@@ -61,7 +61,14 @@ export function App() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -14, transition: { duration: 0.2 } }}
             >
-              {screen === "ask" && <Ask helpers={flow.helpers} busy={busy} onAsk={flow.ask} />}
+              {screen === "ask" && (
+                <Ask
+                  helpers={flow.helpers}
+                  busy={busy}
+                  onAsk={flow.ask}
+                  onHeard={flow.listener.spoken}
+                />
+              )}
               {screen === "house" && (
                 <House
                   jobs={jobs}
@@ -96,6 +103,8 @@ export function App() {
               {task && !callId && (
                 <Result
                   task={task}
+                  language={flow.listener.language}
+                  onLanguage={flow.listener.pick}
                   busy={busy}
                   onPress={flow.press}
                   onStartAgain={flow.startAgain}
