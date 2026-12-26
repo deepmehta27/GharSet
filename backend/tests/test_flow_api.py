@@ -238,10 +238,20 @@ def test_only_the_sample_request_has_a_saved_plan(client):
 
 
 def test_every_demo_helper_can_be_called():
-    for helper in DEMO_HELPERS:
-        assert helper.id in SCRIPT
+    assert all(helper.id in SCRIPT for helper in DEMO_HELPERS)
+    assert {helper.language for helper in DEMO_HELPERS} < set(PHRASES)
+
+
+@pytest.mark.parametrize("language", PHRASES)
+def test_the_caller_says_who_and_when_in_every_language(language):
+    said = set()
+    for days in range(8):
         for hour in range(24):
-            when = datetime(2026, 12, 30, hour, 30)
-            line = opening_line(helper.language, helper.name, "Asha", when, NOW.date())
-            assert "AI" in line and "Asha" in line and "{" not in line
-    assert all(len(words.weekdays) == 7 for words in PHRASES.values())
+            when = datetime(2026, 12, 25, hour, 30) + timedelta(days=days)
+            line = opening_line(language, "Sunita", "Asha", when, NOW.date())
+            assert "AI" in line and "Asha" in line and "Sunita" in line and "{" not in line
+            assert f"{hour % 12 or 12}:30" in line
+            said.add(line)
+    # Another day or time is never the same words.
+    assert len(said) == 8 * 24
+    assert len(PHRASES[language].weekdays) == 7
