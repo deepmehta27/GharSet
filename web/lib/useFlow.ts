@@ -9,8 +9,9 @@ import {
   getHelpers,
   type Helper,
   loadVoice,
-  makePlan,
+  makePlans,
   type Plan,
+  type Plans,
   playHelper,
   pressButton,
   Problem,
@@ -29,7 +30,7 @@ const LOOK_AGAIN_MS = 2000;
 // gives the reply back much sooner and we stop looking.
 const LOOKS = 40;
 
-const canStop = (task: Task) => task.options.some((option) => option.action === "stop");
+export const canStop = (task: Task) => task.options.some((option) => option.action === "stop");
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Like crypto.randomUUID, which browsers only have on https and localhost. */
 const newId = () =>
@@ -68,7 +69,7 @@ const saidYes = (name: string) =>
   `${name} had already said yes. Please tell them if you don't need them.`;
 
 /**
- * Everything that happens between "what do you need" and "sorted".
+ * Everything that happens for one helper, between the plan and "sorted".
  *
  * Every step belongs to one visit. "Start over" begins a new visit, so an answer that comes in
  * late can't bring the old task back, and a call that was about to start is stopped.
@@ -92,6 +93,8 @@ export function useFlow() {
   // The approval we sent last. Until we hear back, that task may already be calling someone.
   const sent = useRef<{ id: string; plan: string; name: string } | null>(null);
 
+  // The visit that is busy now. Two taps in one moment both still see the old `busy`.
+  const running = useRef<number>(undefined);
   const quietNow = useRef(false);
 
   const callId = task?.status === "calling" ? task.calls.at(-1)?.id : undefined;
@@ -143,9 +146,9 @@ export function useFlow() {
   }
 
   async function run(work: (gone: () => boolean) => Promise<void>) {
-    if (busy) return;
+    if (running.current === visit.current) return;
     sound.unlock();
-    const mine = visit.current;
+    const mine = (running.current = visit.current);
     const gone = () => visit.current !== mine;
     setBusy(true);
     setError("");
@@ -154,7 +157,10 @@ export function useFlow() {
     } catch (problem) {
       if (!gone()) setError((problem as Error).message);
     } finally {
-      if (!gone()) setBusy(false);
+      if (!gone()) {
+        running.current = undefined;
+        setBusy(false);
+      }
     }
   }
 
@@ -184,16 +190,39 @@ export function useFlow() {
     }
   }
 
-  const ask = (text: string) =>
+  const ask = (text: string, onPlans: (plans: Plans) => void) =>
     run(async (gone) => {
-      const [next, list] = await Promise.all([
-        makePlan(text),
+      const [plans, list] = await Promise.all([
+        makePlans(text),
         helpers.length ? helpers : getHelpers(),
       ]);
       if (gone()) return;
       setHelpers(list);
-      setPlan(next);
+      onPlans(plans);
     });
+
+  /** Look at one plan, or at the calls that were already made for it. */
+  function open(next: Plan | null, calls: Task | null = null) {
+    shown.current = calls;
+    setTask(calls);
+    setPlan(next);
+    setError("");
+  }
+
+  /**
+   * Leave this helper for another one. Nothing is stopped and nothing is called. Not possible
+   * while a call is on or a button is still being handled.
+   */
+  function close(): boolean {
+    // After "stop" we may still be waiting for a late answer to the last reply.
+    const over = task?.status === "cancelled";
+    if (callId || (busy && !over)) return false;
+    visit.current++;
+    setSaying(null);
+    setBusy(false);
+    open(null);
+    return true;
+  }
 
   const approve = (details: TaskDetails) =>
     run(async (gone) => {
@@ -327,6 +356,9 @@ export function useFlow() {
     note,
     closeNote: () => setNote(""),
     ask,
+    open,
+    close,
+    abandon,
     approve,
     press,
     answer,

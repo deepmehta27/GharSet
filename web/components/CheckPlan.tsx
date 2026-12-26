@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { Helper, Plan, TaskDetails } from "@/lib/api";
+import { type Draft, draftOf } from "@/lib/useHouse";
 import { dayFromToday, LANGUAGES } from "@/lib/words";
 
 const MAX_OCCASION = 60;
@@ -10,19 +11,30 @@ interface Props {
   helpers: Helper[];
   busy: boolean;
   onApprove: (details: TaskDetails) => void;
-  onBack: () => void;
+  onStartAgain: () => void;
+  /** Only if the request was for more than one helper. Takes what is in the form with it. */
+  onBack?: (draft: Draft) => void;
 }
 
-export function CheckPlan({ plan, helpers, busy, onApprove, onBack }: Props) {
-  const [helperId, setHelperId] = useState(plan.helper?.id ?? "");
-  const [language, setLanguage] = useState(plan.helper?.language ?? "");
-  const [day, setDay] = useState(plan.day ?? "");
-  const [time, setTime] = useState(plan.arrive_at?.slice(0, 5) ?? "");
+export function CheckPlan({ plan, helpers, busy, onApprove, onStartAgain, onBack }: Props) {
+  const draft = draftOf(plan);
+  const [helperId, setHelperId] = useState(draft.helper_id);
+  const [language, setLanguage] = useState(draft.language);
+  const [day, setDay] = useState(draft.day);
+  const [time, setTime] = useState(draft.arrive_at);
   const [occasion, setOccasion] = useState((plan.occasion ?? "").slice(0, MAX_OCCASION));
   const [people, setPeople] = useState(plan.people ? String(plan.people) : "");
 
   const helper = helpers.find((h) => h.id === helperId);
   const ready = helper && day && time;
+  const details: Draft = {
+    helper_id: helperId,
+    language,
+    day,
+    arrive_at: time,
+    occasion: occasion.trim() || null,
+    people: people ? Number(people) : null,
+  };
 
   return (
     <>
@@ -39,15 +51,7 @@ export function CheckPlan({ plan, helpers, busy, onApprove, onBack }: Props) {
         className="card plan"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!ready) return;
-          onApprove({
-            helper_id: helperId,
-            language,
-            day,
-            arrive_at: time,
-            occasion: occasion.trim() || null,
-            people: people ? Number(people) : null,
-          });
+          if (ready) onApprove(details);
         }}
       >
         <label>
@@ -138,9 +142,15 @@ export function CheckPlan({ plan, helpers, busy, onApprove, onBack }: Props) {
         </ul>
       )}
       <div className="row">
-        <button type="button" className="quiet" onClick={onBack}>
-          Start over
-        </button>
+        {onBack ? (
+          <button type="button" className="quiet" disabled={busy} onClick={() => onBack(details)}>
+            Back to the house
+          </button>
+        ) : (
+          <button type="button" className="quiet" onClick={onStartAgain}>
+            Start over
+          </button>
+        )}
         {plan.saved && <span className="tag">Saved answer, Sarvam was not reachable</span>}
       </div>
     </>

@@ -9,7 +9,7 @@ const backend = vi.fn();
 const JSON_TYPE = { "Content-Type": "application/json" };
 
 const post = (headers: Record<string, string>, body = "{}") =>
-  POST(new Request("http://gharset.test/api/plan?x=1", { method: "POST", headers, body }));
+  POST(new Request("http://gharset.test/api/plans?x=1", { method: "POST", headers, body }));
 
 beforeEach(() => {
   backend.mockReset().mockResolvedValue(Response.json({ ok: true }));
@@ -25,7 +25,7 @@ test.each(["http://backend:8000", "http://backend:8000/", "http://backend:8000//
   async (url) => {
     vi.stubEnv("BACKEND_URL", url);
     expect((await post(JSON_TYPE)).status).toBe(200);
-    expect(backend.mock.calls[0][0]).toBe("http://backend:8000/api/plan?x=1");
+    expect(backend.mock.calls[0][0]).toBe("http://backend:8000/api/plans?x=1");
   },
 );
 
@@ -100,7 +100,7 @@ test("a recording may be bigger, but only where we listen", async () => {
   expect(backend.mock.calls[0][1].headers.get("Content-Type")).toBe("audio/webm");
   expect((await send("/tasks/t1/calls/c1/listen", 200_000)).status).toBe(200);
   expect((await send("/listen", 1_000_001)).status).toBe(413);
-  expect((await send("/plan", 10_001)).status).toBe(413);
+  expect((await send("/plans", 10_001)).status).toBe(413);
   expect((await send("/plan?x=/listen", 10_001)).status).toBe(413);
   expect(backend).toHaveBeenCalledTimes(2);
 });
@@ -114,7 +114,7 @@ test("an endless upload is refused after the first few bytes", async () => {
     },
   });
   const init = { method: "POST", headers: JSON_TYPE, body, duplex: "half" };
-  const response = await POST(new Request("http://gharset.test/api/plan", init));
+  const response = await POST(new Request("http://gharset.test/api/plans", init));
   expect(response.status).toBe(413);
   expect(sent).toBeLessThan(30_000);
   expect(backend).not.toHaveBeenCalled();
@@ -132,7 +132,7 @@ test("Indian scripts arrive in one piece", async () => {
     },
   });
   const init = { method: "POST", headers: JSON_TYPE, body, duplex: "half" };
-  await POST(new Request("http://gharset.test/api/plan", init));
+  await POST(new Request("http://gharset.test/api/plans", init));
   expect(new TextDecoder().decode(backend.mock.calls[0][1].body)).toBe(text);
 });
 

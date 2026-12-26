@@ -81,7 +81,7 @@ test("a very long occasion from the model doesn't block approval", () => {
   const approve = vi.fn();
   const plan = { ...PLAN, occasion: "x".repeat(200) };
   render(
-    <CheckPlan plan={plan} helpers={[SUNITA]} busy={false} onApprove={approve} onBack={nothing} />,
+    <CheckPlan plan={plan} helpers={[SUNITA]} busy={false} onApprove={approve} onStartAgain={nothing} />,
   );
   fireEvent.submit(screen.getByRole("button", { name: /Call Sunita/ }).closest("form")!);
   expect(approve.mock.calls[0][0].occasion).toHaveLength(60);
@@ -96,7 +96,7 @@ test("you can pick another language, and another helper starts with their own", 
       helpers={[SUNITA, rekha]}
       busy={false}
       onApprove={approve}
-      onBack={nothing}
+      onStartAgain={nothing}
     />,
   );
   const speaks = screen.getByLabelText<HTMLSelectElement>("Speaks");

@@ -35,6 +35,10 @@ export function title(occasion: string | null, people: number | null, helper: He
   return people ? `${capital(occasion)} for ${people}` : capital(occasion);
 }
 
+/** "Sunita", "Sunita and Ramesh", "Sunita, Lakshmi and Ramesh" */
+export const listNames = (names: string[]) =>
+  names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
+
 /** The three checks, in the order of the house: roof, walls, floor. */
 export const CHECKS = [
   { name: "Same day and time", label: "Right day and time" },
