@@ -386,6 +386,21 @@ def test_a_hindi_reply_is_not_called_a_translation(client, live):
 
 
 @pytest.mark.parametrize(
+    ("said", "shown"),
+    [
+        ("कल गाँव जाना है", "कल गाँव जाना है"),
+        # In English letters, the Hindi ones help.
+        ("Kal gaon jaana hai", "कल village जाना है"),
+    ],
+)
+def test_a_reply_in_hindi_letters_is_not_reworded(client, live, said, shown):
+    """Mayura made "village" out of "गाँव"."""
+    live(english="कल village जाना है", written_in="hi-IN")
+    reply = client.post(f"{call(client)}/simulate", json={"reply": said}).json()["calls"][0]
+    assert (reply["reply_hi"], reply["translated_hi"]) == (shown, shown != said)
+
+
+@pytest.mark.parametrize(
     ("said", "meaning"),
     [
         ("हो, बघते।", "हां, देखना पड़ेगा।"),

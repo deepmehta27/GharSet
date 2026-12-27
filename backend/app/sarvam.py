@@ -227,12 +227,18 @@ class Sarvam:
         return response.choices[0].message.content or ""
 
     async def in_english(self, text: str) -> str:
-        return await self._translate(text, "en-IN")
+        return (await self._translate(text, "en-IN", "modern-colloquial")).translated_text.strip()
 
     async def in_hindi(self, text: str) -> str:
-        return await self._translate(text, "hi-IN")
+        # The modern style keeps English words, like "village" for "गाँव".
+        response = await self._translate(text, "hi-IN", "classic-colloquial")
+        # Hindi in Hindi letters can be read as it is. Translating it would only reword it.
+        hindi = getattr(response, "source_language_code", None) == "hi-IN"
+        if hindi and any("\u0900" <= letter <= "\u097f" for letter in text):
+            return text
+        return response.translated_text.strip()
 
-    async def _translate(self, text: str, target: str) -> str:
+    async def _translate(self, text: str, target: str, mode: str):
         self._need_key()
         try:
             response = await self._client.text.translate(
@@ -240,13 +246,13 @@ class Sarvam:
                 input=text,
                 source_language_code="auto",
                 target_language_code=target,
-                mode="modern-colloquial",
+                mode=mode,
                 request_options=REQUEST_OPTIONS,
             )
         except (ApiError, httpx.HTTPError) as error:
             raise _friendly(error) from None
         self._log_rupees(TRANSLATION_MODEL, len(text) * RUPEES_PER_CHARACTER)
-        return response.translated_text.strip()
+        return response
 
     def _log_rupees(self, model: str, rupees: float | None) -> None:
         """Saaras doesn't say how long the recording was, so there the cost is unknown."""
