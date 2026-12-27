@@ -106,23 +106,68 @@ _AT = (
     "बजे, वाजता, ಗಂಟೆಗೆ, மணிக்கு, గంటలకు, টায়, વાગ્યે, વાગે, മണിക്ക്, ਵਜੇ, ଟାରେ, "
     "baje, vajta, vaajta, vage, vaje, gantege, manikku, maniku, gantalaku, tay, vagye, tare, o'clock"
 )
-# "I'll come", "that works for me" and "for sure". Nothing here may change the day or the time.
-_COMING = (
+# "I'll come" and "that works for me". Nothing here may change the day or the time.
+_PROMISE = (
     "आऊंगी, आऊँगी, आऊंगा, आऊँगा, आ जाऊंगी, आ जाऊँगी, आ जाऊंगा, आ जाऊँगा, "
-    "पहुंच जाऊंगी, पहुँच जाऊँगी, पहुंच जाऊंगा, पहुँच जाऊँगा, पक्का, जरूर, ज़रूर, मैं, "
+    "पहुंच जाऊंगी, पहुँच जाऊँगी, पहुंच जाऊंगा, पहुँच जाऊँगा, "
     "aaungi, aaunga, aungi, aunga, aa jaungi, aa jaunga, aajaungi, aajaunga, "
-    "pahunch jaungi, pahunch jaunga, pakka, zaroor, zarur, jarur, main, "
-    "येते, येतो, येईन, जमेल, नक्की, मी, मला, yete, yeto, yein, jamel, nakki, mi, mala, "
-    "ಬರ್ತೀನಿ, ಬರುತ್ತೇನೆ, ಖಂಡಿತ, ನಾನು, bartini, barteeni, khandita, naanu, "
-    "வரேன், வருவேன், வந்துடுறேன், கண்டிப்பா, நான், varen, varuven, kandippa, naan, "
-    "వస్తాను, తప్పకుండా, నేను, అండీ, అండి, vastanu, vasthanu, tappakunda, nenu, andi, "
-    "আসব, আসবো, চলে আসব, নিশ্চয়ই, আমি, asbo, ashbo, chole asbo, chole ashbo, ami, "
-    "આવીશ, આવી જઈશ, ચોક્કસ, હું, aavish, avish, aavi jaish, avi jaish, chokkas, "
-    "വരാം, എത്തിക്കോളാം, ഞാൻ, varam, varaam, njan, "
-    "ਆਵਾਂਗੀ, ਆਵਾਂਗਾ, ਆ ਜਾਵਾਂਗੀ, ਆ ਜਾਵਾਂਗਾ, ਪੱਕਾ, ਮੈਂ, aavangi, aavanga, aa javangi, aa javanga, "
-    "ଆସିବି, ଆସିଯିବି, ନିଶ୍ଚୟ, ମୁଁ, asibi, aasibi, "
-    "i'll come, i will come, i can come, i'll be there, i will be there, for sure, definitely"
+    "pahunch jaungi, pahunch jaunga, "
+    "येते, येतो, येईन, जमेल, yete, yeto, yein, jamel, "
+    "ಬರ್ತೀನಿ, ಬರುತ್ತೇನೆ, bartini, barteeni, "
+    "வரேன், வருவேன், வந்துடுறேன், varen, varuven, "
+    "వస్తాను, vastanu, vasthanu, "
+    "আসব, আসবো, চলে আসব, asbo, ashbo, chole asbo, chole ashbo, "
+    "આવીશ, આવી જઈશ, aavish, avish, aavi jaish, avi jaish, "
+    "വരാം, എത്തിക്കോളാം, varam, varaam, "
+    "ਆਵਾਂਗੀ, ਆਵਾਂਗਾ, ਆ ਜਾਵਾਂਗੀ, ਆ ਜਾਵਾਂਗਾ, aavangi, aavanga, aa javangi, aa javanga, "
+    "ଆସିବି, ଆସିଯିବି, asibi, aasibi"
 )
+_PROMISE_EN = "i'll come, i will come, i can come, i'll be there, i will be there"
+# "Me" and "for sure", which can stand next to a promise.
+_WITH_A_PROMISE = (
+    "पक्का, जरूर, ज़रूर, मैं, pakka, zaroor, zarur, jarur, main, नक्की, मी, मला, nakki, mi, mala, "
+    "ಖಂಡಿತ, ನಾನು, khandita, naanu, கண்டிப்பா, நான், kandippa, naan, "
+    "తప్పకుండా, నేను, అండీ, అండి, tappakunda, nenu, andi, নিশ্চয়ই, আমি, ami, ચોક્કસ, હું, chokkas, "
+    "ഞാൻ, njan, ਪੱਕਾ, ਮੈਂ, ନିଶ୍ଚୟ, ମୁଁ, for sure, definitely"
+)
+_COMING = f"{_PROMISE}, {_PROMISE_EN}, {_WITH_A_PROMISE}"
+_AT_WORDS = {plain(word) for word in _AT.split(",")}
+# Not at the dots in "6.30", "6 p.m." and "6 baje... aa jaogi?".
+_SENTENCE_END = re.compile(
+    r"(?<=[!?।？])(?![.!?।？])|(?<=\.)(?<!\.\.)(?<!\b[apmAPM]\.)(?![.!?।？\d])"
+)
+
+
+def _any_of(words: str) -> str:
+    return "|".join(re.escape(plain(word)) for word in words.split(","))
+
+
+# "I'll come at 6, OK?" is still a yes. "Is 6 OK?" isn't, so there has to be a promise before it.
+_OK_WITH_YOU = re.compile(
+    rf"(?:(?:.* )?(?:{_any_of(_PROMISE)})|(?:.* )?(?:{_any_of(_PROMISE_EN)})(?: .*)?) (?:"
+    + _any_of(
+        "theek hai, thik hai, ठीक है, ठीक, ok, okay, ओके, chalega, चलेगा, "
+        "theek ahe, theek aahe, thik ahe, thik aahe, ठीक आहे, chalel, चालेल, "
+        "ਠੀਕ ਹੈ, ঠিক আছে, ઠીક છે, ଠିକ ଅଛି"
+    )
+    + r")(?: (?:na|naa|ना|न))?"
+)
+
+
+def asks_back(reply: str) -> bool:
+    """ "Haan, 6 baje aa jaogi?" asks about the time. "Haan, kyun nahi? 6 baje aaungi" does not.
+
+    It counts if the last sentence with a time in it is a question, or if no sentence has a time,
+    the last one is.
+    """
+    sentences = [part.strip(" \"'”") for part in _SENTENCE_END.split(reply)]
+    sentences = [part for part in sentences if any(letter.isalnum() for letter in part)]
+    timed = [
+        part for part in sentences if re.search(r"\d", part) or _AT_WORDS & set(plain(part).split())
+    ]
+    last = (timed or sentences or [""])[-1]
+    question = last.rstrip("!.।… ").endswith(("?", "？"))
+    return question and not _OK_WITH_YOU.fullmatch(plain(last))
 
 
 def _one_of(words: set[str]) -> str:
