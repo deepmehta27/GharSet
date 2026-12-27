@@ -4,6 +4,7 @@ Speech costs credits, so nobody can make us say their own text. We only speak th
 belong to a call, and our own sentences about how it went. Recordings go to Sarvam to be written down. We never keep them.
 """
 
+import re
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -35,6 +36,11 @@ MAX_TEXT = 400
 
 class Line(BaseModel):
     line: Literal["question", "reply"]
+
+
+_READS = re.compile(
+    r"(\d ?|(?:एक|दोन|तीन|चार|पाच|सहा|सात|आठ|नऊ|दहा|अकरा|बारा) )वाचता(?![\u0900-\u097f])"
+)
 
 
 class ResultRequest(BaseModel):
@@ -111,7 +117,7 @@ async def hear_reply(
         raise TaskError("This call is already over.")
     audio, kind = await _recording(request)
     await limits.spend_on_voice(LISTEN_SECONDS / 60 * RUPEES_PER_MINUTE)
-    return _heard(await sarvam.hear(audio, kind))
+    return _heard(_o_clock(await sarvam.hear(audio, kind)))
 
 
 @router.post("/listen")
@@ -137,6 +143,11 @@ async def _recording(request: Request) -> tuple[bytes, str]:
     if not audio:
         raise TaskError("I didn't hear anything. Please try again, or type it.")
     return audio, kind
+
+
+def _o_clock(text: str) -> str:
+    """Saaras wrote "8 वाचता येते" ("reads") for "8 वाजता येते". After a number it is always the time."""
+    return _READS.sub(r"\1वाजता", text)
 
 
 def _heard(text: str) -> Heard:

@@ -173,6 +173,10 @@ a real yes. But "I'll come, a bit late" never is, not even with the time in it: 
 no, and just 3% unclear. So for another day or time, the second check looks at how unclear the answer
 is. It still books nothing: GharSet asks you first.
 
+Sometimes Prism hears only the no in it. It gave "7 नाही 8 वाजता येते" 80% no. So after a no, GharSet
+still looks for another day or time. If "I'll come" stands right after it, you get **OK, at 8 PM**. If it
+doesn't, like in "8 baje chalega?", you can call once more to settle it.
+
 **We don't take the model's word for it.** In early runs, Sarvam 105B copied our own "6 baje"
 into a bare "haan haan", and once read "8 बजे" as 6. Now it never sees the time we asked for, it
 has to quote the words it read, and code drops anything that isn't in the reply. It also overlooked
@@ -203,8 +207,9 @@ used to tune anything, and we labelled them before any model saw them.
 | Telugu: "Not tomorrow, I'll come the day after" | another time | unclear |
 | Odia: "I can't come before 7" | unclear | no |
 
-In the first two, you would be offered the backup and not see the other time. We changed nothing to
-fix these, so the number stays honest.
+In the first two, you would have been offered the backup and not seen the other time. We have changed
+how GharSet looks for one since then, with other replies. We did not run these 30 again: we know them
+now, so a better number would prove little.
 
 This is one run of a small set. The replies are made up, not from real calls, and native speakers
 have not checked them. See the [replies](backend/evals/replies_test.json),
@@ -295,10 +300,10 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 
 - No real phone calls yet, and one made-up home with four made-up helpers.
 - The [accuracy numbers](#how-accurate-is-it) come from only 30 made-up replies. The prompts were
-  tuned on [13 replies](backend/evals/replies_dev.json) and
+  tuned on [17 replies](backend/evals/replies_dev.json) and
   [104 more in 10 languages](backend/evals/replies_languages.json).
-- A no with another day in it, like "kal nahi, parso aaungi", is sometimes read as a plain no.
-  Then GharSet offers the backup and you don't see the other day.
+- A no with another day or time in it can still be read as a plain no, if it is said in a way we don't
+  know. Then GharSet offers the backup and you don't see the other time.
 - No native speaker has checked our lines in any of the 10 languages yet, for the calls, the results or
   the Hindi screens. If something sounds odd in yours, please open an issue.
 - The screens are only in Hindi and English. The numbers behind "How I checked" only show on the

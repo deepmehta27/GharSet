@@ -1,12 +1,12 @@
 import json
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 import pytest
 
 from app.demo import SCRIPT
 from app.maybe import late_word, maybe_word
-from app.meanings import only_yes, says_yes_to
+from app.meanings import only_yes, promised_at, says_yes_to
 from app.verdict import decide, judge_reply, not_a_question
 
 TODAY = date(2026, 12, 25)
@@ -533,7 +533,9 @@ def test_an_offer_asked_as_a_question_stays_an_offer():
         ("हो, 6 वाजता येते, चालेल ना?", "confirmed"),
         ("Yes, I'll come at 6 p.m., ok?", "confirmed"),
         ("ठीक. 6 बजे आऊंगी. कितने लोग हैं?", "confirmed"),
+        ("Kal 6 baje. Aa jaogi kya?", "unclear"),
         ("6 baje? Haan, 6 baje aaungi.", "confirmed"),
+        ("6 baje? Haan, aa jaungi.", "confirmed"),
         ("हेलो? हां, 6 बजे आ जाऊंगी", "confirmed"),
         ("Haan, kyun nahi? 6 baje aaungi", "confirmed"),
         ("6 baje aa jaungi. Kitne log hain?", "confirmed"),
@@ -543,3 +545,81 @@ async def test_only_a_question_about_the_time_is_not_a_yes(fake_sarvam, reply, o
     sarvam, _ = fake_sarvam(answer=YES, chat=read(time_words=reply))
     verdict = await judge_reply(sarvam, "Kal 6 baje?", reply, SIX_PM, TODAY)
     assert verdict.outcome == outcome
+
+
+# What Prism really gave "7 नाही 8 वाजता येते" on 27 Dec 2026.
+ONLY_THE_NO = {"confirmed": 0.17, "declined": 0.80, "unclear": 0.03}
+
+
+@pytest.mark.parametrize(
+    ("reply", "quoted", "hour", "day_words", "other_time", "outcome", "settled"),
+    [
+        # Our own code sees the promise, whatever Prism makes of it.
+        ("6 नाही 8 वाजता येते।", "8 वाजता", 8, None, 0.1, "counter_offer", True),
+        ("6 nahi, 8 baje pakka aa jaungi", "8 baje", 8, None, 0.1, "counter_offer", True),
+        ("6 ला नाही, आठ वाजता येऊ शकते", "आठ वाजता येऊ शकते", 8, None, 0.1, "counter_offer", True),
+        ("Kal nahi, parso aaungi", None, None, "parso", 0.1, "counter_offer", False),
+        # No promise next to it, so Prism has to hear the offer, and we ask them again.
+        ("6 baje nahi. 8 baje chalega?", "8 baje", 8, None, 0.9, "counter_offer", False),
+        ("6 baje nahi. 8 baje chalega?", "8 baje", 8, None, 0.1, "declined", False),
+        # Another time, but no offer.
+        ("Nahi aaungi, 8 baje gaon jaana hai", "8 baje", 8, None, 0.1, "declined", False),
+        ("8 baje bhi nahi aaungi", "8 baje", 8, None, 0.1, "declined", False),
+        ("6টায় না, 8টায় আসব না", "8টায়", 8, None, 0.1, "declined", False),
+        ("Kal nahi aaungi", None, None, "Kal", 0.1, "declined", False),
+        # A model that makes up the words is not believed.
+        ("Nahi aaungi", "8 baje", 8, None, 0.9, "declined", False),
+    ],
+)
+async def test_a_no_with_another_time_in_it_is_an_offer(
+    fake_sarvam, reply, quoted, hour, day_words, other_time, outcome, settled
+):
+    day = {"parso": "parso", "Kal": "kal"}.get(day_words, "not_stated")
+    chat = read(quoted, hour, day_words=day_words, day=day)
+    sarvam, _ = fake_sarvam(answer=ONLY_THE_NO, chat=chat, other_time=other_time)
+    planned = datetime.combine(TODAY + timedelta(days=1), time(18))
+    verdict = await judge_reply(sarvam, "Kal 6 baje?", reply, planned, TODAY)
+    assert (verdict.outcome, verdict.settled) == (outcome, settled)
+    if settled:
+        assert verdict.offered_time == time(20)
+
+
+async def test_an_offer_in_a_no_needs_the_other_checks_too(fake_sarvam):
+    reply, chat = "6 nahi, 8 baje aaungi", read("8 baje", 8)
+    for changes in ({"contradiction": 0.9}, {"maybe": 0.9}):
+        sarvam, _ = fake_sarvam(answer=ONLY_THE_NO, chat=chat, other_time=0.9, **changes)
+        verdict = await judge_reply(sarvam, "Kal 6 baje?", reply, SIX_PM, TODAY)
+        assert verdict.outcome == "declined"
+
+
+@pytest.mark.parametrize(
+    ("reply", "looks"),
+    [
+        ("6 baje nahi, 8 baje aaungi", True),
+        ("Kal nahi, parso aa sakti hoon", True),
+        ("Nahi, mujhe gaon jaana hai", False),
+        ("नहीं जी, मैं नहीं आ पाऊंगी", False),
+        ("আসব না", False),
+    ],
+)
+async def test_a_plain_no_needs_no_second_request(fake_sarvam, reply, looks):
+    sarvam, client = fake_sarvam(answer=NO, chat=read(None, None))
+    verdict = await judge_reply(sarvam, "Kal 6 baje?", reply, SIX_PM, TODAY)
+    assert (len(client.chat_requests), verdict.outcome) == (int(looks), "declined")
+
+
+@pytest.mark.parametrize(
+    ("reply", "quotes", "promised"),
+    [
+        ("6 nahi, 8 baje aaungi", ["8 baje"], True),
+        ("Kal nahi, parso 8 baje aaungi", ["8 baje", "parso"], True),
+        ("6 nahi, 8 baje tak aa jaungi", ["8 baje"], True),
+        ("8 baje aaungi nahi", ["8 baje"], False),
+        ("8টায় আসব না", ["8টায়"], False),
+        ("8 baje nahi aaungi", ["8 baje"], False),
+        ("8 baje gaon jaana hai, shaam ko aaungi", ["8 baje"], False),
+        ("Nahi aaungi", ["8 baje"], False),
+    ],
+)
+def test_a_promise_has_to_stand_right_after_the_time(reply, quotes, promised):
+    assert promised_at(reply, quotes) == promised
