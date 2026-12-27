@@ -24,6 +24,8 @@ Built for the Sarvam Year-End Hackathon, Stop Procrastinating track.
 
 **Try it now: https://gharset.vercel.app** (turn your sound on)
 
+**Watch the demo (under 3 minutes): https://youtu.be/7do2pBhueNE**
+
 ## Made for everyone at home
 
 ![Three screens in Hindi: one big microphone, the list to check, and the answer](docs/phone.jpg)
@@ -46,6 +48,22 @@ Hindi, Marathi, Kannada, Tamil, Telugu, Bengali, Gujarati, Malayalam, Punjabi an
 the first screen, and GharSet plans an example in it. It then calls the helper in that language, you
 answer in it, by voice or by typing, and you see the answer in English. To pick another language for a
 call, tap "Change" before you approve it. A backup is called in their own.
+
+All 10 examples ask the same thing: "4 people are coming tomorrow, ask the cook to come at 6 in
+the evening." The last column is a reply that sounds like a yes and isn't one.
+
+| Language | What you can say | Not a yes |
+| --- | --- | --- |
+| Hindi (हिन्दी) | कल 4 लोग डिनर पर आ रहे हैं, कुक को बोलो शाम 6 बजे आए | Haan, dekhti hoon |
+| Marathi (मराठी) | उद्या 4 जण जेवायला येणार आहेत, कुकला संध्याकाळी 6 वाजता यायला सांगा | Ho, baghte |
+| Kannada (ಕನ್ನಡ) | ನಾಳೆ 4 ಜನ ಊಟಕ್ಕೆ ಬರ್ತಿದ್ದಾರೆ, ಅಡುಗೆಯವರಿಗೆ ಸಂಜೆ 6 ಗಂಟೆಗೆ ಬರೋಕೆ ಹೇಳಿ | ಹೂಂ, ನೋಡ್ತೀನಿ |
+| Tamil (தமிழ்) | நாளைக்கு 4 பேர் சாப்பிட வர்றாங்க, சமையல்காரரை சாயங்காலம் 6 மணிக்கு வரச் சொல்லுங்க | சரி, பார்க்கலாம் |
+| Telugu (తెలుగు) | రేపు 4 మంది భోజనానికి వస్తున్నారు, వంటమనిషిని సాయంత్రం 6 గంటలకు రమ్మని చెప్పండి | సరే, చూద్దాం |
+| Bengali (বাংলা) | কাল 4 জন খেতে আসছে, রান্নার লোককে সন্ধ্যা 6টায় আসতে বলো | আচ্ছা, দেখি |
+| Gujarati (ગુજરાતી) | કાલે 4 જણ જમવા આવે છે, રસોઈયાને સાંજે 6 વાગ્યે આવવાનું કહો | હા, જોઈશ |
+| Malayalam (മലയാളം) | നാളെ 4 പേർ ഭക്ഷണം കഴിക്കാൻ വരുന്നുണ്ട്, പാചകക്കാരിയോട് വൈകിട്ട് 6 മണിക്ക് വരാൻ പറയൂ | ആ, നോക്കാം |
+| Punjabi (ਪੰਜਾਬੀ) | ਕੱਲ੍ਹ 4 ਜਣੇ ਖਾਣੇ 'ਤੇ ਆ ਰਹੇ ਹਨ, ਕੁੱਕ ਨੂੰ ਸ਼ਾਮ 6 ਵਜੇ ਆਉਣ ਲਈ ਕਹੋ | ਹਾਂ, ਦੇਖਦੇ ਹਾਂ |
+| Odia (ଓଡ଼ିଆ) | କାଲି 4 ଜଣ ଖାଇବାକୁ ଆସୁଛନ୍ତି, ରୋଷେୟାକୁ ସନ୍ଧ୍ୟା 6ଟାରେ ଆସିବାକୁ କୁହ | ହଁ, ଦେଖିବି |
 
 ## A photo of the list on your fridge
 
@@ -263,6 +281,15 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 - A correction that you say below a list doesn't change the list. You get a plan for both times, or
   only for the old one. It is safer to change it in the box.
 - Bengali, Gujarati and Punjabi have few voices, so there the caller is a man.
+
+## What's next
+
+None of this is built yet.
+
+1. **Real phone calls** with Sarvam Voice Agents, under the same rules for calling people.
+2. **Your own helpers.** You add them, and each one agrees to calls before the first one.
+3. **The morning of the visit.** A reminder of who is coming, and if someone drops out, GharSet
+   asks whether to call the backup.
 
 ## Connect a database
 
