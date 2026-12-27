@@ -181,8 +181,8 @@ _BETWEEN = f"(?:(?:{_any_of(_AT)}|{_any_of(_WITH_A_PROMISE)}|tak|तक|ko|क�
 _NEXT_IS_A_PROMISE = re.compile(rf"{_BETWEEN}(?:{_any_of(_PROMISE + ', ' + _CAN_COME)})(?: |$)")
 _NEXT_IS_A_PROPOSAL = re.compile(rf"{_BETWEEN}{_PROPOSES}(?: |$)")
 # "I'll come at 6, OK?" is still a yes. "Is 6 OK?" isn't, so there has to be a promise before it.
-_OK_WITH_YOU = re.compile(
-    rf"(?:(?:.* )?(?:{_any_of(_PROMISE)})|(?:.* )?(?:{_any_of(_PROMISE_EN)})(?: .*)?) (?:"
+_OK = (
+    "(?:"
     + _any_of(
         "theek hai, thik hai, ठीक है, ठीक, ok, okay, ओके, chalega, चलेगा, "
         "theek ahe, theek aahe, thik ahe, thik aahe, ठीक आहे, chalel, चालेल, "
@@ -190,6 +190,10 @@ _OK_WITH_YOU = re.compile(
     )
     + r")(?: (?:na|naa|ना|न))?"
 )
+_OK_WITH_YOU = re.compile(
+    rf"(?:(?:.* )?(?:{_any_of(_PROMISE)})|(?:.* )?(?:{_any_of(_PROMISE_EN)})(?: .*)?) {_OK}"
+)
+_ENDS_IN_OK = re.compile(rf"(?:^| ){_OK}{_ADDRESS}$")
 
 
 def asks_back(reply: str) -> bool:
@@ -199,11 +203,8 @@ def asks_back(reply: str) -> bool:
     the last one is. "Kal 6 baje. Aa jaogi kya?" always counts, because it asks if you will come. And
     "6 baje? Haan, aa jaungi" doesn't, because they answer it themselves.
     """
-    sentences = [part.strip(" \"'”") for part in _SENTENCE_END.split(reply)]
-    sentences = [part for part in sentences if any(letter.isalnum() for letter in part)]
-    timed = [
-        part for part in sentences if re.search(r"\d", part) or _AT_WORDS & set(plain(part).split())
-    ]
+    sentences = _sentences(reply)
+    timed = [part for part in sentences if _has_time(part)]
     last = (timed or sentences or [""])[-1]
     if any(_is_question(part) and _WILL_YOU & set(plain(part).split()) for part in sentences):
         return True
@@ -211,6 +212,30 @@ def asks_back(reply: str) -> bool:
         return False
     after = sentences[sentences.index(last) + 1 :]
     return not any(not _is_question(part) and _promises(plain(part)) for part in after)
+
+
+def waits_for_an_answer(reply: str) -> bool:
+    """ "Will 8 do?", "Can I come at 8?" and "I'll come at 8, OK?" They don't know yet if 8 is fine.
+
+    For the time we asked for that doesn't matter, but another time is only fixed when they know.
+    """
+    last = (_sentences(reply) or [""])[-1]
+    words = plain(last)
+    asked = _ENDS_IN_A_PROPOSAL.search(words)
+    if asked and not _NOT & set(words[: asked.start()].split()[-1:]):
+        return True
+    if _has_time(last) and {"kya", "क्या"} & set(words.split()):
+        return True
+    return asks_back(reply) or bool(_is_question(last) and _ENDS_IN_OK.search(words))
+
+
+def _sentences(reply: str) -> list[str]:
+    sentences = [part.strip(" \"'”") for part in _SENTENCE_END.split(reply)]
+    return [part for part in sentences if any(letter.isalnum() for letter in part)]
+
+
+def _has_time(sentence: str) -> bool:
+    return bool(re.search(r"\d", sentence) or _AT_WORDS & set(plain(sentence).split()))
 
 
 def _is_question(sentence: str) -> bool:
@@ -317,12 +342,24 @@ _ONLY_A_PROPOSAL = re.compile(
 )
 
 
+_ONLY_A_PROMISE = re.compile(rf"{_BETWEEN}(?:{_any_of(_PROMISE + ', ' + _CAN_COME)}){_ADDRESS}")
+
+
 def proposed_time(reply: str) -> tuple[int, int] | None:
     """The 7 in "6 baje nahi. 7 baje chalega?", if there is nothing else in the reply.
 
     Again only if we know every word, so never for "saadhe 7", "subah 7 baje", "7 baje ke baad" or
     "7 baje chalega agar bus mili".
     """
+    return _last_time(reply, _ONLY_A_PROPOSAL)
+
+
+def promised_time(reply: str) -> tuple[int, int] | None:
+    """The same for the 8 in "6 nahi, 8 baje aaungi"."""
+    return _last_time(reply, _ONLY_A_PROMISE)
+
+
+def _last_time(reply: str, follows: re.Pattern) -> tuple[int, int] | None:
     numbers = list(re.finditer(r"(\d+)(?:[:.](\d\d))?", reply))
     if not numbers or any(sign in reply for sign in "½¼¾+/") or _NEITHER.search(plain(reply)):
         return None
@@ -333,7 +370,7 @@ def proposed_time(reply: str) -> tuple[int, int] | None:
     if hour > 23 or minute > 59 or (len(numbers) > 1 and not _NOT & set(since)):
         return None
     known = set(plain(reply[: number.start()]).split()) <= _WORDS_WE_KNOW
-    alone = _ONLY_A_PROPOSAL.fullmatch(plain(reply[number.end() :]))
+    alone = follows.fullmatch(plain(reply[number.end() :]))
     return (hour, minute) if known and alone else None
 
 
