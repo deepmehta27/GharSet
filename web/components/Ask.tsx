@@ -58,7 +58,7 @@ function Helpers({ helpers, board, busy, onPick }: Omit<Props, "onAsk" | "onHear
               </small>
               {booking && (
                 <p className="status">
-                  {t.home.confirmed}, {t.when(booking)}
+                  {t.home.coming(t.when(booking))}
                 </p>
               )}
             </div>

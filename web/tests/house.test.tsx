@@ -273,6 +273,8 @@ test("a lost answer never places a second call to the same helper", async () => 
   const { world, house, calls } = await start();
   world.losing = true;
   await calls(0);
+  // A second try for the plan, and one more to see what became of it.
+  await act(() => vi.advanceTimersByTimeAsync(2000));
   expect([house().task, house().error]).toEqual([null, expect.stringContaining("can't reach")]);
   world.losing = false;
   await calls(0);
@@ -291,10 +293,14 @@ test("after a lost answer the next helper waits until that call is stopped", asy
     if (url !== "/api/tasks") throw new TypeError("Failed to fetch");
     return answer;
   });
-  await act(async () => result.current.call(0));
+  const calls = async (index: number) => {
+    await act(async () => result.current.call(index));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+  };
+  await calls(0);
   expect(world.placed).toEqual(["Sunita"]);
 
-  await act(async () => result.current.call(1));
+  await calls(1);
   expect(world.placed).toEqual(["Sunita"]);
 
   vi.stubGlobal("fetch", real);

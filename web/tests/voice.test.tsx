@@ -45,6 +45,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  sound.mute(false);
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -214,6 +215,33 @@ test("an iPhone is told when we play and when we listen", async () => {
   act(() => refused.current.tap());
   await pass();
   expect(audioSession.type).toBe("playback");
+});
+
+test("with our sound off, an iPhone leaves your music alone", async () => {
+  const audioSession = { type: "auto" };
+  fakeMicrophone();
+  Object.assign(navigator, { audioSession });
+  const { result } = renderHook(() => useFlow());
+  act(() => result.current.toggleSound());
+  expect(audioSession.type).toBe("auto");
+  // Every tap unlocks the sound, also with ours off.
+  sound.unlock();
+  expect(audioSession.type).toBe("auto");
+  // The microphone still works, and after it their music comes back.
+  const closed = sound.forMicrophone();
+  expect(audioSession.type).toBe("play-and-record");
+  closed();
+  expect(audioSession.type).toBe("auto");
+  act(() => result.current.toggleSound());
+  expect(audioSession.type).toBe("playback");
+});
+
+test("turning the sound off stops a voice in the middle, and tells the phone at once", () => {
+  const audioSession = { type: "playback" };
+  vi.stubGlobal("navigator", { audioSession });
+  const stop = vi.spyOn(sound, "hush");
+  sound.mute(true);
+  expect([stop.mock.calls.length, audioSession.type]).toEqual([1, "auto"]);
 });
 
 test("it stops listening by itself", async () => {

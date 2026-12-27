@@ -32,6 +32,8 @@ async function start(routes: Record<string, unknown>) {
 
 /** Let everything that is due happen. */
 const pass = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+/** After this we don't try a lost request again. */
+const tried = () => pass(1000);
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -183,6 +185,7 @@ test("a lost answer while approving never places a second call", async () => {
   // Both requests worked, but we only hear "no internet".
   const { backend, flow } = await start({ [`${TASK}/actions call`]: offline, [TASK]: offline });
   await act(() => flow().approve(DETAILS));
+  await tried();
   expect([flow().task, flow().error]).toEqual([null, expect.stringContaining("can't reach")]);
 
   backend.routes["/tasks"] = calling(); // The backend knows this plan and gives the same task.
@@ -190,6 +193,18 @@ test("a lost answer while approving never places a second call", async () => {
   expect(flow().task?.status).toBe("calling");
   expect(new Set(backend.ids).size).toBe(1);
   expect(backend.ids).toHaveLength(2);
+  expect(backend.sent.filter((name) => name.endsWith("actions call"))).toHaveLength(1);
+});
+
+test("tapping again while we wait for the connection never places a second call", async () => {
+  const { backend, flow } = await start({ [`${TASK}/actions call`]: offline, [TASK]: offline });
+  await act(() => flow().approve(DETAILS));
+  await pass(500);
+  expect([flow().busy, flow().error]).toEqual([true, ""]);
+  await act(() => flow().approve(DETAILS));
+  backend.routes[TASK] = calling();
+  await pass(500);
+  expect([flow().task?.status, flow().busy, flow().error]).toEqual(["calling", false, ""]);
   expect(backend.sent.filter((name) => name.endsWith("actions call"))).toHaveLength(1);
 });
 
@@ -205,9 +220,11 @@ test("if only the answer got lost, we look once and carry on", async () => {
 test("changing the plan after a lost answer stops the first call before a new one", async () => {
   const { backend, flow } = await start({ [`${TASK}/actions call`]: offline, [TASK]: offline });
   await act(() => flow().approve(DETAILS));
+  await tried();
 
   // Still offline: we can't be sure, so nobody is called.
   await act(() => flow().approve({ ...DETAILS, arrive_at: "19:00" }));
+  await tried();
   expect(backend.ids).toHaveLength(1);
 
   Object.assign(backend.routes, {
@@ -229,6 +246,7 @@ test("changing the plan after a lost answer stops the first call before a new on
 test("leaving after a lost answer stops the call", async () => {
   const { backend, flow } = await start({ [`${TASK}/actions call`]: offline, [TASK]: offline });
   await act(() => flow().approve(DETAILS));
+  await tried();
   Object.assign(backend.routes, { [TASK]: calling(), [`${TASK}/actions stop`]: stopped() });
   act(() => flow().startAgain());
   await pass();

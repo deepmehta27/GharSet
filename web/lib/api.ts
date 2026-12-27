@@ -112,6 +112,8 @@ export class Problem extends Error {
  * switch between apps, and Safari then fails the request instead of sending it again.
  */
 const TWICE = true;
+/** By then the phone often has its connection back. Right away it would fail in the same way. */
+const MOMENT_MS = 1000;
 
 /**
  * For requests where the backend only has to look something up or write it down. Most take less
@@ -137,7 +139,11 @@ async function send(
     });
   let response: Response;
   try {
-    response = await (twice ? ask().catch(ask) : ask());
+    response = await ask().catch(async (lost) => {
+      if (!twice || signal?.aborted) throw lost;
+      await new Promise((resolve) => setTimeout(resolve, MOMENT_MS));
+      return ask();
+    });
   } catch {
     if (signal?.aborted) throw new Problem(TOO_SLOW);
     throw new Problem("I can't reach GharSet. Check your internet and try again.");

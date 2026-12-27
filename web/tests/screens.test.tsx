@@ -104,7 +104,7 @@ test("everyone of the home is one tap away, the backup last, with who already sa
   const rows = screen.getAllByRole("listitem").map((row) => row.textContent!.replace(/\u00a0/g, " "));
   expect(rows).toEqual([
     "SunitaCook, speaks MarathiCall",
-    "LakshmiMaid, speaks KannadaConfirmed, Tomorrow, 4 PMChange",
+    "LakshmiMaid, speaks KannadaConfirmed, tomorrow, 4 PMChange",
     "RekhaCook, speaks HindiIf Sunita can't comeCall",
   ]);
   const sure = screen.getAllByRole("listitem").map((row) => !!row.querySelector("[data-sure]"));
