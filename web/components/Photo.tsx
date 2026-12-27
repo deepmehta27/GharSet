@@ -8,7 +8,7 @@ interface Props {
 }
 
 /** On a phone this asks if you want to take a photo or pick one. */
-export function PhotoButton({ photo, disabled }: Props) {
+export function PhotoButton({ photo, disabled, onOpen }: Props & { onOpen: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -30,7 +30,10 @@ export function PhotoButton({ photo, disabled }: Props) {
         className="second mic"
         disabled={disabled || photo.reading}
         aria-busy={photo.reading}
-        onClick={() => input.current?.click()}
+        onClick={() => {
+          onOpen();
+          input.current?.click();
+        }}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z" />
@@ -53,7 +56,7 @@ export function PhotoCheck({ photo }: Pick<Props, "photo">) {
         {error ? (
           <p role="alert">{error}</p>
         ) : (
-          <p aria-live="polite">{reading ? "Reading your list twice, to be sure" : "Is this what it says?"}</p>
+          <p aria-live="polite">{reading ? "Reading your list twice, to be sure" : "Is this what it says? If not, change it in the box."}</p>
         )}
         {doubts.length > 0 && (
           <ul className="notes ask-you" role="alert">

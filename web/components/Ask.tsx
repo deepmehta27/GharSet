@@ -35,24 +35,34 @@ interface Props {
 export function Ask({ helpers, busy, onAsk, onHeard }: Props) {
   const [text, setText] = useState("");
   const [speaks, setSpeaks] = useState<Language>();
-  const last = useRef("");
-  // They see what we heard or read before anything happens with it. Speaking again, or another
-  // photo, replaces what we wrote before, but never what they typed.
-  const write = (ours: string, space: string) => {
-    const before = last.current;
-    last.current = ours;
-    setText((now) => {
-      const typed = now.trim();
-      if (isExample(now) || typed === before) return ours;
-      return `${typed}${space}${ours}`.slice(0, MAX_TEXT);
-    });
+  const box = useRef("");
+  const last = useRef({ from: "", before: "", box: "" });
+  const put = (now: string) => {
+    box.current = now;
+    setText(now);
+  };
+  // They see what we heard or read before anything happens with it. Speaking again replaces what
+  // they said before, and another photo replaces the last one. Everything else in the box stays, so
+  // they can also say what is wrong with a list we read.
+  const write = (from: "voice" | "photo", ours: string) => {
+    const now = box.current;
+    const again = from === last.current.from && now === last.current.box;
+    const before = again ? last.current.before : isExample(now) ? "" : now.trim();
+    const line = from === "photo" || before.includes("\n") ? "\n" : " ";
+    put((before ? before + line + ours : ours).slice(0, MAX_TEXT));
+    last.current = { from, before, box: box.current };
   };
   const mic = useMic(hearRequest, ({ text: heard, language }) => {
     onHeard(language);
-    photo.drop();
-    write(heard, " ");
+    // They cleared the list we read, so its photo can go too.
+    if (!photo.reading && isExample(box.current)) photo.drop();
+    write("voice", heard);
   });
-  const photo = usePhoto(({ text: read }) => write(read, "\n"));
+  const photo = usePhoto(({ text: read }) => write("photo", read));
+  /** Don't listen to the room while they look for their list. What they already said still counts. */
+  const stopListening = () => {
+    if (mic.state !== "writing") mic.cancel();
+  };
   const ask = (request: string, language?: Language) => {
     mic.cancel();
     photo.drop();
@@ -61,7 +71,7 @@ export function Ask({ helpers, busy, onAsk, onHeard }: Props) {
   /** Also shows a request in that language, but never in place of their own words. */
   const pick = (language: Language) => {
     const next = speaks === language ? undefined : language;
-    if (isExample(text)) setText(next ? REQUESTS[next] : "");
+    if (isExample(text)) put(next ? REQUESTS[next] : "");
     setSpeaks(next);
   };
   return (
@@ -106,7 +116,7 @@ export function Ask({ helpers, busy, onAsk, onHeard }: Props) {
           maxLength={MAX_TEXT}
           placeholder="In your language, English or a mix"
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => put(event.target.value)}
           onKeyDown={(event) => {
             // While typing Hindi or Marathi, Enter picks the suggested word. Don't send then.
             const picking = event.nativeEvent.isComposing || event.keyCode === 229;
@@ -119,7 +129,7 @@ export function Ask({ helpers, busy, onAsk, onHeard }: Props) {
         <PhotoCheck photo={photo} />
         <div className="speak">
           <Mic mic={mic} disabled={busy} />
-          <PhotoButton photo={photo} disabled={busy} />
+          <PhotoButton photo={photo} disabled={busy} onOpen={stopListening} />
           <button type="submit" className="main" disabled={busy || !text.trim()}>
             {busy ? "Reading it" : "Make a plan"}
           </button>
@@ -142,7 +152,10 @@ export function Ask({ helpers, busy, onAsk, onHeard }: Props) {
           type="button"
           className="list"
           disabled={busy || photo.reading}
-          onClick={() => photo.read(async () => (await fetch(list.src)).blob())}
+          onClick={() => {
+            stopListening();
+            void photo.read(async () => (await fetch(list.src)).blob());
+          }}
         >
           <img src={list.src} alt="" />
           A photo of a handwritten list

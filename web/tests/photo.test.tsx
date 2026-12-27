@@ -11,14 +11,19 @@ import { later, problem } from "./fakes";
 vi.mock("@/lib/photo", () => ({ shrink: vi.fn() }));
 
 // The microphone has its own tests. One tap here hears this at once.
-const microphone = vi.hoisted(() => ({ possible: false, hears: "Rekha 5 baje" }));
+const microphone = vi.hoisted(() => ({
+  possible: false,
+  state: "off",
+  hears: "",
+  cancel: vi.fn(),
+}));
 vi.mock("@/lib/useMic", () => ({
   useMic: (_: unknown, use: (heard: { text: string; language: null }) => void) => ({
-    state: "off",
+    state: microphone.state,
     error: "",
     possible: microphone.possible,
     tap: () => use({ text: microphone.hears, language: null }),
-    cancel: () => {},
+    cancel: microphone.cancel,
   }),
 }));
 
@@ -28,7 +33,7 @@ const read = (text: string, doubts: string[] = []) => () => Response.json({ text
 
 beforeEach(() => {
   let number = 0;
-  microphone.possible = false;
+  Object.assign(microphone, { possible: false, state: "off", hears: "Lakshmi 5 baje" });
   vi.mocked(shrink).mockImplementation(async (photo) => photo as Blob);
   URL.createObjectURL = vi.fn(() => `blob:photo-${++number}`);
   URL.revokeObjectURL = vi.fn();
@@ -89,13 +94,59 @@ test("a photo replaces a sample and the photo before it, but never your own word
   expect(box.value).toBe("two, and Ramesh\nthree");
 });
 
-test("speaking takes the place of the photo", async () => {
+test("what you say about a list goes below it, and the list and the questions stay", async () => {
   microphone.possible = true;
-  const { box, take, tap, picture } = open(read(LIST, ["old"]));
+  const { box, type, take, tap, picture } = open(read(LIST, ["is that 4 or 5?"]), read("two"));
   await take();
   await tap("Speak");
-  expect(box.value).toBe("Rekha 5 baje");
-  expect([picture(), screen.queryByText("old")]).toEqual([undefined, null]);
+  expect(box.value).toBe(`${LIST}\nLakshmi 5 baje`);
+  expect(picture()).toBe("blob:photo-1");
+  screen.getByText("is that 4 or 5?");
+  // Saying it again corrects what you said, not the list.
+  microphone.hears = "Lakshmi 4 baje";
+  await tap("Speak");
+  expect(box.value).toBe(`${LIST}\nLakshmi 4 baje`);
+  // They start over without the list.
+  type("");
+  await tap("Speak");
+  expect(box.value).toBe("Lakshmi 4 baje");
+  expect(picture()).toBeUndefined();
+  await take();
+  expect(box.value).toBe("Lakshmi 4 baje\ntwo");
+});
+
+test("speaking while a photo is being read loses neither of them", async () => {
+  microphone.possible = true;
+  const answer = later<Response>();
+  const { box, take, tap } = open(answer.wait);
+  await take();
+  await tap("Speak");
+  expect(box.value).toBe("Lakshmi 5 baje");
+  await act(async () => answer.finish(Response.json({ text: LIST, doubts: ["is that 4 or 5?"] })));
+  expect(box.value).toBe(`Lakshmi 5 baje\n${LIST}`);
+  screen.getByText("is that 4 or 5?");
+});
+
+test.each(["Photo", "A photo of a handwritten list"])(
+  "tapping “%s” turns the microphone off, but keeps what is being written down",
+  async (name) => {
+    for (const [state, times] of [["listening", 1], ["writing", 0]] as const) {
+      Object.assign(microphone, { possible: true, state });
+      microphone.cancel.mockClear();
+      const { tap, unmount } = open(read(LIST));
+      await tap(name);
+      expect(microphone.cancel).toHaveBeenCalledTimes(times);
+      unmount();
+    }
+  },
+);
+
+test("the Photo button opens what the phone has for photos", async () => {
+  const click = vi.spyOn(HTMLInputElement.prototype, "click");
+  const { tap } = open();
+  await tap("Photo");
+  expect(click).toHaveBeenCalledOnce();
+  click.mockRestore();
 });
 
 test("while a photo is being read, the button says so", async () => {
@@ -107,7 +158,7 @@ test("while a photo is being read, the button says so", async () => {
   screen.getByText("Reading your list twice, to be sure");
   await act(async () => answer.finish(Response.json({ text: LIST, doubts: [] })));
   screen.getByRole("button", { name: "Photo" });
-  screen.getByText("Is this what it says?");
+  screen.getByText("Is this what it says? If not, change it in the box.");
   expect(box.value).toBe(LIST);
 });
 
