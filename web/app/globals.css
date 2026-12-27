@@ -870,6 +870,31 @@ h2 {
 }
 
 /* House */
+.soon {
+  padding: 14px 20px;
+}
+
+.soon h2 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+  color: var(--grey);
+}
+
+.soon ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.soon li {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 3px 0;
+  font-size: 1.15rem;
+}
+
 .people {
   margin: 0;
   padding: 4px 20px;

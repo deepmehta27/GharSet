@@ -40,7 +40,8 @@ a car for the driver.
 - **Hindi or English.** The screens start in the language of your phone. If you speak Hindi or
   English, they follow you. The button at the top changes them by hand, and that choice stays.
 - **Who comes tomorrow?** Everyone who really said yes stays on the first screen, with the time, until
-  the day is over. Their light in the house stays on too.
+  the day is over. Their light in the house stays on too. Whoever comes today or tomorrow is also
+  on a card at the top.
 
 ## 10 languages for the calls
 
@@ -232,7 +233,7 @@ flowchart LR
 | Write down a spoken reply, and your own spoken yes | Saaras, `saaras:v4` |
 | Judge if they really agreed | `sarvam-prism` |
 | Read the day and time in the reply | `sarvam-105b` |
-| Show the reply in English | Mayura, `mayura:v1` |
+| Show what the reply means, in English or Hindi | Mayura, `mayura:v1` |
 | Real phone calls | Voice Agents, not built yet |
 
 | Where | What |
@@ -298,8 +299,8 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
   Then GharSet offers the backup and you don't see the other day.
 - No native speaker has checked our lines in any of the 10 languages yet, for the calls, the results or
   the Hindi screens. If something sounds odd in yours, please open an issue.
-- The screens are only in Hindi and English. The meaning of a reply is always in English, and the
-  numbers behind "How I checked" only show on the English screens.
+- The screens are only in Hindi and English. The numbers behind "How I checked" only show on the
+  English screens.
 - Photos were only tried on four lists that we made with handwriting fonts, not on real handwriting
   yet. If both models misread something in the same way, GharSet can't notice, so please check the text.
 - A correction that you say below a list doesn't change the list. You get a plan for both times, or

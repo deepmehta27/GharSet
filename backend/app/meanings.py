@@ -18,6 +18,14 @@ class Vague:
     see: str
     see_en: str
 
+    @property
+    def yes_hi(self) -> str:
+        return "ठीक है" if self.yes_en == "OK" else "हां"
+
+    @property
+    def see_hi(self) -> str:
+        return "देखना पड़ेगा" if self.see_en == "I'll see" else "देखते हैं"
+
 
 VAGUE = [
     # Hindi
@@ -46,17 +54,20 @@ def _again(yes: str) -> str:
     return yes if yes == "OK" else yes.lower()
 
 
-def _known() -> dict[str, str]:
+def _known() -> dict[str, dict[str, str]]:
     known = {}
     for vague in VAGUE:
         yeses = [plain(word) for word in vague.yes.split(",")]
         sees = [plain(word) for word in vague.see.split(",")]
         for see in sees:
-            known.setdefault(see, f"{vague.see_en[0].upper()}{vague.see_en[1:]}.")
+            first = f"{vague.see_en[0].upper()}{vague.see_en[1:]}."
+            known.setdefault(see, {"en": first, "hi": f"{vague.see_hi}।"})
             for yes in yeses:
-                known.setdefault(f"{yes} {see}", f"{vague.yes_en}, {vague.see_en}.")
+                both = {"en": f"{vague.yes_en}, {vague.see_en}."}
+                known.setdefault(f"{yes} {see}", both | {"hi": f"{vague.yes_hi}, {vague.see_hi}।"})
         for yes in yeses:
-            known.setdefault(f"{yes} {yes}", f"{vague.yes_en}, {_again(vague.yes_en)}.")
+            twice = {"en": f"{vague.yes_en}, {_again(vague.yes_en)}."}
+            known.setdefault(f"{yes} {yes}", twice | {"hi": f"{vague.yes_hi}, {vague.yes_hi}।"})
     return known
 
 
@@ -164,14 +175,21 @@ _HINDI_WORKS = re.compile(
 )
 
 
-def our_meaning(reply: str) -> str | None:
+def our_meaning(reply: str, language: str = "en") -> str | None:
+    """In English, or in Hindi with "hi"."""
+    hindi = language == "hi"
     if offer := _OFFER.fullmatch(reply.strip().casefold()):
+        if hindi:
+            return f"{offer[1]} बजे नहीं, {offer[2]} बजे आना होगा।"
         return f"Not at {offer[1]}. I'll come at {offer[2]}."
     if yes := _MARATHI_YES.fullmatch(reply.strip().casefold()):
         clock = ":".join(f"{int(part):0{size}}" for part, size in zip(yes[1].split(":"), (1, 2)))
         if yes["works"]:
-            return f"Yes, {clock} works for me."
+            return f"हां, {clock} बजे चलेगा।" if hindi else f"Yes, {clock} works for me."
+        if hindi:
+            return f"हां, {'हो सका तो ' if yes['if'] else ''}{clock} बजे आना होगा।"
         return f"Yes, I'll come at {clock}{' if I can manage' if yes['if'] else ''}."
     if works := _HINDI_WORKS.fullmatch(reply.strip().casefold()):
-        return f"{works[1]} works for me."
-    return _KNOWN.get(plain(reply))
+        return f"{works[1]} बजे चलेगा।" if hindi else f"{works[1]} works for me."
+    known = _KNOWN.get(plain(reply))
+    return known[language] if known else None

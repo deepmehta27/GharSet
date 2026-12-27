@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { Ask } from "@/components/Ask";
@@ -9,6 +9,7 @@ import { OnCall } from "@/components/OnCall";
 import { Result } from "@/components/Result";
 import { sceneFor } from "@/lib/scene";
 import type { Plan } from "@/lib/api";
+import { TALK, TalkProvider } from "@/lib/talk";
 import { dayFromToday, LANGUAGES, OWN_NAMES, REQUESTS, sampleReplies } from "@/lib/words";
 
 import { call, calling, PLAN, SUNITA, task, verdict } from "./fakes";
@@ -101,16 +102,56 @@ test("everyone of the home is one tap away, the backup last, with who already sa
   const maid = { ...SUNITA, id: "h3", name: "Lakshmi", role: "maid", language: "Kannada" };
   const board = { h3: { day: dayFromToday(1), time: "16:00:00" } };
   render(<Ask {...first} helpers={[SUNITA, REKHA, maid]} board={board} onPick={pick} />);
-  const rows = screen.getAllByRole("listitem").map((row) => row.textContent!.replace(/\u00a0/g, " "));
+  const people = () =>
+    within(screen.getByRole("list", { name: "Your helpers" })).getAllByRole("listitem");
+  const rows = people().map((row) => row.textContent!.replace(/\u00a0/g, " "));
   expect(rows).toEqual([
     "SunitaCook, speaks MarathiCall",
     "LakshmiMaid, speaks KannadaConfirmed, tomorrow, 4 PMChange",
     "RekhaCook, speaks HindiIf Sunita can't comeCall",
   ]);
-  const sure = screen.getAllByRole("listitem").map((row) => !!row.querySelector("[data-sure]"));
+  const sure = people().map((row) => !!row.querySelector("[data-sure]"));
   expect(sure).toEqual([false, true, false]);
   fireEvent.click(screen.getByRole("button", { name: "Change Lakshmi" }));
   expect(pick).toHaveBeenCalledExactlyOnceWith(maid);
+});
+
+test("who comes today or tomorrow is at the top, the soonest first", () => {
+  const board = {
+    h1: { day: dayFromToday(1), time: "18:00:00" },
+    h2: { day: dayFromToday(0), time: "20:00:00" },
+  };
+  const { rerender } = render(<Ask {...first} helpers={[SUNITA, REKHA]} board={board} />);
+  const soon = () => screen.queryByRole("region", { name: "Coming soon" });
+  const rows = within(soon()!).getAllByRole("listitem");
+  expect(rows.map((row) => row.textContent!.replace(/\u00a0/g, " "))).toEqual([
+    "RekhaToday, 8 PM",
+    "SunitaTomorrow, 6 PM",
+  ]);
+  // Further off, it is only next to their name.
+  rerender(<Ask {...first} board={{ h1: { day: dayFromToday(3), time: "18:00:00" } }} />);
+  expect(soon()).toBeNull();
+});
+
+test("a Hindi screen says what the reply means in Hindi, if we have it", () => {
+  const shown = (changes: Parameters<typeof call>[0], screenLanguage: "English" | "Hindi") => {
+    const calls = [call({ reply: "हो, बघते", reply_en: "Yes, I'll see.", ...changes })];
+    const { container, unmount } = render(
+      <TalkProvider value={TALK[screenLanguage]}>
+        <Result {...results} task={task({ status: "needs_decision", calls })} />
+      </TalkProvider>,
+    );
+    const meaning = container.querySelector(".meaning");
+    const found = meaning && [meaning.getAttribute("lang"), meaning.textContent];
+    unmount();
+    return found;
+  };
+  const both = { reply_hi: "हां, देखना पड़ेगा।" };
+  expect(shown(both, "Hindi")).toEqual(["hi", "हां, देखना पड़ेगा।"]);
+  expect(shown(both, "English")).toEqual(["en", "Yes, I'll see."]);
+  expect(shown({}, "Hindi")).toEqual(["en", "Yes, I'll see."]);
+  // They spoke Hindi, so there is nothing to explain.
+  expect(shown({ reply_hi: "हो, बघते" }, "Hindi")).toBeNull();
 });
 
 test("while we start a call, the button says so", () => {

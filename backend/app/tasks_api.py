@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import date, datetime, time, timedelta
 from typing import Annotated
@@ -13,7 +13,7 @@ from psycopg import Error
 from pydantic import BaseModel, Field, field_validator
 
 from app.config import Settings, get_settings
-from app.demo import saved_verdict, scripted_reply
+from app.demo import saved_verdict, scripted_meaning_hi, scripted_reply
 from app.household import DEMO_HELPERS, DEMO_HOUSEHOLD, DEMO_OWNER, Helper, Language
 from app.limits import Limits, get_limits, get_store, limit_changes
 from app.meanings import our_meaning
@@ -115,7 +115,7 @@ async def read_task(task_id: str, store: StoreDep, now: Now) -> Task:
     for call in task.calls:
         if call.replied_at and not call.ended_at and not is_judging(call, now):
             # Nobody is judging this reply any more, so the web app can stop waiting for it.
-            call.reply = call.reply_en = call.replied_at = None
+            call.reply = call.reply_en = call.reply_hi = call.replied_at = None
     return task
 
 
@@ -153,31 +153,41 @@ async def simulate_call(
             return task
         if body.result == CallResult.CONNECTED:
             call.reply, call.reply_en, call.replied_at = body.reply, None, now
+            call.reply_hi, call.translated_hi = None, False
             if body.reply is None:
                 call.reply, call.reply_en = scripted_reply(call.helper, call.planned_for)
+                call.reply_hi = scripted_meaning_hi(call.helper, call.planned_for)
 
     if body.result != CallResult.CONNECTED:
         return await record_result(store, task_id, call, body.result, None, now)
 
     if body.reply:
         call.reply_en = our_meaning(body.reply)
-    verdict = meaning = None
+        call.reply_hi = our_meaning(body.reply, "hi")
+    verdict = meaning = meaning_hi = None
     try:
         await limits.one_live_request()
         async with still_here(store, task_id, call_id):
             if body.reply and not call.reply_en:
                 meaning = asyncio.create_task(in_english(sarvam, limits, body.reply))
+            if body.reply and not call.reply_hi:
+                meaning_hi = asyncio.create_task(in_hindi(sarvam, limits, body.reply))
             verdict = await judge_in_time(sarvam, call, now.date(), said_before)
             if meaning:
                 call.reply_en = await meaning
                 call.translated = bool(call.reply_en)
+            if meaning_hi:
+                call.reply_hi = await meaning_hi
+                # Unchanged means they spoke Hindi, so nothing was translated.
+                call.translated_hi = call.reply_hi not in (None, body.reply)
     except SarvamError:
         if body.reply is not None:
             raise
         verdict = saved_verdict(call.helper, call.planned_for, now.date())
     finally:
-        if meaning:
-            meaning.cancel()
+        for task in (meaning, meaning_hi):
+            if task:
+                task.cancel()
         if verdict is None:
             await give_reply_back(store, task_id, call_id)
     return await record_result(store, task_id, call, CallResult.CONNECTED, verdict, now)
@@ -219,17 +229,28 @@ async def judge_in_time(sarvam: Sarvam, call: Call, today: date, said_before: bo
 
 async def in_english(sarvam: Sarvam, limits: Limits, reply: str) -> str | None:
     """For the user, who may not know the helper's language. Nice to have, so it never fails."""
+    english = await translated(sarvam.in_english, limits, reply)
+    return english if english and english.casefold() != reply.casefold() else None
+
+
+async def in_hindi(sarvam: Sarvam, limits: Limits, reply: str) -> str | None:
+    """The same for the Hindi screens. A reply that already is Hindi comes back unchanged."""
+    return await translated(sarvam.in_hindi, limits, reply)
+
+
+async def translated(
+    translate: Callable[[str], Awaitable[str]], limits: Limits, reply: str
+) -> str | None:
     try:
         async with asyncio.timeout(TRANSLATE_SECONDS):
             await limits.spend_on_voice(len(reply) * RUPEES_PER_CHARACTER)
-            english = await sarvam.in_english(reply)
+            return await translate(reply) or None
     except (SarvamError, TimeoutError):
         return None
     except Exception as error:  # noqa: BLE001
         # Whatever it is, it must not cost them the verdict.
         log.warning("Could not translate a reply: %s", type(error).__name__)
         return None
-    return english if english.casefold() != reply.casefold() else None
 
 
 async def give_reply_back(store: Store, task_id: str, call_id: str) -> None:
@@ -237,7 +258,7 @@ async def give_reply_back(store: Store, task_id: str, call_id: str) -> None:
     async with store.change(task_id) as task:
         call = find_call(task, call_id)
         if not call.ended_at:
-            call.reply = call.reply_en = call.replied_at = None
+            call.reply = call.reply_en = call.reply_hi = call.replied_at = None
 
 
 async def record_result(
@@ -261,6 +282,8 @@ async def record_result(
         kept = find_call(task, call.id)
         if call.reply_en and not kept.reply_en:
             kept.reply_en, kept.translated = call.reply_en, call.translated
+        if call.reply_hi and not kept.reply_hi:
+            kept.reply_hi, kept.translated_hi = call.reply_hi, call.translated_hi
     return task
 
 

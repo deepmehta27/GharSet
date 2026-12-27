@@ -372,6 +372,35 @@ def test_an_answer_with_more_in_it_is_translated():
     assert our_meaning("Haan, dekhti hoon, 6 baje aaungi") is None
 
 
+def test_a_translated_reply_also_comes_in_hindi(client, live):
+    sent = live(english="नहीं, कल नहीं।")
+    reply = client.post(f"{call(client)}/simulate", json={"reply": "Udya nahi"}).json()["calls"][0]
+    assert (reply["reply_hi"], reply["translated_hi"]) == ("नहीं, कल नहीं।", True)
+    assert sorted(each["target_language_code"] for each in sent) == ["en-IN", "hi-IN"]
+
+
+def test_a_hindi_reply_is_not_called_a_translation(client, live):
+    live(english="नहीं")
+    reply = client.post(f"{call(client)}/simulate", json={"reply": "नहीं"}).json()["calls"][0]
+    assert (reply["reply_hi"], reply["translated_hi"]) == ("नहीं", False)
+
+
+@pytest.mark.parametrize(
+    ("said", "meaning"),
+    [
+        ("हो, बघते।", "हां, देखना पड़ेगा।"),
+        ("சரி, பார்க்கலாம்", "ठीक है, देखते हैं।"),
+        ("हो हो", "हां, हां।"),
+        ("6 nahi, 7 vajta yete", "6 बजे नहीं, 7 बजे आना होगा।"),
+        ("हो, मला 6 वाजता चालेल।", "हां, 6 बजे चलेगा।"),
+    ],
+)
+def test_our_own_hindi_meaning_needs_no_translation(client, live, said, meaning):
+    sent = live(english="हां, आऊंगी।")
+    reply = client.post(f"{call(client)}/simulate", json={"reply": said}).json()["calls"][0]
+    assert (reply["reply_hi"], reply["translated_hi"], sent) == (meaning, False, [])
+
+
 def test_english_is_not_translated_into_english(client, live):
     live(english="no")
     reply = client.post(f"{call(client)}/simulate", json={"reply": "No"}).json()["calls"][0]
@@ -382,6 +411,7 @@ def test_our_own_meaning_is_not_called_a_translation(client, live):
     sent = live(english="Something else")
     reply = client.post(f"{call(client)}/simulate", json={}).json()["calls"][0]
     assert reply["reply_en"].startswith("No, I have to go")
+    assert reply["reply_hi"].startswith("नहीं, मुझे गांव")
     assert (reply["translated"], sent) == (False, [])
 
 

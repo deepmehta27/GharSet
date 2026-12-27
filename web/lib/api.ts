@@ -50,6 +50,9 @@ export interface Call {
   reply_en: string | null;
   /** Sarvam wrote `reply_en`. */
   translated: boolean;
+  /** The same in Hindi. Not there on calls made before we added it. */
+  reply_hi?: string | null;
+  translated_hi?: boolean;
   result: "connected" | "no_answer" | "busy" | "failed" | null;
   verdict: Verdict | null;
 }

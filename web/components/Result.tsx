@@ -2,7 +2,7 @@ import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
 import { type Action, type Call, hearAnswer, type Task } from "@/lib/api";
-import { callTitle, useTalk } from "@/lib/talk";
+import { callTitle, meaningOf, useTalk } from "@/lib/talk";
 import { useMic } from "@/lib/useMic";
 import { accepted, CHECKS, keepTimes, OWN_NAMES, passed } from "@/lib/words";
 
@@ -92,6 +92,7 @@ export function Result(props: Props) {
     mic.cancel();
   };
   const call = task.calls.at(-1);
+  const meaning = call && meaningOf(call, t.lang);
   const agreed = accepted(task);
   const earlier = task.calls.slice(0, -1);
   const headline = t.headline(task);
@@ -172,10 +173,10 @@ export function Result(props: Props) {
           data-outcome={agreed ? "confirmed" : (call.verdict?.outcome ?? "none")}
         >
           {call.reply && <blockquote>“{call.reply}”</blockquote>}
-          {call.reply_en && (
-            <p className="meaning" lang="en">
-              {call.reply_en}
-              {call.translated && <small> {t.result.translated}</small>}
+          {meaning && (
+            <p className="meaning" lang={meaning.lang}>
+              {meaning.text}
+              {meaning.translated && <small> {t.result.translated}</small>}
             </p>
           )}
           <h2>{agreed ? t.result.both : callTitle(call, t)}</h2>

@@ -54,7 +54,9 @@ def main(site: str) -> None:
         except (urllib.error.URLError, TimeoutError, KeyError, TypeError) as error:
             got, reason = "error", str(error)
         results.append(row | {"number": number, "got": got, "reason": reason})
-        print(number, row["language"], f"expected={row['expected']} got={got} | {reason}", flush=True)
+        print(
+            number, row["language"], f"expected={row['expected']} got={got} | {reason}", flush=True
+        )
         time.sleep(PAUSE_SECONDS)
     run = {"site": site, "run_at": now.isoformat(timespec="minutes"), "results": results}
     (EVALS / "results_test.json").write_text(json.dumps(run, ensure_ascii=False, indent=1) + "\n")

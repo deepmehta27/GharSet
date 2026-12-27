@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { type Call, hearReply, type Task } from "@/lib/api";
 import type { CallMoment } from "@/lib/scene";
-import { useTalk } from "@/lib/talk";
+import { meaningOf, useTalk } from "@/lib/talk";
 import { useMic } from "@/lib/useMic";
 import { sampleReplies } from "@/lib/words";
 
@@ -99,7 +99,7 @@ export function OnCall({ task, moment, yourTurn, saying, busy, onAnswer, onStop 
         <Face helper={call.helper} big live />
         <p className="eyebrow">{t.call.says(name)}</p>
         <Spoken text={saying.reply ?? ""} />
-        <p className="lead">{saying.reply_en}</p>
+        <p className="lead">{meaningOf(saying, t.lang)?.text}</p>
         <button type="button" className="quiet" onClick={onStop}>
           {t.call.stopHere}
         </button>

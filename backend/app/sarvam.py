@@ -227,13 +227,19 @@ class Sarvam:
         return response.choices[0].message.content or ""
 
     async def in_english(self, text: str) -> str:
+        return await self._translate(text, "en-IN")
+
+    async def in_hindi(self, text: str) -> str:
+        return await self._translate(text, "hi-IN")
+
+    async def _translate(self, text: str, target: str) -> str:
         self._need_key()
         try:
             response = await self._client.text.translate(
                 model=TRANSLATION_MODEL,
                 input=text,
                 source_language_code="auto",
-                target_language_code="en-IN",
+                target_language_code=target,
                 mode="modern-colloquial",
                 request_options=REQUEST_OPTIONS,
             )
