@@ -31,6 +31,20 @@ the first screen, and you get a request in it to try. GharSet then calls the hel
 you answer in it, by voice or by typing, and you see the answer in English. You can still change the
 language of every call before you approve it. A backup is called in their own.
 
+## A photo of the list on your fridge
+
+Many homes already have a handwritten list. Tap **Photo**, and GharSet writes it into the request box,
+next to your photo, for you to check. Nothing is planned or called from a photo until you say so.
+
+A 4 that is read as a 5 sends the cook at the wrong hour, and nobody would notice. So two models that
+work in different ways read every photo: Document AI, and Gemma 4 on Sarvam's Token Factory. Plain
+code compares all the numbers, and where they differ GharSet asks you:
+
+> "लक्ष्मी - 4 बजे, सफाई": is that 4 or 5?
+
+That happened in our own test: Gemma 4 read this 4 as a 5, and Document AI got it right. If only one
+of them can read your photo, GharSet says that too.
+
 ## It answers in your language too
 
 Ask for dinner in Tamil, and GharSet tells you in Tamil how each call went: a yes, a no, another
@@ -138,6 +152,7 @@ flowchart LR
 | Step | Sarvam service |
 | --- | --- |
 | Write down what you ask for, with your helpers' names spelled right, and notice your language | Dictate |
+| Read a photo of a handwritten list | Document AI, and `gemma4` on Token Factory to check it |
 | Turn your sentence into a plan for each helper | `sarvam-105b` |
 | Speak as the caller and the helpers in 10 languages, and tell you the result in yours | Bulbul, `bulbul:v4-flash` |
 | Write down a spoken reply | Saaras, `saaras:v4` |
@@ -151,6 +166,7 @@ flowchart LR
 | [backend/app/task.py](backend/app/task.py) | The call flow and every rule about calling people. No model or network code, so every path is tested |
 | [backend/app/verdict.py](backend/app/verdict.py) | Is it really a yes? |
 | [backend/app/plan.py](backend/app/plan.py) | One sentence to a plan for each helper |
+| [backend/app/photo.py](backend/app/photo.py) | A photo of a list to text, and what you should check |
 | [backend/app/results.py](backend/app/results.py) | What you hear after a call, in every language |
 | [backend/app/voice.py](backend/app/voice.py) | Who sounds like what, and the saved voices |
 | [backend/app/store.py](backend/app/store.py) | Tasks in Postgres, or in memory |
@@ -179,15 +195,19 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 - With a database, simulated tasks are deleted after 7 days. If nobody has used the app for a while,
   that happens when it next wakes up. Without a database, they are gone after a restart.
 - Only our own scripts run in the page, and other websites can't frame it or send requests to it.
-- Voice and translation have their own daily limit in rupees. After that you can still type.
+- Voice and translation have their own daily limit in rupees, and photos have one too. After that you
+  can still type.
 - Nobody can make the app say their own words. It only speaks the lines of the call and
   our own sentences about how it went.
 - In a call the microphone opens by itself after the question. The first time, your browser asks if
   that is OK. If you say no, you can type, and it doesn't ask by itself again until you reload the
   page. It closes when you stop talking or start typing. If nobody talks, nothing is sent. With the
   sound off it never opens by itself.
-- Requests, replies and recordings are sent to Sarvam. We don't keep recordings. Please don't share
-  real phone numbers or private things.
+- Your browser makes a photo smaller before it is sent. That also removes the place where it was
+  taken.
+- Requests, replies, recordings and photos are sent to Sarvam. We don't keep recordings or photos.
+  Sarvam's Document AI keeps a photo for up to 8 days. Please don't share real phone numbers or
+  private things.
 
 ## Limits
 
@@ -200,6 +220,8 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
   Then GharSet offers the backup and you don't see the other day.
 - No native speaker has checked our lines in any of the 10 languages yet, for the calls or for the
   results. If something sounds odd in yours, please open an issue.
+- Photos were only tried on four lists that we made with handwriting fonts, not on real handwriting
+  yet. If both models misread a number in the same way, GharSet can't notice, so please check the text.
 - Bengali, Gujarati and Punjabi have few voices, so there the caller is a man.
 
 ## Connect a database
