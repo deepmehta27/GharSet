@@ -5,6 +5,8 @@ interface Props {
   jobs: Job[];
   notes: string[];
   busy: boolean;
+  /** Who we are starting a call to. */
+  calling: number | null;
   onCall: (index: number) => void;
   onOpen: (index: number) => void;
   onStartAgain: () => void;
@@ -31,11 +33,12 @@ export function howFar(jobs: Job[]): [string, string] {
 interface PersonProps {
   job: Job;
   busy: boolean;
+  calling: boolean;
   onCall: () => void;
   onOpen: () => void;
 }
 
-function Person({ job, busy, onCall, onOpen }: PersonProps) {
+function Person({ job, busy, calling, onCall, onOpen }: PersonProps) {
   const { plan, task } = job;
   const helper = whoFor(job);
   const day = task?.day ?? plan.day;
@@ -76,8 +79,14 @@ function Person({ job, busy, onCall, onOpen }: PersonProps) {
       </div>
       <div className="do">
         {!task && ready && (
-          <button type="button" className="main" disabled={busy} onClick={onCall}>
-            Call {name}
+          <button
+            type="button"
+            className="main"
+            disabled={busy}
+            aria-busy={calling}
+            onClick={onCall}
+          >
+            {calling ? "Calling" : "Call"} {name}
           </button>
         )}
         <button
@@ -94,7 +103,8 @@ function Person({ job, busy, onCall, onOpen }: PersonProps) {
   );
 }
 
-export function House({ jobs, notes, busy, onCall, onOpen, onStartAgain }: Props) {
+export function House(props: Props) {
+  const { jobs, notes, busy, calling, onCall, onOpen, onStartAgain } = props;
   const ready = jobs.every(isDone);
   const [headline, more] = howFar(jobs);
   return (
@@ -115,6 +125,7 @@ export function House({ jobs, notes, busy, onCall, onOpen, onStartAgain }: Props
             key={index}
             job={job}
             busy={busy}
+            calling={calling === index}
             onCall={() => onCall(index)}
             onOpen={() => onOpen(index)}
           />

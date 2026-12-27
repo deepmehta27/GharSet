@@ -7,7 +7,7 @@ import type { Helper, Plan, Task } from "@/lib/api";
 import { sceneFor, toneFor } from "@/lib/scene";
 import { draftOf, type Job, useHouse } from "@/lib/useHouse";
 
-import { call, PLAN, problem, SUNITA, task, verdict } from "./fakes";
+import { call, later, PLAN, problem, SUNITA, task, verdict } from "./fakes";
 
 const person = (id: string, name: string, role: string): Helper => ({
   ...SUNITA,
@@ -44,6 +44,8 @@ function backend(plans: Plan[], notes: string[] = []) {
     losing: false,
     /** Wait for this before answering a reply. */
     judging: Promise.resolve(),
+    /** The same, before a call is started. */
+    starting: Promise.resolve(),
   };
 
   function change(old: Task, changes: Partial<Task>) {
@@ -94,6 +96,7 @@ function backend(plans: Plan[], notes: string[] = []) {
     if (path === "/helpers") return HELPERS;
     if (path === "/plans") return { jobs: plans, notes, language: "Hindi" };
     if (path === "/tasks") {
+      await world.starting;
       const helper = HELPERS.find((item) => item.id === body.helper_id)!;
       const { id, day, arrive_at, occasion, people } = body;
       if (!tasks.has(id)) tasks.set(id, task({ id, helper, day, arrive_at, occasion, people }));
@@ -333,6 +336,31 @@ test("a time that has passed stays a question until the day or time changes", as
   expect(await change({ day: "2026-12-28" })).toEqual([]);
 });
 
+test("everyone in the request is called in the language that was picked", async () => {
+  const { house } = await start();
+  await act(() => house().ask("everyone", "Tamil"));
+  expect(house().jobs.map((job) => draftOf(job.plan).language)).toEqual(Array(3).fill("Tamil"));
+
+  const one = await start([planFor(SUNITA)]);
+  await act(() => one.house().ask("Sunita", "Odia"));
+  expect(one.house().plan?.helper).toEqual({ ...SUNITA, language: "Odia" });
+});
+
+test("the list says who is being called, until the call is there", async () => {
+  const { world, house } = await start();
+  expect(house().calling).toBeNull();
+  const starting = later<void>();
+  world.starting = starting.wait();
+  act(() => house().call(1));
+  expect(house().calling).toBe(1);
+  render(<House {...house()} onCall={vi.fn()} onOpen={vi.fn()} onStartAgain={vi.fn()} />);
+  screen.getByRole("button", { name: "Calling Lakshmi", busy: true });
+  screen.getByRole("button", { name: "Call Ramesh", busy: false });
+
+  await act(async () => starting.finish());
+  expect([house().task?.status, house().calling]).toEqual(["calling", null]);
+});
+
 test("a change to a plan that was stopped makes it a new plan", async () => {
   const { house, calls, back } = await start();
   await calls(0);
@@ -361,7 +389,7 @@ test("the list only offers a call when nothing is missing", () => {
     { plan: planFor(REKHA, { questions: ["That time has already passed."] }), task: null },
   ];
   const onCall = vi.fn();
-  const props = { onOpen: vi.fn(), onStartAgain: vi.fn(), busy: false };
+  const props = { onOpen: vi.fn(), onStartAgain: vi.fn(), busy: false, calling: null };
   render(<House jobs={jobs} notes={["Look here"]} onCall={onCall} {...props} />);
   const names = screen
     .getAllByRole("button")

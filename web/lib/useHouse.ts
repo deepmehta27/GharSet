@@ -78,15 +78,21 @@ export function useHouse() {
     index === open && flow.task ? { ...job, task: flow.task } : job,
   );
   const isHouse = jobs.length > 1;
+  // Who is about to be called, straight from the list, until we hear back.
+  const calling = flow.busy && !flow.task && !flow.plan ? open : null;
 
-  const ask = (text: string) =>
+  /** Without `speaks`, every helper is called in the language from their own details. */
+  const ask = (text: string, speaks?: string) =>
     flow.ask(text, (plans) => {
-      const only = plans.jobs.length === 1;
-      setJobs(plans.jobs.map((plan) => ({ plan, task: null })));
+      const asked = plans.jobs.map((plan) =>
+        speaks && plan.helper ? { ...plan, helper: { ...plan.helper, language: speaks } } : plan,
+      );
+      const only = asked.length === 1;
+      setJobs(asked.map((plan) => ({ plan, task: null })));
       setNotes(plans.notes);
       listener.typed(plans.language);
       setOpen(only ? 0 : null);
-      const [first] = plans.jobs;
+      const [first] = asked;
       if (only) flow.open({ ...first, assumptions: [...first.assumptions, ...plans.notes] });
     });
 
@@ -142,5 +148,5 @@ export function useHouse() {
     setOpen(null);
   }
 
-  return { ...flow, listener, jobs, notes, isHouse, ask, show, call, approve, back, startAgain };
+  return { ...flow, listener, jobs, notes, isHouse, calling, ask, show, call, approve, back, startAgain };
 }

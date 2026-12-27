@@ -130,8 +130,10 @@ export function CheckPlan({ plan, helpers, busy, onApprove, onStartAgain, onBack
             onChange={(event) => setPeople(event.target.value)}
           />
         </label>
-        <button type="submit" className="main wide" disabled={busy || !ready}>
-          {helper ? `Call ${helper.name} in ${language}` : "Choose who to call"}
+        <button type="submit" className="main wide" disabled={busy || !ready} aria-busy={busy}>
+          {helper
+            ? `${busy ? "Calling" : "Call"} ${helper.name} in ${language}`
+            : "Choose who to call"}
         </button>
       </form>
       {plan.assumptions.length > 0 && (

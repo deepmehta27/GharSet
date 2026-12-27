@@ -74,6 +74,7 @@ export function App() {
                   jobs={jobs}
                   notes={flow.notes}
                   busy={busy}
+                  calling={flow.calling}
                   onCall={flow.call}
                   onOpen={flow.show}
                   onStartAgain={flow.startAgain}

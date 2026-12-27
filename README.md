@@ -26,9 +26,10 @@ Built for the Sarvam Year-End Hackathon, Stop Procrastinating track.
 
 ## 10 languages
 
-Hindi, Marathi, Kannada, Tamil, Telugu, Bengali, Gujarati, Malayalam, Punjabi and Odia. Before you
-approve a call, pick what the helper speaks. GharSet asks in that language, you answer in it, by
-voice or by typing, and you see the answer in English.
+Hindi, Marathi, Kannada, Tamil, Telugu, Bengali, Gujarati, Malayalam, Punjabi and Odia. Tap one on
+the first screen, and you get a request in it to try. GharSet then calls the helper in that language,
+you answer in it, by voice or by typing, and you see the answer in English. You can still change the
+language of every call before you approve it. A backup is called in their own.
 
 ## It answers in your language too
 

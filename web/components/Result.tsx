@@ -1,4 +1,5 @@
 import { motion } from "motion/react";
+import { useState } from "react";
 
 import type { Action, Call, Task } from "@/lib/api";
 import {
@@ -62,6 +63,7 @@ function Checks({ call, agreed }: { call: Call; agreed: boolean }) {
 
 export function Result(props: Props) {
   const { task, language, onLanguage, busy, onPress, onStartAgain, onBack } = props;
+  const [pressed, setPressed] = useState<Action>();
   const call = task.calls.at(-1);
   const agreed = accepted(task);
   const earlier = task.calls.slice(0, -1);
@@ -99,9 +101,13 @@ export function Result(props: Props) {
             type="button"
             className={index === 0 ? "main" : action === "stop" ? "quiet" : "second"}
             disabled={busy}
-            onClick={() => onPress(action)}
+            aria-busy={busy && pressed === action}
+            onClick={() => {
+              setPressed(action);
+              onPress(action);
+            }}
           >
-            {label}
+            {busy && pressed === action ? label.replace(/^Call /, "Calling ") : label}
           </button>
         ))}
         {over && !onBack && (

@@ -102,8 +102,22 @@ export const OWN_NAMES = {
   English: "English",
 };
 
-type Language = keyof typeof ANSWERS;
+export type Language = keyof typeof ANSWERS;
 export const LANGUAGES = Object.keys(ANSWERS) as Language[];
+
+/** "Tomorrow 4 people are coming to eat. Ask the cook to come at 6 in the evening." */
+export const REQUESTS: Record<Language, string> = {
+  Hindi: "कल 4 लोग डिनर पर आ रहे हैं, कुक को बोलो शाम 6 बजे आए",
+  Marathi: "उद्या 4 जण जेवायला येणार आहेत, कुकला संध्याकाळी 6 वाजता यायला सांगा",
+  Kannada: "ನಾಳೆ 4 ಜನ ಊಟಕ್ಕೆ ಬರ್ತಿದ್ದಾರೆ, ಅಡುಗೆಯವರಿಗೆ ಸಂಜೆ 6 ಗಂಟೆಗೆ ಬರೋಕೆ ಹೇಳಿ",
+  Tamil: "நாளைக்கு 4 பேர் சாப்பிட வர்றாங்க, சமையல்காரரை சாயங்காலம் 6 மணிக்கு வரச் சொல்லுங்க",
+  Telugu: "రేపు 4 మంది భోజనానికి వస్తున్నారు, వంటమనిషిని సాయంత్రం 6 గంటలకు రమ్మని చెప్పండి",
+  Bengali: "কাল 4 জন খেতে আসছে, রান্নার লোককে সন্ধ্যা 6টায় আসতে বলো",
+  Gujarati: "કાલે 4 જણ જમવા આવે છે, રસોઈયાને સાંજે 6 વાગ્યે આવવાનું કહો",
+  Malayalam: "നാളെ 4 പേർ ഭക്ഷണം കഴിക്കാൻ വരുന്നുണ്ട്, പാചകക്കാരിയോട് വൈകിട്ട് 6 മണിക്ക് വരാൻ പറയൂ",
+  Punjabi: "ਕੱਲ੍ਹ 4 ਜਣੇ ਖਾਣੇ 'ਤੇ ਆ ਰਹੇ ਹਨ, ਕੁੱਕ ਨੂੰ ਸ਼ਾਮ 6 ਵਜੇ ਆਉਣ ਲਈ ਕਹੋ",
+  Odia: "କାଲି 4 ଜଣ ଖାଇବାକୁ ଆସୁଛନ୍ତି, ରୋଷେୟାକୁ ସନ୍ଧ୍ୟା 6ଟାରେ ଆସିବାକୁ କୁହ",
+};
 
 /** Replies a judge can try with one tap. The times follow the plan. */
 export function sampleReplies(arriveAt: string, language: string): string[] {
