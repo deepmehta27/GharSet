@@ -1,14 +1,18 @@
 import { useRef } from "react";
 
+import { useTalk } from "@/lib/talk";
 import type { usePhoto } from "@/lib/usePhoto";
 
 interface Props {
   photo: ReturnType<typeof usePhoto>;
   disabled: boolean;
+  className?: string;
 }
 
 /** On a phone this asks if you want to take a photo or pick one. */
-export function PhotoButton({ photo, disabled, onOpen }: Props & { onOpen: () => void }) {
+export function PhotoButton(props: Props & { onOpen: () => void }) {
+  const { photo, disabled, className = "second mic", onOpen } = props;
+  const t = useTalk();
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -16,7 +20,7 @@ export function PhotoButton({ photo, disabled, onOpen }: Props & { onOpen: () =>
         ref={input}
         type="file"
         accept="image/*"
-        aria-label="A photo of your list"
+        aria-label={t.photo.input}
         hidden
         onChange={({ target }) => {
           const [file] = target.files ?? [];
@@ -27,7 +31,7 @@ export function PhotoButton({ photo, disabled, onOpen }: Props & { onOpen: () =>
       />
       <button
         type="button"
-        className="second mic"
+        className={className}
         disabled={disabled || photo.reading}
         aria-busy={photo.reading}
         onClick={() => {
@@ -39,7 +43,7 @@ export function PhotoButton({ photo, disabled, onOpen }: Props & { onOpen: () =>
           <path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z" />
           <circle cx="12" cy="13" r="3.4" />
         </svg>
-        <span aria-live="polite">{photo.reading ? "Reading" : "Photo"}</span>
+        <span aria-live="polite">{photo.reading ? t.photo.button : t.photo.take}</span>
       </button>
     </>
   );
@@ -47,21 +51,22 @@ export function PhotoButton({ photo, disabled, onOpen }: Props & { onOpen: () =>
 
 /** The photo next to what we read, so the user can compare them. */
 export function PhotoCheck({ photo }: Pick<Props, "photo">) {
+  const t = useTalk();
   const { picture, doubts, reading, error } = photo;
   if (!picture && !error) return null;
   return (
     <div className="photo">
-      {picture && <img src={picture} alt="The list you gave me" />}
+      {picture && <img src={picture} alt={t.photo.yours} />}
       <div>
         {error ? (
-          <p role="alert">{error}</p>
+          <p role="alert">{t.say(error)}</p>
         ) : (
-          <p aria-live="polite">{reading ? "Reading your list twice, to be sure" : "Is this what it says? If not, change it in the box."}</p>
+          <p aria-live="polite">{reading ? t.photo.reading : t.photo.check}</p>
         )}
         {doubts.length > 0 && (
           <ul className="notes ask-you" role="alert">
             {doubts.map((doubt) => (
-              <li key={doubt}>{doubt}</li>
+              <li key={doubt}>{t.say(doubt)}</li>
             ))}
           </ul>
         )}

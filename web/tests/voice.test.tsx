@@ -7,7 +7,6 @@ import { sound } from "@/lib/sound";
 import { followSpeech, TICK_MS } from "@/lib/speech";
 import { useFlow } from "@/lib/useFlow";
 import { useMic, visit } from "@/lib/useMic";
-import { REQUESTS } from "@/lib/words";
 
 import { call, calling, declined, DETAILS, fakeBackend, later, problem, SUNITA, task } from "./fakes";
 
@@ -308,61 +307,71 @@ function askWith(...texts: string[]) {
   vi.stubGlobal("fetch", async () => Response.json({ text: texts.shift(), language: "Tamil" }));
   const onAsk = vi.fn();
   const onHeard = vi.fn();
-  render(<Ask helpers={[]} busy={false} onAsk={onAsk} onHeard={onHeard} />);
-  const box = screen.getByRole<HTMLTextAreaElement>("textbox");
-  const type = (value: string) => fireEvent.change(box, { target: { value } });
+  const props = { helpers: [], board: {}, onAsk, onHeard, onPick: vi.fn() };
+  const { rerender } = render(<Ask {...props} busy={false} />);
+  const find = () => screen.getByRole<HTMLTextAreaElement>("textbox");
+  const box = { get value() { return find().value; } };
+  const type = (value: string) => fireEvent.change(find(), { target: { value } });
   const tap = async (name: string) => {
     fireEvent.click(screen.getByRole("button", { name }));
     await pass();
   };
-  return { track, onAsk, onHeard, box, type, tap };
+  const busy = (now: boolean) => rerender(<Ask {...props} busy={now} />);
+  return { track, onAsk, onHeard, box, type, tap, busy };
 }
 
-test("speaking never replaces what you typed", async () => {
-  const { box, type, tap, onHeard } = askWith("6 baje");
+test("one tap and one sentence: speaking goes straight to the plan", async () => {
+  const { tap, onAsk, onHeard, busy, box } = askWith("Sunita kal 6 baje aaye");
+  expect(screen.queryByRole("textbox")).toBeNull();
+  await tap("Tap and speak");
+  expect(onAsk).not.toHaveBeenCalled();
+  await tap("Listening. Just talk");
+  expect(onHeard).toHaveBeenCalledWith("Tamil");
+  expect(onAsk.mock.calls).toEqual([["Sunita kal 6 baje aaye", undefined]]);
+  busy(true);
+  screen.getByText("“Sunita kal 6 baje aaye”");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Making a plan" }).disabled).toBe(true);
+  // It didn't work. Their words are still there, to change or to send again.
+  busy(false);
+  expect(box.value).toBe("Sunita kal 6 baje aaye");
+  await tap("Make a plan");
+  expect(onAsk).toHaveBeenCalledTimes(2);
+});
+
+test("speaking never replaces what you typed, and doesn't send it either", async () => {
+  const { box, type, tap, onHeard, onAsk } = askWith("6 baje");
+  await tap("Type");
   await tap("Speak");
   type("Sunita ko bulao");
   await tap("Listening. Just talk");
   expect(box.value).toBe("Sunita ko bulao 6 baje");
   expect(onHeard).toHaveBeenCalledWith("Tamil");
+  expect(onAsk).not.toHaveBeenCalled();
 });
 
-test("speaking again replaces what you said before", async () => {
-  const { box, tap } = askWith("Sunita 6 baje", "Sunita 7 baje");
+test("in the box, speaking again replaces what you said before", async () => {
+  const { box, tap, onAsk } = askWith("Sunita 6 baje", "Sunita 7 baje");
+  await tap("Type");
   for (const _ of [1, 2]) {
     await tap("Speak");
     await tap("Listening. Just talk");
   }
   expect(box.value).toBe("Sunita 7 baje");
+  expect(onAsk).not.toHaveBeenCalled();
 });
 
-test("speaking replaces the request of a language button, but not once you changed it", async () => {
-  const { box, type, tap, onAsk } = askWith("Ramesh ko 7 baje bulao", "Sunita ko bulao", "aur Rekha");
-  await tap("தமிழ்");
-  expect(box.value).toBe(REQUESTS.Tamil);
-  await tap("Speak");
-  await tap("Listening. Just talk");
-  expect(box.value).toBe("Ramesh ko 7 baje bulao");
-  await tap("Make a plan");
-  expect(onAsk).toHaveBeenLastCalledWith("Ramesh ko 7 baje bulao", "Tamil");
-
-  // Also if they tap the language while the microphone is already on.
-  type("");
-  await tap("Speak");
-  await tap("తెలుగు");
-  expect(box.value).toBe(REQUESTS.Telugu);
-  await tap("Listening. Just talk");
-  expect(box.value).toBe("Sunita ko bulao");
-
-  type(`${REQUESTS.Odia} please`);
-  await tap("Speak");
-  await tap("Listening. Just talk");
-  expect(box.value).toBe(`${REQUESTS.Odia} please aur Rekha`);
+test("clearing the box brings the big microphone back", async () => {
+  const { type, tap } = askWith();
+  await tap("Type");
+  type("Sunita");
+  await tap("Clear it");
+  expect(screen.queryByRole("textbox")).toBeNull();
+  screen.getByRole("button", { name: "Tap and speak" });
 });
 
 test("picking a sample request turns the microphone off", async () => {
   const { track, onAsk, tap } = askWith();
-  await tap("Speak");
+  await tap("Tap and speak");
   await tap("Kal 4 log dinner pe hain, Sunita ko bol do 6 baje aaye");
   expect(track.stop).toHaveBeenCalled();
   expect(onAsk).toHaveBeenCalledOnce();

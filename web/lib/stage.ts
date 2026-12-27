@@ -11,6 +11,8 @@ import {
   type Brick,
   type Part,
   buildHouse,
+  DOOR,
+  EDGE,
   FRONT,
   seeded,
   SIDE,
@@ -38,9 +40,11 @@ export interface Scene {
   /** What the ring does during a call. */
   sound: "ringing" | "talking" | "thinking";
   lights: Lights;
-  /** The driver's car is there if the request needs a driver. */
+  /** The driver's car is there if the request needs a driver, or if they come. */
   car: boolean;
   dark: boolean;
+  /** Everyone said yes, so the festival lights along the roof go on. */
+  festive: boolean;
 }
 
 export interface Stage {
@@ -68,6 +72,8 @@ const RING_SIZE: Record<Part, number> = { floor: 1.05, walls: 1.75, roof: 2.45 }
 const MIDDLE = new THREE.Vector3(0, 1.7, 0);
 const AMBER = new THREE.Color("#ffbe55");
 const UNLIT = new THREE.Color("#33453c");
+const LAMP = new THREE.Color("#ffb648");
+const BULBS = 49;
 // In front of the house, with its lights towards us.
 const CAR = { x: 1.75, z: 2.95, turn: -2.05 };
 const X = new THREE.Vector3(1, 0, 0);
@@ -211,6 +217,45 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   tulsi.position.set(-2.25, 0, 2.55);
   house.add(tulsi);
 
+  // --- Its lamp. It burns whenever it is dark, so the house never looks left alone.
+  solid(new THREE.CylinderGeometry(0.085, 0.05, 0.05, 16), "#b4502c", 0.1, 0.71, 0.24);
+  const flameSkin = new THREE.MeshBasicMaterial({ color: "#ffd27a", toneMapped: false, transparent: true });
+  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), flameSkin);
+  flame.position.set(0.1, 0.78, 0.24);
+  const flameLight = new THREE.PointLight(AMBER, 0, 3.2, 1.7);
+  flameLight.position.set(0.15, 0.95, 0.5);
+  tulsi.add(flame, flameLight);
+
+  // --- The lamp next to the door. It is on in the evening, whoever comes.
+  const lantern = new THREE.Group();
+  solidIn(lantern)(new RoundedBoxGeometry(0.16, 0.05, 0.16, 2, 0.02), "#1f3a2f", 0, 0.13, 0);
+  solidIn(lantern)(new RoundedBoxGeometry(0.12, 0.04, 0.12, 2, 0.015), "#1f3a2f", 0, -0.12, 0);
+  const glow = new THREE.MeshBasicMaterial({ color: UNLIT, toneMapped: false });
+  lantern.add(new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.2, 0.1, 2, 0.02), glow));
+  lantern.position.set(DOOR.along[0] - 0.24, 1.42, FRONT + 0.2);
+  const welcome = new THREE.PointLight(AMBER, 0, 5, 1.7);
+  welcome.position.set(0.05, -0.05, 0.62);
+  lantern.add(welcome);
+  house.add(lantern);
+
+  // --- The festival lights. Small bulbs on a line that hangs along the edge of the roof.
+  const colors = ["#ffc23d", "#ff7a2e", "#ffe08a", "#ff5748"].map((color) => new THREE.Color(color));
+  const bulbs = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.056, 10, 8),
+    new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, opacity: 0 }),
+    BULBS,
+  );
+  bulbs.frustumCulled = false;
+  bulbs.visible = false;
+  for (let bulb = 0; bulb < BULBS; bulb++) {
+    const along = bulb / (BULBS - 1);
+    // Six bows between seven nails.
+    const hang = Math.abs(Math.sin(along * Math.PI * 6)) * 0.16;
+    const at = new THREE.Matrix4().setPosition((along - 0.5) * EDGE.length, EDGE.y - hang, EDGE.z);
+    bulbs.setMatrixAt(bulb, at);
+  }
+  house.add(bulbs);
+
   // --- The driver's car. It drives in along its own x axis.
   const car = new THREE.Group();
   const metal = solidIn(car);
@@ -262,6 +307,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     lights: { cook: false, maid: false, driver: false },
     car: false,
     dark: false,
+    festive: false,
   };
   let changedAt = -10;
   const roles = ["cook", "maid", "driver"] as const;
@@ -270,6 +316,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const litAt = { cook: 0, maid: 0, driver: 0 };
   let arrived = 0;
   let night = 0;
+  let porch = 0;
+  let party = 0;
+  let partyAt = 0;
   let loudness = 0;
   let time = 0;
   let frame = 0;
@@ -281,6 +330,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const size = new THREE.Vector3();
   const rollGroup = new THREE.Quaternion().setFromAxisAngle(Z, -0.17);
   const roll = new THREE.Quaternion();
+  const shine = new THREE.Color();
   const facing = new THREE.Quaternion();
 
   function place(body: Body): void {
@@ -350,7 +400,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       light[role] += ((on ? 1 : 0) - light[role]) * ease(3);
     }
     arrived += ((scene.car ? 1 : 0) - arrived) * ease(1.8);
-    night += ((scene.dark ? 1 : 0) - night) * ease(2.2);
+    // During a call the bricks need more light than the house at night.
+    night += ((scene.dark ? (inCall ? 0.5 : 1) : 0) - night) * ease(2.2);
 
     bodies.forEach((body, index) => {
       if (sinceChange > body.delay || calm) body.pose = scene[body.brick.part];
@@ -373,8 +424,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     });
     mesh.instanceMatrix.needsUpdate = true;
 
-    sky.intensity = 1.7 - night * 1.05;
-    sun.intensity = 3.2 - night * 2;
+    sky.intensity = 1.7 - night * 1.2;
+    sun.intensity = 3.2 - night * 2.35;
     sun.color.set("#fff1da").lerp(new THREE.Color("#9fc0ff"), night * 0.7);
     (ground.material as THREE.ShadowMaterial).opacity = 0.16 + night * 0.22;
     lamp.intensity = Math.max(light.cook, light.maid) * 26;
@@ -387,6 +438,30 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       // A light that is on is seen, even before the wall around it stands.
       const shown = glazed || light[role] > 0.05;
       glass.opacity += ((shown ? 1 : 0) - glass.opacity) * ease(6);
+    }
+    const flicker = calm ? 1 : 0.88 + 0.12 * Math.sin(time * 9) * Math.sin(time * 5.3);
+    flameSkin.opacity = night;
+    flame.scale.set(1, (1.5 + flicker * 0.5) * Math.max(night, 0.01), 1);
+    flameLight.intensity = night * flicker * 3.4;
+    // It hangs on the wall, so it is only there while the wall is.
+    const hung = scene.walls === "set" && (calm || sinceChange > 0.7) ? 1 : 0;
+    porch += (hung - porch) * ease(6);
+    lantern.visible = porch > 0.02;
+    lantern.scale.setScalar(Math.max(porch, 0.01));
+    glow.color.copy(UNLIT).lerp(LAMP, night);
+    welcome.intensity = porch * night * 4.2;
+    // They go on last, when the windows are lit, and then one after the other from the left.
+    const on = scene.festive && (calm || time - partyAt > 2.1);
+    party += ((on ? 1 : 0) - party) * ease(1.6);
+    bulbs.visible = party > 0.01;
+    if (bulbs.visible) {
+      (bulbs.material as THREE.MeshBasicMaterial).opacity = Math.min(1, party * 1.4);
+      for (let bulb = 0; bulb < BULBS; bulb++) {
+        const reached = Math.min(1, Math.max(0, party * 1.3 * BULBS - bulb));
+        const twinkle = calm ? 1 : 0.72 + 0.28 * Math.sin(time * 2.6 + bulb * 1.7);
+        bulbs.setColorAt(bulb, shine.copy(colors[bulb % 4]).multiplyScalar(reached * twinkle));
+      }
+      bulbs.instanceColor!.needsUpdate = true;
     }
     headlight.color.copy(UNLIT).lerp(AMBER, light.driver);
     beam.opacity = light.driver * (0.3 + night * 0.25);
@@ -450,6 +525,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       for (const role of roles) {
         if (next.lights[role] && !scene.lights[role]) litAt[role] = time;
       }
+      if (next.festive && !scene.festive) partyAt = time;
       scene = next;
       if (moved) changedAt = time;
     },

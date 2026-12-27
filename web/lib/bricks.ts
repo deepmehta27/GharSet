@@ -36,6 +36,13 @@ const GREEN = "#2a5a46";
 export const DOOR: Opening = { along: [-1.15, -0.35], up: [PLINTH, PLINTH + 1.4] };
 export const WINDOW: Opening = { along: [0.4, 1.3], up: [1, 1.7] };
 export const SIDE_WINDOW: Opening = { along: [-0.4, 0.4], up: [1, 1.7] };
+/** The lower edge of the roof at the front, where lights can hang. */
+const SLOPE = 8 * 0.272;
+export const EDGE = {
+  length: 13 * 0.36,
+  y: EAVES + RISE + 0.04 - SLOPE * Math.sin(PITCH),
+  z: SLOPE * Math.cos(PITCH) + 0.03,
+};
 export const FRONT = DEPTH / 2 - 0.1;
 export const SIDE = LENGTH / 2 - 0.1;
 

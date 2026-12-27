@@ -19,15 +19,17 @@ const SURE = { nothing: 0, typed: 1, spoken: 2, picked: 3 };
  *
  * `asked` is true once we finished telling this result in this language. Then they can answer.
  */
-export function useListener(task: Task | null, quiet: boolean) {
-  const [language, setLanguage] = useState("English");
+export function useListener(task: Task | null, quiet: boolean, screen: string) {
+  const [heard, setHeard] = useState<string>();
+  // Until we know better, it is the language of the screen.
+  const language = heard ?? screen;
   const [told, setTold] = useState("");
   const sure = useRef(SURE.nothing);
 
   function learn(next: string | null, how: keyof typeof SURE) {
     if (!next || SURE[how] < sure.current) return;
     sure.current = SURE[how];
-    setLanguage(next);
+    setHeard(next);
   }
 
   const id = task?.id;

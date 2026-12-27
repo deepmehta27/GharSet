@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { Ask } from "@/components/Ask";
 import { shrink } from "@/lib/photo";
-import { OWN_NAMES, REQUESTS } from "@/lib/words";
 
 import { later, problem } from "./fakes";
 
@@ -51,9 +50,14 @@ function open(...answers: (() => unknown)[]) {
   );
   vi.stubGlobal("fetch", fetch);
   const onAsk = vi.fn();
-  const { unmount } = render(<Ask helpers={[]} busy={false} onAsk={onAsk} onHeard={vi.fn()} />);
-  const box = screen.getByRole<HTMLTextAreaElement>("textbox");
-  const type = (value: string) => fireEvent.change(box, { target: { value } });
+  const { unmount } = render(
+    <Ask helpers={[]} board={{}} busy={false} onAsk={onAsk} onPick={vi.fn()} onHeard={vi.fn()} />,
+  );
+  // With a microphone the box only opens when there is something in it, or to type.
+  if (!screen.queryByRole("textbox")) fireEvent.click(screen.getByRole("button", { name: "Type" }));
+  const find = () => screen.getByRole<HTMLTextAreaElement>("textbox");
+  const box = { get value() { return find().value; } };
+  const type = (value: string) => fireEvent.change(find(), { target: { value } });
   const take = async (name = "list.jpg") => {
     const file = new File(["photo"], name, { type: "image/jpeg" });
     fireEvent.change(screen.getByLabelText("A photo of your list"), { target: { files: [file] } });
@@ -81,10 +85,8 @@ test("a photo ends up as text to check, next to the photo, and nothing is planne
   expect(picture()).toBeUndefined();
 });
 
-test("a photo replaces a sample and the photo before it, but never your own words", async () => {
-  const { box, type, take, tap } = open(read("one"), read("two"), read("three"));
-  await tap(OWN_NAMES.Tamil);
-  expect(box.value).toBe(REQUESTS.Tamil);
+test("a photo replaces the photo before it, but never your own words", async () => {
+  const { box, type, take } = open(read("one"), read("two"), read("three"));
   await take();
   expect(box.value).toBe("one");
   await take();
@@ -132,8 +134,8 @@ test.each(["Photo", "A photo of a handwritten list"])(
   async (name) => {
     for (const [state, times] of [["listening", 1], ["writing", 0]] as const) {
       Object.assign(microphone, { possible: true, state });
-      microphone.cancel.mockClear();
       const { tap, unmount } = open(read(LIST));
+      microphone.cancel.mockClear();
       await tap(name);
       expect(microphone.cancel).toHaveBeenCalledTimes(times);
       unmount();

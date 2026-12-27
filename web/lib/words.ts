@@ -1,5 +1,5 @@
 /** Dates, times and the words on screen. All dates are Indian dates. */
-import type { Call, Helper, Task, Verdict } from "./api";
+import type { Task, Verdict } from "./api";
 
 const noon = (day: string) => new Date(`${day}T12:00:00Z`);
 const format = (day: string, options: Intl.DateTimeFormatOptions) =>
@@ -10,14 +10,19 @@ export function dayFromToday(days: number): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(date);
 }
 
+/** The time in India now, like "18:05". */
+export const clockNow = () =>
+  new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date());
+
 export function sayDay(day: string): string {
   if (day === dayFromToday(0)) return "Today";
   if (day === dayFromToday(1)) return "Tomorrow";
   return format(day, { weekday: "long" });
 }
-
-export const weekday = (day: string) => format(day, { weekday: "short" });
-export const dayNumber = (day: string) => String(noon(day).getUTCDate());
 
 export function sayTime(time: string): string {
   const [hour, minute] = time.split(":").map(Number);
@@ -25,51 +30,22 @@ export function sayTime(time: string): string {
   return `${clock} ${hour < 12 ? "AM" : "PM"}`;
 }
 
-/** "6 PM" never breaks over two lines. */
-export const keepTimes = (text: string) => text.replace(/(\d) (AM|PM)/g, "$1\u00a0$2");
+/** "6 PM" and "6 बजे" never break over two lines. */
+export const keepTimes = (text: string) => text.replace(/(\d) (AM|PM|बजे)/g, "$1\u00a0$2");
 
 export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-export function title(occasion: string | null, people: number | null, helper: Helper): string {
-  if (!occasion) return `${helper.name} at home`;
-  return people ? `${capital(occasion)} for ${people}` : capital(occasion);
-}
-
-/** "Sunita", "Sunita and Ramesh", "Sunita, Lakshmi and Ramesh" */
-export const listNames = (names: string[]) =>
-  names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
-
 /** The three checks, in the order of the house: roof, walls, floor. */
-export const CHECKS = [
-  { name: "Same day and time", label: "Right day and time" },
-  { name: "Clear yes", label: "A clear yes" },
-  { name: "No contradiction", label: "No contradiction" },
-] as const;
+export const CHECKS = ["Same day and time", "Clear yes", "No contradiction"] as const;
 
 /** null means it never got that far, so there was nothing to check. */
 export function passed(verdict: Verdict, name: string): boolean | null {
   return verdict.checks.find((check) => check.name === name)?.passed ?? null;
 }
 
-export const kindOfCall = (call: Call) => (call.simulated ? "Simulated call" : "Phone call");
-
 /** The helper offered another time, or left the time out, and the user said yes to it. */
 export const accepted = (task: Task) =>
   task.status === "confirmed" && task.calls.at(-1)?.verdict?.outcome !== "confirmed";
-
-export function callTitle(call: Call): string {
-  if (call.verdict) {
-    return {
-      confirmed: "A real yes",
-      declined: "That's a no",
-      unclear: "Not a yes yet",
-      counter_offer: "Yes, but not then",
-    }[call.verdict.outcome];
-  }
-  if (call.result === "busy") return "The line was busy";
-  if (call.result === "failed") return "The call didn't go through";
-  return call.result ? "No one picked up" : "Call stopped";
-}
 
 /**
  * Three answers to try in every language we can call in. "Yes, I'll see" and "yes, yes" sound nice

@@ -51,7 +51,7 @@ const pass = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 async function listen(task: Task | null = null, quiet = false) {
   const hook = (props: { task: Task | null; quiet: boolean }) => {
-    const listener = useListener(props.task, props.quiet);
+    const listener = useListener(props.task, props.quiet, "English");
     waited.push(listener.asked);
     return listener;
   };

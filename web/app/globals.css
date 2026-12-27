@@ -7,6 +7,7 @@
   --red: #a63a24;
   --brown: #6b4a10;
   --card: #ffffff;
+  --lamp: #ffcf85;
   --round: 22px;
   color-scheme: light;
 }
@@ -105,6 +106,30 @@ button[aria-busy="true"]:disabled {
   --line: rgb(255 255 255 / 20%);
 }
 
+/* The night sky behind the house, with a few stars and the last light at the horizon. */
+.app::before {
+  position: fixed;
+  inset: 0;
+  content: "";
+  background:
+    radial-gradient(1.5px 1.5px at 12% 14%, #ffffffcc, transparent),
+    radial-gradient(1px 1px at 27% 7%, #ffffff99, transparent),
+    radial-gradient(1.5px 1.5px at 41% 19%, #ffffff80, transparent),
+    radial-gradient(1px 1px at 58% 9%, #ffffffb3, transparent),
+    radial-gradient(2px 2px at 71% 16%, #fff1d6cc, transparent),
+    radial-gradient(1px 1px at 84% 6%, #ffffff99, transparent),
+    radial-gradient(1.5px 1.5px at 93% 21%, #ffffffb3, transparent),
+    radial-gradient(1px 1px at 6% 27%, #ffffff80, transparent),
+    linear-gradient(#131f33, #1c2b3f 34%, #33415c 62%, #1c2b3f);
+  opacity: 0;
+  transition: opacity 1.1s ease;
+  pointer-events: none;
+}
+
+.app[data-tone="evening"]::before {
+  opacity: 1;
+}
+
 .stage {
   position: fixed;
   inset: 0;
@@ -130,7 +155,8 @@ button[aria-busy="true"]:disabled {
 }
 
 .tag {
-  padding: 5px 11px 3px;
+  min-height: 32px;
+  padding: 6px 12px 3px;
   border: 1px solid var(--line);
   border-radius: 99px;
   font-size: 0.82rem;
@@ -141,6 +167,20 @@ button[aria-busy="true"]:disabled {
 .top .tag {
   /* Bricks fly behind these. */
   backdrop-filter: blur(10px);
+}
+
+.top .sound {
+  padding: 5px 10px;
+}
+
+.sound svg {
+  display: block;
+  width: 20px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .top div {
@@ -167,7 +207,13 @@ h1 {
   text-wrap: balance;
 }
 
-/* The result in the user's own language. These scripts need more room between the lines. */
+/* Hindi needs more room between the lines. */
+:lang(hi) h1 {
+  line-height: 1.22;
+  letter-spacing: 0;
+}
+
+/* The result in the user's own language. */
 h1.told {
   font-size: clamp(1.75rem, 3.2vw, 2.6rem);
   line-height: 1.3;
@@ -283,7 +329,7 @@ h2 {
 
 .app[data-tone="evening"] .actions .main {
   color: var(--dark);
-  background: #ffcf85;
+  background: var(--lamp);
 }
 
 .quiet {
@@ -292,6 +338,10 @@ h2 {
   color: var(--soft);
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+
+.card .quiet {
+  color: var(--grey);
 }
 
 .row {
@@ -366,6 +416,162 @@ h2 {
   background: var(--red);
 }
 
+.waves {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+}
+
+.waves i {
+  width: 4px;
+  height: 100%;
+  border-radius: 4px;
+  background: currentcolor;
+  transform: scaleY(0.3);
+  animation: wave 0.9s ease-in-out infinite alternate;
+}
+
+.waves i:nth-child(2) {
+  animation-delay: -0.35s;
+}
+
+.waves i:nth-child(3) {
+  animation-delay: -0.7s;
+}
+
+.waves i:nth-child(4) {
+  animation-delay: -0.2s;
+}
+
+.waves i:nth-child(5) {
+  animation-delay: -0.55s;
+}
+
+@keyframes wave {
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.screen > .mic-note {
+  color: var(--soft);
+}
+
+/* The first screen: one thing to do. */
+.talk {
+  display: grid;
+  justify-items: start;
+  margin-bottom: 26px;
+}
+
+.big-mic {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  padding: 18px 20px 18px 18px;
+  border-radius: 99px;
+  font-size: 1.35rem;
+  font-weight: 650;
+  text-align: left;
+}
+
+.big-mic:disabled {
+  opacity: 1;
+}
+
+.big-mic .round {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  color: var(--dark);
+  background: var(--lamp);
+  box-shadow:
+    0 0 0 12px rgb(255 207 133 / 20%),
+    0 0 60px 12px rgb(255 190 85 / 26%);
+  transition: transform 0.2s ease;
+}
+
+.big-mic .round::before {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--lamp);
+  border-radius: 50%;
+  content: "";
+  animation: ripple 2.6s ease-out infinite;
+}
+
+.big-mic[data-state="listening"] .round::before {
+  animation-duration: 1.1s;
+}
+
+@keyframes ripple {
+  from {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+.big-mic:not(:disabled):hover .round {
+  transform: scale(1.04);
+}
+
+.big-mic:not(:disabled):active .round {
+  transform: scale(0.96);
+}
+
+.big-mic svg {
+  width: 46px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.big-mic rect {
+  fill: currentcolor;
+}
+
+.big-mic .waves {
+  gap: 5px;
+  height: 40px;
+}
+
+.big-mic .waves i {
+  width: 6px;
+}
+
+.example,
+.said {
+  margin: 0;
+  color: var(--soft);
+}
+
+.example {
+  margin-left: 18px;
+}
+
+.said {
+  margin-bottom: 8px;
+  font-size: 1.2rem;
+  color: var(--ink);
+}
+
+.ways {
+  display: flex;
+  gap: 24px;
+  margin: 8px 0 0 18px;
+}
+
 .mic-note {
   margin: 0;
   font-size: 0.85rem;
@@ -381,6 +587,22 @@ h2 {
 
 .answer p {
   margin: 0;
+}
+
+/* Someone asks and then listens. That is not an alarm. */
+.answer .mic[data-state="listening"],
+.answer .mic[data-state="listening"]:hover {
+  color: var(--red);
+  background: transparent;
+}
+
+.answer .waves {
+  gap: 5px;
+  height: 34px;
+}
+
+.answer .waves i {
+  width: 6px;
 }
 
 .answer .mic-note {
@@ -438,31 +660,28 @@ h2 {
   field-sizing: content;
 }
 
-.ask .speaks {
-  margin: 0 0 -6px;
-  font-weight: 600;
-}
-
-.ask .languages {
-  gap: 6px;
-  margin-bottom: 4px;
-}
-
-.ask .languages button {
-  min-height: 40px;
-  padding: 8px 12px 5px;
-}
-
 .samples {
   display: grid;
   justify-items: start;
   gap: 2px;
-  margin-top: 18px;
+  margin: 26px 0;
+}
+
+.samples h2 {
+  margin: 0 0 4px;
+  font-size: 1.1rem;
+  letter-spacing: 0;
 }
 
 .samples p {
-  margin: 0 0 2px;
+  margin: 14px 0 8px;
   color: var(--soft);
+}
+
+.samples .chips button {
+  padding: 8px 14px 5px;
+  border-color: var(--line);
+  text-decoration: none;
 }
 
 .samples button {
@@ -478,26 +697,121 @@ h2 {
   text-decoration-color: currentcolor;
 }
 
-.helpers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-  margin: 22px 0 0;
-  padding: 16px 0 0;
-  border-top: 1px solid var(--line);
-  list-style: none;
-  font-size: 0.93rem;
+/* Plan */
+.you-said {
+  margin: 0 0 18px;
   color: var(--soft);
 }
 
-.helpers b {
+.you-said q {
   color: var(--ink);
 }
 
-/* Plan */
 .plan {
   display: grid;
-  /* Without the 0, a wide date or time box pushes its column over the edge on a small phone. */
+  gap: 18px;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.person > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.person h2,
+.person p {
+  margin: 0;
+}
+
+.person small {
+  color: var(--grey);
+}
+
+.person .when {
+  margin-top: 2px;
+  font-weight: 650;
+}
+
+/* One question, with answers that are big enough for any thumb. */
+.pick {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pick legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 650;
+}
+
+.pick > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pick label:not(.other) {
+  position: relative;
+}
+
+.pick input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pick label > span {
+  display: block;
+  padding: 11px 16px 8px;
+  border: 1.5px solid #cbd5ce;
+  border-radius: 14px;
+  font-weight: 500;
+}
+
+.pick input:checked + span {
+  border-color: var(--green);
+  color: #ffffff;
+  background: var(--green);
+}
+
+.pick input:hover:not(:checked) + span {
+  border-color: var(--green);
+}
+
+.pick input:focus-visible + span {
+  outline: 3px solid #e08a3c;
+  outline-offset: 2px;
+}
+
+.pick .other {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 400;
+  color: var(--grey);
+}
+
+.pick .other input {
+  width: auto;
+  margin: 0;
+  color: var(--dark);
+}
+
+.more {
+  display: grid;
+  /* Without the 0, a wide box pushes its column over the edge on a small phone. */
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
@@ -506,11 +820,24 @@ h2 {
   grid-column: 1 / -1;
 }
 
-/* On the smallest phones the date and time would be cut off next to each other. */
-@media (width < 350px) {
-  .plan {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.go {
+  min-height: 62px;
+  font-size: 1.2rem;
+}
+
+/* As soon as nothing is missing it is in sight, also in the middle of a long form. */
+.go:not(:disabled) {
+  position: sticky;
+  z-index: 1;
+  bottom: 14px;
+  box-shadow: 0 6px 22px rgb(23 35 29 / 26%);
+}
+
+.promise {
+  margin: -8px 0 0;
+  font-size: 0.9rem;
+  text-align: center;
+  color: var(--grey);
 }
 
 .notes {
@@ -539,9 +866,18 @@ h2 {
 .people li {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding: 14px 0;
+  gap: 8px 14px;
+  padding: 13px 0;
+}
+
+.people li > div:not(.do) {
+  flex: 1;
+  min-width: 0;
+}
+
+.people small i {
+  display: block;
+  font-style: normal;
 }
 
 .people li + li {
@@ -554,6 +890,8 @@ h2 {
 }
 
 .people small {
+  display: block;
+  line-height: 1.35;
   color: var(--grey);
 }
 
@@ -585,11 +923,11 @@ h2 {
   align-items: center;
 }
 
-.people .quiet {
-  color: var(--grey);
+/* Call */
+.caller .face {
+  margin-bottom: 20px;
 }
 
-/* Call */
 .spoken {
   margin: 0 0 12px;
   font-size: clamp(1.35rem, 2.4vw, 1.75rem);
@@ -642,12 +980,16 @@ h2 {
   gap: 14px;
 }
 
+.play .mic {
+  min-height: 62px;
+  font-size: 1.15rem;
+}
+
 .say {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: end;
   gap: 8px;
-  margin-top: -8px;
 }
 
 .chips {
@@ -674,42 +1016,24 @@ h2 {
 }
 
 /* Result */
-.what {
-  display: flex;
-  align-items: center;
-  gap: 13px;
+.screen > .person {
   margin-bottom: 18px;
 }
 
-.what div {
+.screen > .person div {
   display: grid;
 }
 
-.what div span {
+.screen > .person strong {
+  font-size: 1.3rem;
+}
+
+.screen > .person span {
   color: var(--soft);
 }
 
-.date {
-  width: 52px;
-  overflow: hidden;
-  padding-bottom: 3px;
-  border-radius: 11px;
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1.25;
-  text-align: center;
+.screen > .person .face {
   color: var(--dark);
-  background: var(--card);
-  box-shadow: 0 4px 14px rgb(23 35 29 / 14%);
-}
-
-.date i {
-  display: block;
-  padding: 4px 0 1px;
-  font-size: 0.78rem;
-  font-style: normal;
-  color: #ffffff;
-  background: #b4502c;
 }
 
 .actions {
@@ -720,11 +1044,11 @@ h2 {
   margin: 20px 0;
 }
 
-.verdict header {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 12px;
+.actions .main,
+.actions .second {
+  min-height: 62px;
+  padding-inline: 28px;
+  font-size: 1.15rem;
 }
 
 .verdict small {
@@ -732,26 +1056,89 @@ h2 {
   color: var(--grey);
 }
 
-.verdict .tag {
-  border-color: #d3dad5;
+.verdict summary {
+  min-height: 44px;
+  padding: 10px 0 6px;
+  color: var(--grey);
+  cursor: pointer;
+}
+
+.verdict .kind {
+  margin: 10px 0 0;
+  font-size: 0.85rem;
   color: var(--grey);
 }
 
+/* A person: what they do as a picture, in their own colour. */
 .face {
+  --about: #ffdca8;
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  color: var(--dark);
+  background: var(--about);
+}
+
+.face[data-role="maid"] {
+  --about: #c9e6dd;
+}
+
+.face[data-role="driver"] {
+  --about: #cfdcf3;
+}
+
+.face svg {
+  width: 58%;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.face[data-big] {
+  width: 92px;
+  height: 92px;
+}
+
+.face[data-sure]::after {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
   display: grid;
   place-items: center;
-  width: 46px;
-  height: 46px;
-  padding-top: 3px;
+  width: 24px;
+  height: 24px;
+  border: 2.5px solid var(--card);
   border-radius: 50%;
-  font-size: 1.2rem;
-  font-weight: 650;
-  color: var(--green);
-  background: var(--green-soft);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #ffffff;
+  content: "✓";
+  background: #21704a;
+}
+
+.face[data-big][data-sure]::after {
+  width: 34px;
+  height: 34px;
+  font-size: 1.1rem;
+}
+
+.face[data-live]::before {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--about);
+  border-radius: 50%;
+  content: "";
+  animation: ripple 1.6s ease-out infinite;
 }
 
 blockquote {
-  margin: 16px 0 0;
+  margin: 0;
   font-size: 1.5rem;
   font-weight: 600;
   line-height: 1.3;
@@ -841,11 +1228,65 @@ blockquote {
   .column {
     width: 100%;
     margin: 0;
-    padding: 38svh 16px 40px;
+    padding: calc(38svh - 10px) 16px 40px;
   }
 
   h1 {
-    font-size: 2.2rem;
+    font-size: 2.1rem;
+  }
+
+  /* Everything in the middle, where a thumb can reach it. */
+  .talk,
+  .caller,
+  .screen:has(> .talk) > h1 {
+    justify-items: center;
+    text-align: center;
+  }
+
+  .caller .face {
+    margin-inline: auto;
+  }
+
+  .screen > .person {
+    flex-direction: column;
+    gap: 10px;
+    text-align: center;
+  }
+
+  .screen > .person ~ h1,
+  .screen > .person ~ .lead {
+    margin-inline: auto;
+    text-align: center;
+  }
+
+  .answer p[role="alert"] {
+    text-align: center;
+  }
+
+  .big-mic {
+    flex-direction: column;
+    gap: 22px;
+    padding: 14px 24px 8px;
+    border-radius: 40px;
+  }
+
+  .example,
+  .ways {
+    margin-left: 0;
+  }
+
+  .actions .main,
+  .actions .second,
+  .answer .mic {
+    width: 100%;
+  }
+
+  .actions .quiet {
+    margin-inline: auto;
+  }
+
+  .answer {
+    justify-items: stretch;
   }
 
   .top {
@@ -859,13 +1300,8 @@ blockquote {
     font-size: 1.5rem;
   }
 
-  .verdict header {
-    grid-template-columns: auto 1fr;
-  }
-
-  .verdict header .tag {
-    grid-column: 1 / -1;
-    justify-self: start;
+  .people {
+    padding-inline: 16px;
   }
 }
 

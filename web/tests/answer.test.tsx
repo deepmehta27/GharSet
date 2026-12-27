@@ -92,7 +92,7 @@ test("where a yes would call someone, there is no microphone at all", () => {
   expect(screen.queryByText(/just say yes/)).toBeNull();
 });
 
-test.each(["OK, at 7 PM", "Stop here", "Back to the house"])(
+test.each(["OK, at 7\u00a0PM", "No, leave it", "Back to everyone"])(
   "a tap on “%s” turns the microphone off, and it stays off",
   (name) => {
     const { show } = open({}, false);

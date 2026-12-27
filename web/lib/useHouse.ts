@@ -4,7 +4,9 @@ import { useState } from "react";
 
 import type { Helper, Plan, Task, TaskDetails } from "./api";
 import { useFlow } from "./useFlow";
+import { useBoard } from "./useBoard";
 import { useListener } from "./useListener";
+import { dayFromToday } from "./words";
 
 /** One helper's part of the request. */
 export interface Job {
@@ -66,14 +68,17 @@ function changed(plan: Plan, draft: Draft, helpers: Helper[]): Plan {
  * Everyone from one request. One helper is open at a time, and `useFlow` does the calling, so
  * every call still needs its own tap and there is never more than one.
  */
-export function useHouse() {
+export function useHouse(screen = "English") {
   const flow = useFlow();
-  const listener = useListener(flow.task, flow.quiet);
+  const listener = useListener(flow.task, flow.quiet, screen);
+  const board = useBoard(flow.task);
   const [saved, setJobs] = useState<Job[]>([]);
   const [notes, setNotes] = useState<string[]>([]);
   const [open, setOpen] = useState<number | null>(null);
   // The language that was picked for this request. Also for a helper we still have to ask about.
   const [speaks, setSpeaks] = useState<string>();
+  // The request, in their own words.
+  const [said, setSaid] = useState("");
 
   // The open helper's calls are in the flow. We write them down when we go back to the list.
   const jobs = saved.map((job, index) =>
@@ -90,6 +95,7 @@ export function useHouse() {
         picked && plan.helper ? { ...plan, helper: { ...plan.helper, language: picked } } : plan,
       );
       setSpeaks(picked);
+      setSaid(text);
       const only = asked.length === 1;
       setJobs(asked.map((plan) => ({ plan, task: null })));
       setNotes(plans.notes);
@@ -98,6 +104,26 @@ export function useHouse() {
       const [first] = asked;
       if (only) flow.open({ ...first, assumptions: [...first.assumptions, ...plans.notes] });
     });
+
+  /** Straight from the list of helpers. Only the time is missing, and no model is needed for that. */
+  function pick(helper: Helper) {
+    const plan: Plan = {
+      helper,
+      day: board[helper.id]?.day ?? dayFromToday(1),
+      arrive_at: null,
+      occasion: null,
+      people: null,
+      assumptions: [],
+      questions: ["What time should they come?"],
+      saved: false,
+    };
+    setJobs([{ plan, task: null }]);
+    setNotes([]);
+    setSpeaks(undefined);
+    setSaid("");
+    setOpen(0);
+    flow.open(plan);
+  }
 
   /** Show the calls we made for this helper, or the plan if there is nothing to decide. */
   function show(index: number) {
@@ -151,5 +177,22 @@ export function useHouse() {
     setOpen(null);
   }
 
-  return { ...flow, listener, jobs, notes, isHouse, calling, speaks, ask, show, call, approve, back, startAgain };
+  return {
+    ...flow,
+    listener,
+    board,
+    jobs,
+    notes,
+    isHouse,
+    calling,
+    speaks,
+    said,
+    ask,
+    pick,
+    show,
+    call,
+    approve,
+    back,
+    startAgain,
+  };
 }

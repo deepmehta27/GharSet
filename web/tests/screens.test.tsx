@@ -8,13 +8,18 @@ import { CheckPlan } from "@/components/CheckPlan";
 import { OnCall } from "@/components/OnCall";
 import { Result } from "@/components/Result";
 import { sceneFor } from "@/lib/scene";
-import { LANGUAGES, OWN_NAMES, REQUESTS, sampleReplies } from "@/lib/words";
+import type { Plan } from "@/lib/api";
+import { dayFromToday, LANGUAGES, OWN_NAMES, REQUESTS, sampleReplies } from "@/lib/words";
 
 import { call, calling, PLAN, SUNITA, task, verdict } from "./fakes";
 
 afterEach(cleanup);
 const nothing = () => {};
 const results = { language: "English", onLanguage: nothing, asked: false, busy: false, onPress: nothing, onStartAgain: nothing };
+
+const first = { helpers: [SUNITA], board: {}, busy: false, onAsk: nothing, onPick: nothing, onHeard: nothing };
+const REKHA = { ...SUNITA, id: "h2", name: "Rekha", language: "Hindi", backup_order: 2 };
+const radio = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
 
 const SEVEN = verdict("counter_offer", [
   ["Clear yes", true, "Prism: 95% confirmed"],
@@ -69,7 +74,7 @@ test("the call can be stopped while the reply is judged", () => {
 
 test("Enter sends the request, but not while picking a suggested word", () => {
   const ask = vi.fn();
-  render(<Ask helpers={[SUNITA]} busy={false} onAsk={ask} onHeard={nothing} />);
+  render(<Ask {...first} onAsk={ask} />);
   const box = screen.getByLabelText("Who should come, and when?");
   fireEvent.change(box, { target: { value: "सुनीता को बुलाओ" } });
 
@@ -81,41 +86,37 @@ test("Enter sends the request, but not while picking a suggested word", () => {
   expect(ask).toHaveBeenCalledWith("सुनीता को बुलाओ", undefined);
 });
 
-test("every language has a button, with a request in that language", () => {
+test("every language has a button that tries a request in it", () => {
   const ask = vi.fn();
-  render(<Ask helpers={[SUNITA]} busy={false} onAsk={ask} onHeard={nothing} />);
-  const box = screen.getByLabelText<HTMLTextAreaElement>("Who should come, and when?");
+  render(<Ask {...first} onAsk={ask} />);
   expect(new Set(Object.values(REQUESTS)).size).toBe(10);
   for (const name of LANGUAGES) {
     fireEvent.click(screen.getByRole("button", { name: OWN_NAMES[name] }));
-    expect(box.value).toBe(REQUESTS[name]);
-    expect(screen.getByRole("listitem").textContent).toContain(name);
-    fireEvent.click(screen.getByRole("button", { name: "Make a plan" }));
     expect(ask).toHaveBeenLastCalledWith(REQUESTS[name], name);
   }
-  // Tapping it again takes both away.
-  fireEvent.click(screen.getByRole("button", { name: OWN_NAMES.Odia }));
-  expect(box.value).toBe("");
-  expect(screen.getByRole("listitem").textContent).toContain("Marathi");
 });
 
-test("picking a language never replaces your own words", () => {
-  const ask = vi.fn();
-  render(<Ask helpers={[SUNITA]} busy={false} onAsk={ask} onHeard={nothing} />);
-  const box = screen.getByLabelText<HTMLTextAreaElement>("Who should come, and when?");
-  fireEvent.change(box, { target: { value: "Sunita ko bulao" } });
-  fireEvent.click(screen.getByRole("button", { name: OWN_NAMES.Tamil }));
-  expect(box.value).toBe("Sunita ko bulao");
-  fireEvent.keyDown(box, { key: "Enter" });
-  expect(ask).toHaveBeenLastCalledWith("Sunita ko bulao", "Tamil");
-  fireEvent.click(screen.getByRole("button", { name: OWN_NAMES.Tamil }));
-  expect(box.value).toBe("Sunita ko bulao");
+test("everyone of the home is one tap away, the backup last, with who already said yes", () => {
+  const pick = vi.fn();
+  const maid = { ...SUNITA, id: "h3", name: "Lakshmi", role: "maid", language: "Kannada" };
+  const board = { h3: { day: dayFromToday(1), time: "16:00:00" } };
+  render(<Ask {...first} helpers={[SUNITA, REKHA, maid]} board={board} onPick={pick} />);
+  const rows = screen.getAllByRole("listitem").map((row) => row.textContent!.replace(/\u00a0/g, " "));
+  expect(rows).toEqual([
+    "SunitaCook, speaks MarathiCall",
+    "LakshmiMaid, speaks KannadaConfirmed, Tomorrow, 4 PMChange",
+    "RekhaCook, speaks HindiIf Sunita can't comeCall",
+  ]);
+  const sure = screen.getAllByRole("listitem").map((row) => !!row.querySelector("[data-sure]"));
+  expect(sure).toEqual([false, true, false]);
+  fireEvent.click(screen.getByRole("button", { name: "Change Lakshmi" }));
+  expect(pick).toHaveBeenCalledExactlyOnceWith(maid);
 });
 
 test("while we start a call, the button says so", () => {
   const props = { plan: PLAN, helpers: [SUNITA], onApprove: nothing, onStartAgain: nothing };
   const { unmount } = render(<CheckPlan {...props} busy />);
-  screen.getByRole("button", { name: "Calling Sunita in Marathi", busy: true });
+  screen.getByRole("button", { name: "Calling Sunita", busy: true });
   unmount();
   const options = [
     { action: "call_backup" as const, label: "Call Rekha" },
@@ -137,32 +138,34 @@ test("a very long occasion from the model doesn't block approval", () => {
   render(
     <CheckPlan plan={plan} helpers={[SUNITA]} busy={false} onApprove={approve} onStartAgain={nothing} />,
   );
-  fireEvent.submit(screen.getByRole("button", { name: /Call Sunita/ }).closest("form")!);
+  fireEvent.submit(screen.getByRole("button", { name: "Yes, call Sunita" }).closest("form")!);
   expect(approve.mock.calls[0][0].occasion).toHaveLength(60);
 });
 
 test("you can pick another language, and another helper starts with their own", () => {
   const approve = vi.fn();
-  const rekha = { ...SUNITA, id: "h2", name: "Rekha", language: "Hindi", backup_order: 2 };
   render(
     <CheckPlan
       plan={PLAN}
-      helpers={[SUNITA, rekha]}
+      helpers={[SUNITA, REKHA]}
       busy={false}
       onApprove={approve}
       onStartAgain={nothing}
     />,
   );
+  // First only the question. Everything else is one tap away.
+  expect(screen.queryByRole("radio")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Change" }));
   const speaks = screen.getByLabelText<HTMLSelectElement>("Speaks");
   expect(speaks.value).toBe("Marathi");
   fireEvent.change(speaks, { target: { value: "Tamil" } });
-  fireEvent.click(screen.getByRole("button", { name: "Call Sunita in Tamil" }));
+  screen.getByText("Cook, speaks Tamil");
   fireEvent.submit(speaks.form!);
   expect(approve.mock.lastCall![0]).toMatchObject({ helper_id: "h1", language: "Tamil" });
 
-  fireEvent.change(screen.getByLabelText("Who"), { target: { value: "h2" } });
+  fireEvent.click(radio("Rekha"));
   expect(speaks.value).toBe("Hindi");
-  screen.getByRole("button", { name: "Call Rekha in Hindi" });
+  screen.getByRole("button", { name: "Yes, call Rekha" });
 });
 
 test("the language you picked stays when you still have to choose who to call", () => {
@@ -170,9 +173,75 @@ test("the language you picked stays when you still have to choose who to call", 
   const plan = { ...PLAN, helper: null, questions: ["Who should I call?"] };
   const props = { plan, helpers: [SUNITA], busy: false, onApprove: approve, onStartAgain: nothing };
   render(<CheckPlan {...props} speaks="Tamil" />);
-  fireEvent.change(screen.getByLabelText("Who"), { target: { value: "h1" } });
-  fireEvent.submit(screen.getByRole("button", { name: "Call Sunita in Tamil" }).closest("form")!);
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Who should I call?");
+  expect(screen.queryByRole("button", { name: /call Sunita/ })).toBeNull();
+  // Enter sends a form too, even without a button.
+  fireEvent.submit(document.querySelector("form")!);
+  expect(approve).not.toHaveBeenCalled();
+  fireEvent.click(radio("Sunita"));
+  fireEvent.submit(screen.getByRole("button", { name: "Yes, call Sunita" }).closest("form")!);
   expect(approve.mock.lastCall![0]).toMatchObject({ helper_id: "h1", language: "Tamil" });
+});
+
+/** A plan from the backend, with only the answers it still needs. */
+function openPlan(changes: Partial<Plan>) {
+  const approve = vi.fn();
+  const plan = { ...PLAN, day: dayFromToday(1), ...changes };
+  render(
+    <CheckPlan plan={plan} helpers={[SUNITA]} busy={false} onApprove={approve} onStartAgain={nothing} />,
+  );
+  const title = () => screen.getByRole("heading", { level: 1 }).textContent;
+  const call = () => screen.getByRole<HTMLButtonElement>("button", { name: "Yes, call Sunita" });
+  const times = () =>
+    screen.getAllByRole<HTMLInputElement>("radio").flatMap(({ name, value }) => (name === "time" ? [value] : []));
+  return { approve, title, call, times };
+}
+
+test("only the missing time is asked, and one tap answers it", () => {
+  const questions = ["What time should they come?"];
+  const { approve, title, call } = openPlan({ arrive_at: null, questions });
+  expect([title(), call().disabled]).toEqual(["What time should Sunita come?", true]);
+  // The headline asks it already.
+  expect(screen.queryByText(questions[0])).toBeNull();
+  expect(screen.queryByLabelText("Speaks")).toBeNull();
+  expect(screen.queryByRole("radio", { name: "Sunita" })).toBeNull();
+  fireEvent.click(radio("5 PM"));
+  expect([title(), call().disabled]).toEqual(["Shall I call Sunita?", false]);
+  // The answer can still be changed.
+  fireEvent.change(screen.getByLabelText("Another time"), { target: { value: "17:15" } });
+  fireEvent.click(call());
+  expect(approve.mock.lastCall![0]).toMatchObject({ day: dayFromToday(1), arrive_at: "17:15" });
+  expect(radio("5:15 PM").checked).toBe(true);
+});
+
+test("“morning or evening?” has exactly two answers", () => {
+  const question = "Is 6 in the morning or the evening?";
+  const { times } = openPlan({ arrive_at: null, questions: [question] });
+  screen.getByText(question);
+  expect(times()).toEqual(["06:00", "18:00"]);
+  cleanup();
+  const noon = openPlan({ arrive_at: null, questions: ["Is 12 in the morning or the evening?"] });
+  expect(noon.times()).toEqual(["00:00", "12:00"]);
+});
+
+test("a time that is over today can't be tapped", () => {
+  vi.useFakeTimers({ now: new Date("2026-12-27T10:35:00Z") });
+  try {
+    const { times } = openPlan({ day: "2026-12-27", arrive_at: null, questions: ["What time should they come?"] });
+    // It is 4:05 PM in India.
+    expect(times()).toEqual(["17:00", "18:00", "19:00", "20:00"]);
+    fireEvent.click(radio("Tomorrow"));
+    expect(times()).toContain("07:00");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("“that time has passed” is said, with other days and times to tap", () => {
+  const question = "That time has already passed. When should they come?";
+  const { times } = openPlan({ questions: [question] });
+  screen.getByText(question);
+  expect(times().length).toBeGreaterThan(3);
 });
 
 test("we offer exactly the languages the backend can call in", () => {
