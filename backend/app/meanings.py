@@ -5,6 +5,7 @@ read "हो, बघते" ("yes, I'll see") as "Yes, I will". Everything else 
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import time
 
@@ -132,6 +133,23 @@ _WITH_A_PROMISE = (
 )
 _COMING = f"{_PROMISE}, {_PROMISE_EN}, {_WITH_A_PROMISE}"
 _AT_WORDS = {plain(word) for word in _AT.split(",")}
+# "I can come". Good for another time that they offer, but not for a yes to ours.
+_CAN_COME = (
+    "aa sakti hoon, aa sakti hu, aa sakti hun, aa sakta hoon, aa sakta hu, aa sakta hun, "
+    "aa paungi, aa paunga, आ सकती हूं, आ सकती हूँ, आ सकता हूं, आ सकता हूँ, आ पाऊंगी, आ पाऊँगी, "
+    "आ पाऊंगा, आ पाऊँगा, yeu shakte, yeu shakto, येऊ शकते, येऊ शकतो"
+)
+_NOT_WORDS = (
+    "nahi, nahin, nahee, nai, na, not, no, never, nako, नहीं, नही, ना, नाही, नको, "
+    "না, নেই, નહીં, નહિ, નહી, ਨਹੀਂ, ਨਾ, ନାହିଁ, ନାହି, ಇಲ್ಲ, இல்ல, இல்லை, లేదు, ഇല്ല"
+)
+_NOT = {plain(word) for word in _NOT_WORDS.split(",")}
+# "Will you come", which only the caller would ask.
+_WILL_YOU_WORDS = (
+    "jaogi, jaoge, aaogi, aaoge, aogi, aoge, paogi, paoge, "
+    "जाओगी, जाओगे, आओगी, आओगे, पाओगी, पाओगे, yeshil, येशील"
+)
+_WILL_YOU = {plain(word) for word in _WILL_YOU_WORDS.split(",")}
 # Not at the dots in "6.30", "6 p.m." and "6 baje... aa jaogi?".
 _SENTENCE_END = re.compile(
     r"(?<=[!?।？])(?![.!?।？])|(?<=\.)(?<!\.\.)(?<!\b[apmAPM]\.)(?![.!?।？\d])"
@@ -142,6 +160,13 @@ def _any_of(words: str) -> str:
     return "|".join(re.escape(plain(word)) for word in words.split(","))
 
 
+_A_PROMISE = re.compile(rf"(?:^|(?<= ))(?:{_any_of(_PROMISE + ', ' + _CAN_COME)})(?= |$)")
+_ENDS_IN_A_PROMISE = re.compile(rf"(?:^| )(?:{_any_of(_PROMISE + ', ' + _CAN_COME)})$")
+_NEXT_IS_A_PROMISE = re.compile(
+    # "8" "vajta" "nakki" "yete". Also "8 tak" and "8 la".
+    rf"(?:(?:{_any_of(_AT)}|{_any_of(_WITH_A_PROMISE)}|tak|तक|ko|को|la|ला|paryant|पर्यंत) )*"
+    rf"(?:{_any_of(_PROMISE + ', ' + _CAN_COME)})(?: |$)"
+)
 # "I'll come at 6, OK?" is still a yes. "Is 6 OK?" isn't, so there has to be a promise before it.
 _OK_WITH_YOU = re.compile(
     rf"(?:(?:.* )?(?:{_any_of(_PROMISE)})|(?:.* )?(?:{_any_of(_PROMISE_EN)})(?: .*)?) (?:"
@@ -158,7 +183,8 @@ def asks_back(reply: str) -> bool:
     """ "Haan, 6 baje aa jaogi?" asks about the time. "Haan, kyun nahi? 6 baje aaungi" does not.
 
     It counts if the last sentence with a time in it is a question, or if no sentence has a time,
-    the last one is.
+    the last one is. "Kal 6 baje. Aa jaogi kya?" always counts, because it asks if you will come. And
+    "6 baje? Haan, aa jaungi" doesn't, because they answer it themselves.
     """
     sentences = [part.strip(" \"'”") for part in _SENTENCE_END.split(reply)]
     sentences = [part for part in sentences if any(letter.isalnum() for letter in part)]
@@ -166,8 +192,49 @@ def asks_back(reply: str) -> bool:
         part for part in sentences if re.search(r"\d", part) or _AT_WORDS & set(plain(part).split())
     ]
     last = (timed or sentences or [""])[-1]
-    question = last.rstrip("!.।… ").endswith(("?", "？"))
-    return question and not _OK_WITH_YOU.fullmatch(plain(last))
+    if any(_is_question(part) and _WILL_YOU & set(plain(part).split()) for part in sentences):
+        return True
+    if not _is_question(last) or _OK_WITH_YOU.fullmatch(plain(last)):
+        return False
+    after = sentences[sentences.index(last) + 1 :]
+    return not any(not _is_question(part) and _promises(plain(part)) for part in after)
+
+
+def _is_question(sentence: str) -> bool:
+    return sentence.rstrip("!.।… ").endswith(("?", "？"))
+
+
+def _promises(words: str) -> bool:
+    """It ends in "I'll come", with no "not" anywhere."""
+    return bool(_ENDS_IN_A_PROMISE.search(words)) and not _NOT & set(words.split())
+
+
+def may_offer(reply: str) -> bool:
+    """There is an "I'll come" in it without a "not" next to it. So a no may be only to our time."""
+    words = plain(reply)
+    return any(
+        not _NOT & {*words[: found.start()].split()[-1:], *words[found.end() :].split()[:1]}
+        for found in _A_PROMISE.finditer(words)
+    )
+
+
+def promised_at(reply: str, words: list[str]) -> bool:
+    """ "I'll come" stands right after the day or time in `words`, the ones the model quoted.
+
+    So "8 vajta yete" is an offer, but "8 baje gaon jaana hai, nahi aaungi" and "8টায় আসব না" are not.
+    """
+    said = unicodedata.normalize("NFC", reply).casefold()
+    quotes = [unicodedata.normalize("NFC", quote).casefold().strip() for quote in words]
+    ends = [said.rfind(quote) + len(quote) for quote in quotes if quote and quote in said]
+    if not ends:
+        return False
+    start = max(ends)
+    quote = next(quote for quote in quotes if quote and said[:start].endswith(quote))
+    # Sometimes the promise is part of the quote.
+    inside = _ENDS_IN_A_PROMISE.search(plain(quote))
+    after = plain(said[start:])
+    promise = re.match("", after) if inside else _NEXT_IS_A_PROMISE.match(after)
+    return bool(promise) and not _NOT & set(after[promise.end() :].split())
 
 
 def _one_of(words: set[str]) -> str:
@@ -202,9 +269,12 @@ def says_yes_to(reply: str, asked: time) -> bool:
 
 # "6 nahi, 7 vajta yete". Mayura read this one as "6, not 7".
 _CLOCK = r"(\d{1,2}(?::\d\d)?)"
+# And "7 नाही 8 वाजता येते" as "It's 7 PM".
 _OFFER = re.compile(
-    rf"{_CLOCK} nahi,? {_CLOCK} (?:vajta|baje) (?:nakki |pakka )?"
-    r"(?:yete|yeto|yein|aaungi|aaunga)[.!]?"
+    rf"{_CLOCK} ?(?:(?:vajta|baje|वाजता|बजे) )?(?:nahi|nahin|नाही|नहीं),? "
+    rf"{_CLOCK} ?(?:vajta|baje|वाजता|बजे) (?:nakki |pakka |नक्की |पक्का )?"
+    r"(?:yete|yeto|yein|aaungi|aaunga|aa jaungi|aa jaunga|येते|येतो|येईन|"
+    r"आऊंगी|आऊँगी|आऊंगा|आऊँगा|आ जाऊंगी|आ जाऊँगी|आ जाऊंगा|आ जाऊँगा)[.।!]?"
 )
 # "Ho, 6 vajta jamel". Mayura read it as "Got on at 6 AM", and "yete" as "it will arrive". In "jamla
 # tar yete" it lost the "if", right next to our "it was only a maybe". And "chalel" was "I'll go".
@@ -220,15 +290,21 @@ _HINDI_WORKS = re.compile(
 )
 
 
+def _clock(said: str) -> str:
+    """Also turns "६" into "6"."""
+    return ":".join(f"{int(part):0{size}}" for part, size in zip(said.split(":"), (1, 2)))
+
+
 def our_meaning(reply: str, language: str = "en") -> str | None:
     """In English, or in Hindi with "hi"."""
     hindi = language == "hi"
     if offer := _OFFER.fullmatch(reply.strip().casefold()):
+        first, second = _clock(offer[1]), _clock(offer[2])
         if hindi:
-            return f"{offer[1]} बजे नहीं, {offer[2]} बजे आना हो जाएगा।"
-        return f"Not at {offer[1]}. I'll come at {offer[2]}."
+            return f"{first} बजे नहीं, {second} बजे आना हो जाएगा।"
+        return f"Not at {first}. I'll come at {second}."
     if yes := _MARATHI_YES.fullmatch(reply.strip().casefold()):
-        clock = ":".join(f"{int(part):0{size}}" for part, size in zip(yes[1].split(":"), (1, 2)))
+        clock = _clock(yes[1])
         if yes["works"]:
             return f"हां, {clock} बजे चलेगा।" if hindi else f"Yes, {clock} works for me."
         if hindi:

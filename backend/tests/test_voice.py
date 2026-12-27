@@ -20,7 +20,8 @@ from app.when import IST, now_ist
 NOW = datetime(2026, 12, 25, 18, 0, tzinfo=IST)
 PLAN = {"helper_id": "h1", "day": "2026-12-26", "arrive_at": "18:00", "occasion": "dinner"}
 NO = {"confirmed": 0.02, "declined": 0.95, "unclear": 0.03}
-SIX = json.dumps({"hour": 6, "minute": None, "period": "not_stated", "day": "not_stated"})
+NOT_SAID = {"minute": None, "period": "not_stated", "day": "not_stated", "day_words": None}
+SIX = json.dumps(NOT_SAID | {"hour": 6, "time_words": None})
 WEBM = {"Content-Type": "audio/webm;codecs=opus"}
 
 
@@ -336,6 +337,10 @@ def test_an_offer_of_another_time_keeps_its_times_in_order():
     assert our_meaning("6 nahi, 7 vajta yete") == "Not at 6. I'll come at 7."
     assert our_meaning("6:30 nahi, 7:30 baje aaungi") == "Not at 6:30. I'll come at 7:30."
     assert our_meaning("6 nahi, 7 vajta yete, pan paise vadhva") is None
+    # Mayura read this one as "It's 7 PM".
+    assert our_meaning("7 नाही 8 वाजता येते।") == "Not at 7. I'll come at 8."
+    assert our_meaning("६ बजे नहीं, ८ बजे आ जाऊंगी") == "Not at 6. I'll come at 8."
+    assert our_meaning("7 नाही 8 वाजता येते।", "hi") == "7 बजे नहीं, 8 बजे आना हो जाएगा।"
 
 
 @pytest.mark.parametrize(
@@ -493,3 +498,45 @@ def test_the_second_call_is_shorter_but_still_says_it_is_an_ai(client, fake_sarv
     assert not again["question"].startswith("नमस्कार")
     assert len(again["question"]) < len(first)
     assert "AI" in again["question"] and "AI" in again["question_en"]
+
+
+@pytest.mark.parametrize(
+    ("heard", "text"),
+    [
+        # Really happened: "reads" instead of "o'clock".
+        ("7 नाही 8 वाचता येते।", "7 नाही 8 वाजता येते।"),
+        ("आठ वाचता येते", "आठ वाजता येते"),
+        ("मला पुस्तक वाचता येते", "मला पुस्तक वाचता येते"),
+    ],
+)
+def test_after_a_number_it_is_the_time(client, live, heard, text):
+    live(heard=heard)
+    response = client.post(f"{call(client)}/listen", content=b"sound", headers=WEBM)
+    assert response.json() == {"text": text}
+
+
+def test_we_ask_the_user_about_a_time_that_is_offered_with_a_no(client, fake_sarvam):
+    """Asked for 6 she says 7, and in the next call 8. That was shown as "Sunita can't come"."""
+
+    def she_says(task, reply, hour, words, other_time):
+        no = {"confirmed": 0.17, "declined": 0.80, "unclear": 0.03}
+        chat = json.dumps(NOT_SAID | {"hour": hour, "time_words": words})
+        sarvam, _ = fake_sarvam(answer=no, chat=chat, other_time=other_time)
+        app.dependency_overrides[get_sarvam] = lambda: sarvam
+        url = f"/api/tasks/{task['id']}/calls/{task['calls'][-1]['id']}/simulate"
+        return client.post(url, json={"reply": reply}).json()
+
+    def press(task):
+        step = {"action": task["options"][0]["action"], "version": task["version"]}
+        return client.post(f"/api/tasks/{task['id']}/actions", json=step).json()
+
+    task = press(client.post("/api/tasks", json=PLAN).json())
+    task = she_says(task, "6 nahi, 7 vajta chalel?", 7, "7 vajta", 0.9)
+    assert task["options"][0]["label"].startswith("Call Sunita again")
+    task = she_says(press(task), "7 नाही 8 वाजता येते।", 8, "8 वाजता", 0.1)
+    assert task["headline"] == "Sunita can come at 8 PM."
+    assert [option["label"] for option in task["options"]][:2] == ["OK, at 8 PM", "Call Rekha"]
+    # Nobody is booked before the user says so.
+    assert (task["status"], task["can_say_yes"]) == ("needs_decision", True)
+    task = press(task)
+    assert (task["status"], task["arrive_at"]) == ("confirmed", "20:00:00")
