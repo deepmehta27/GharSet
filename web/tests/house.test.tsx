@@ -182,7 +182,7 @@ test("the whole house, with a no and the backup in the middle", async () => {
 
   await calls(2, "yes");
   await back();
-  expect(far(house)).toBe("House ready. 3 of 3 confirmed.");
+  expect(far(house)).toBe("House ready. 3\u00a0of\u00a03 confirmed.");
   expect(scene(house)).toMatchObject({
     ...{ floor: "set", walls: "set", roof: "set", dark: true, festive: true },
     lights: { cook: true, maid: true, driver: true },

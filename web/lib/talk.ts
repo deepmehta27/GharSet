@@ -103,7 +103,7 @@ const ENGLISH = {
     title: "Is this right?",
     lead: (calls: number) => `${calls} calls, one at a time. I only call after you tap.`,
     count: (done: number, all: number) => `${done} of ${all} confirmed`,
-    ready: (all: number) => `House ready. ${all} of ${all} confirmed.`,
+    ready: (all: number) => `House ready. ${all}\u00a0of\u00a0${all} confirmed.`,
     open: (names: string[]) =>
       `${words.capital(list(names, "and"))} ${names.length > 1 ? "are" : "is"} still open.`,
     someone: "someone",
@@ -139,7 +139,7 @@ const ENGLISH = {
     scripted: "Play the scripted answer",
   },
   result: {
-    asked: (when: string) => `You asked for ${when}.`,
+    asked: (when: string) => `You asked for ${when.replace(/^To/, "to")}.`,
     no: "No, leave it",
     calling: (label: string) => label.replace(/^Call /, "Calling "),
     speak: "You can also just say yes. Your voice goes to Sarvam to be written down. We don't keep it.",
@@ -261,7 +261,7 @@ const HINDI: Talk = {
     title: "क्या यह ठीक है?",
     lead: (calls) => `${calls} फोन, एक-एक करके। आपके दबाने के बाद ही।`,
     count: (done, all) => `${all} में से ${done} पक्के`,
-    ready: (all) => `घर तैयार है। ${all} में से ${all} पक्के।`,
+    ready: (all) => `घर तैयार है। ${all}\u00a0में\u00a0से\u00a0${all} पक्के।`,
     open: (names) => `${list(names.map(hindi.name), "और")} बाकी हैं।`,
     someone: "कोई एक",
     who: "कौन?",

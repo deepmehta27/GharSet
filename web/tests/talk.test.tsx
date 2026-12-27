@@ -165,6 +165,11 @@ test("the answer says it once, with what you asked for, and a yes and a no", () 
   expect(buttons).toEqual(["बोलें", "हां, शाम 7 बजे ठीक है", "रेखा को फोन करें", "नहीं, रहने दें"]);
 });
 
+test("a day in the middle of an English sentence is written like one", () => {
+  expect(TALK.English.result.asked("Tomorrow, 6 PM")).toBe("You asked for tomorrow, 6 PM.");
+  expect(TALK.English.result.asked("Tuesday, 6 PM")).toBe("You asked for Tuesday, 6 PM.");
+});
+
 test("the first screen comes in what you picked, or in the language of your phone", async () => {
   const first = async (cookie: string, language: string) => {
     Object.assign(asked, { cookie, language });

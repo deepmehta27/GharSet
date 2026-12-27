@@ -165,6 +165,8 @@ button[aria-busy="true"]:disabled {
 }
 
 .top .tag {
+  display: flex;
+  align-items: center;
   /* Bricks fly behind these. */
   backdrop-filter: blur(10px);
 }

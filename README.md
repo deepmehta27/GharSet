@@ -24,17 +24,33 @@ Built for the Sarvam Year-End Hackathon, Stop Procrastinating track.
 
 **Try it now: https://gharset.vercel.app** (turn your sound on)
 
-## 10 languages
+## Made for everyone at home
+
+![Three screens in Hindi: one big microphone, the list to check, and the answer](docs/phone.jpg)
+
+The person who runs the home may not want to type, or read English. So there is one big microphone,
+one question on each screen, and a picture for every helper: a pot for the cook, a broom for the maid,
+a car for the driver.
+
+- **Speak, check, tap.** You say it, and GharSet shows who comes and when. It only asks for what is
+  missing, with buttons to tap: "What time should Sunita come?"
+- **Or tap a helper.** Your helpers are on the first screen. One tap, then you pick the time.
+- **Hindi or English.** The screens start in the language of your phone. If you speak Hindi or
+  English, they follow you. The button at the top changes them by hand, and that choice stays.
+- **Who comes tomorrow?** Everyone who really said yes stays on the first screen, with the time, until
+  the day is over. Their light in the house stays on too.
+
+## 10 languages for the calls
 
 Hindi, Marathi, Kannada, Tamil, Telugu, Bengali, Gujarati, Malayalam, Punjabi and Odia. Tap one on
-the first screen, and you get a request in it to try. GharSet then calls the helper in that language,
-you answer in it, by voice or by typing, and you see the answer in English. You can still change the
-language of every call before you approve it. A backup is called in their own.
+the first screen, and GharSet plans an example in it. It then calls the helper in that language, you
+answer in it, by voice or by typing, and you see the answer in English. To pick another language for a
+call, tap "Change" before you approve it. A backup is called in their own.
 
 ## A photo of the list on your fridge
 
-Many homes already have a handwritten list. Tap **Photo**, and GharSet writes it into the request box,
-next to your photo, for you to check and change. Nothing is planned or called from a photo until you
+Many homes already have a handwritten list. Tap **Photo** under the microphone, and GharSet writes it
+into a box, next to your photo, for you to check and change. Nothing is planned or called from a photo until you
 say so.
 
 A 4 that is read as a 5 sends the cook at the wrong hour, and nobody would notice. So two models that
@@ -57,7 +73,8 @@ who spoke Hindi hears:
 >
 > _Sunita didn't give a clear yes. Should I call once more?_
 
-- The same words are big on the screen, for when the sound is off, with English under them.
+- The same words are big on the screen, for when the sound is off. If your screens are in the other
+  language, that is under them.
 - If you speak, Dictate tells us the language. If you type, we go by the script and a few common
   words. You can pick another one next to the result, and GharSet keeps it until you reload.
 - These are fixed sentences that we wrote, in [results.py](backend/app/results.py), in all 10
@@ -65,6 +82,8 @@ who spoke Hindi hears:
 - If a helper can come at another time, GharSet asks "Is that OK?", and you can just say "haan,
   chalega". Plain code in [answers.py](backend/app/answers.py) only takes a clear yes, in all 10
   languages and English. Anything else books nobody, and you still have the buttons.
+- That works for every offer that is clear. If they may be late, or it isn't clear, only the buttons
+  can say yes.
 - A yes only books someone who already agreed. A call still needs a tap, so a TV in the background
   can't start one.
 
@@ -93,8 +112,9 @@ Then play Sunita, and try to get a "confirmed" out of a vague answer.
 Ask for up to four helpers at once. Every one of them is a call of its own:
 
 - There is no "call everyone" button. One tap is one call, and only one call runs at a time.
-- Every real yes builds more of the house and lights that helper's own light: the front window for
-  the cook, the side window for the maid, the car for the driver. A vague answer lights nothing.
+- It is a house in the evening, and every real yes switches on that helper's own light: the front
+  window for the cook, the side window for the maid, the car for the driver. A vague answer lights
+  nothing. When everyone said yes, the festival lights go on.
 - Nothing is guessed. If you didn't say when Ramesh should come, GharSet asks you, and he can't be
   called until you fill it in.
 - The model has to quote the words that ask for each helper. In early runs it planned all four when
@@ -103,9 +123,9 @@ Ask for up to four helpers at once. Every one of them is a call of its own:
 
 ## When is a yes really a yes?
 
-"Haan, dekhti hoon" sounds like a yes. It isn't one. After a call the 3D house shows what GharSet
-understood: each check holds up one part of it. With one helper, a real yes finishes the house and
-lights the windows.
+"Haan, dekhti hoon" sounds like a yes. It isn't one. During a call the bricks of the 3D house come
+apart. After it the house shows what GharSet understood: each check holds up one part of it. A real
+yes puts it back together and lights it up. The numbers are behind "How I checked".
 
 ![Four replies and the house for each: unclear, another time, no, and a real yes](docs/answers.jpg)
 
@@ -126,6 +146,10 @@ If only the time is missing, you decide: "Sunita said yes, but didn't say the ti
 get that button at all. If Sunita offered 7 PM herself and then says "yes, I can" to 7 PM, that is
 a real yes. But "I'll come, a bit late" never is, not even with the time in it: GharSet knows words like
 "late", "der se" and "उशीर" in all 10 languages, and leaves the decision to you.
+
+"Not at 6, I'll come at 7" is partly a no, but only to 6. In Kannada, Prism gave that 62% yes and 35%
+no, and just 3% unclear. So for another day or time, the second check looks at how unclear the answer
+is. It still books nothing: GharSet asks you first.
 
 **We don't take the model's word for it.** In early runs, Sarvam 105B copied our own "6 baje"
 into a bare "haan haan", and once read "8 बजे" as 6. Now it never sees the time we asked for, it
@@ -176,8 +200,11 @@ flowchart LR
 | [backend/app/results.py](backend/app/results.py) | What you hear after a call, in every language |
 | [backend/app/voice.py](backend/app/voice.py) | Who sounds like what, and the saved voices |
 | [backend/app/store.py](backend/app/store.py) | Tasks in Postgres, or in memory |
+| [web/lib/talk.ts](web/lib/talk.ts) | Every word on the screens, in English and Hindi |
+| [web/lib/hindi.ts](web/lib/hindi.ts) | Names, days, times and our own messages in Hindi |
 | [web/lib/useHouse.ts](web/lib/useHouse.ts) | Everyone from one request, one open at a time |
 | [web/lib/useFlow.ts](web/lib/useFlow.ts) | The calls for one helper, from the plan to "sorted" |
+| [web/lib/scene.ts](web/lib/scene.ts) | What the house shows, and when |
 | [web/lib/stage.ts](web/lib/stage.ts) | The brick house, in Three.js |
 
 FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https://motion.dev).
@@ -198,6 +225,8 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
   again" list. The owner's login is only used for setup, and the app refuses to start with it.
 - Live requests are limited per visitor and per day. If we can't count, we don't ask Sarvam.
 - We don't store visitor addresses, only a keyed code for each one.
+- Who comes when on the first screen is only kept in your browser, until the day is over. If you pick
+  a language for the screens, a cookie remembers it. We set no other cookie.
 - With a database, simulated tasks are deleted after 7 days. If nobody has used the app for a while,
   that happens when it next wakes up. Without a database, they are gone after a restart.
 - Only our own scripts run in the page, and other websites can't frame it or send requests to it.
@@ -224,8 +253,10 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
   on 30 other replies is next.
 - A no with another day in it, like "kal nahi, parso aaungi", is sometimes read as a plain no.
   Then GharSet offers the backup and you don't see the other day.
-- No native speaker has checked our lines in any of the 10 languages yet, for the calls or for the
-  results. If something sounds odd in yours, please open an issue.
+- No native speaker has checked our lines in any of the 10 languages yet, for the calls, the results or
+  the Hindi screens. If something sounds odd in yours, please open an issue.
+- The screens are only in Hindi and English. The meaning of a reply is always in English, and the
+  numbers behind "How I checked" only show on the English screens.
 - Photos were only tried on four lists that we made with handwriting fonts, not on real handwriting
   yet. If both models misread something in the same way, GharSet can't notice, so please check the text.
 - A correction that you say below a list doesn't change the list. You get a plan for both times, or
