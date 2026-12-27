@@ -10,6 +10,7 @@ import { Result } from "@/components/Result";
 import { sceneFor } from "@/lib/scene";
 import type { Plan } from "@/lib/api";
 import { TALK, TalkProvider } from "@/lib/talk";
+import { after } from "@/lib/useBoard";
 import { dayFromToday, LANGUAGES, OWN_NAMES, REQUESTS, sampleReplies } from "@/lib/words";
 
 import { call, calling, PLAN, SUNITA, task, verdict } from "./fakes";
@@ -131,6 +132,23 @@ test("who comes today or tomorrow is at the top, the soonest first", () => {
   // Further off, it is only next to their name.
   rerender(<Ask {...first} board={{ h1: { day: dayFromToday(3), time: "18:00:00" } }} />);
   expect(soon()).toBeNull();
+});
+
+test("someone who was replaced, or said no to that time, is no longer coming", () => {
+  const six = { day: "2026-12-26", time: "18:00:00" };
+  const no = verdict("declined", []);
+  const asked = [call({ verdict: no }), call({ id: "c2", helper: REKHA })];
+  // Sunita had said yes to 6. Asked for 7 she said no, and Rekha said yes.
+  const seven = { day: six.day, time: "19:00:00" };
+  const replaced = task({ status: "confirmed", helper: REKHA, arrive_at: seven.time, calls: asked });
+  expect(after({ h1: six }, replaced)).toEqual({ h2: seven });
+  // A no to another time says nothing about the one she agreed to.
+  const open = { status: "awaiting_backup_approval" as const, calls: [call({ verdict: no })] };
+  expect(after({ h1: six }, task({ ...open, arrive_at: seven.time }))).toEqual({ h1: six });
+  expect(after({ h1: six }, task(open))).toEqual({});
+  // Another day stays as it is.
+  const later = { day: "2026-12-28", time: "18:00:00" };
+  expect(after({ h1: later }, replaced)).toEqual({ h1: later, h2: seven });
 });
 
 test("a Hindi screen says what the reply means in Hindi, if we have it", () => {

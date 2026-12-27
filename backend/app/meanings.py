@@ -180,14 +180,14 @@ def our_meaning(reply: str, language: str = "en") -> str | None:
     hindi = language == "hi"
     if offer := _OFFER.fullmatch(reply.strip().casefold()):
         if hindi:
-            return f"{offer[1]} बजे नहीं, {offer[2]} बजे आना होगा।"
+            return f"{offer[1]} बजे नहीं, {offer[2]} बजे आना हो जाएगा।"
         return f"Not at {offer[1]}. I'll come at {offer[2]}."
     if yes := _MARATHI_YES.fullmatch(reply.strip().casefold()):
         clock = ":".join(f"{int(part):0{size}}" for part, size in zip(yes[1].split(":"), (1, 2)))
         if yes["works"]:
             return f"हां, {clock} बजे चलेगा।" if hindi else f"Yes, {clock} works for me."
         if hindi:
-            return f"हां, {'हो सका तो ' if yes['if'] else ''}{clock} बजे आना होगा।"
+            return f"हां, {'हो सका तो ' if yes['if'] else ''}{clock} बजे आना हो जाएगा।"
         return f"Yes, I'll come at {clock}{' if I can manage' if yes['if'] else ''}."
     if works := _HINDI_WORKS.fullmatch(reply.strip().casefold()):
         return f"{works[1]} बजे चलेगा।" if hindi else f"{works[1]} works for me."

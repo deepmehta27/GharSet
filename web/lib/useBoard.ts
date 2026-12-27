@@ -20,6 +20,24 @@ const upcoming = (board: Board): Board => {
   return Object.fromEntries(Object.entries(board).filter(([, { day }]) => day >= today));
 };
 
+/**
+ * The board after a call. A yes adds a booking. It takes away the one of anybody who was asked for
+ * this visit first, and a plain no takes away a booking for that very day and time.
+ */
+export function after(board: Board, task: Task): Board {
+  const next = { ...board };
+  for (const { helper, verdict } of task.calls) {
+    const booking = next[helper.id];
+    if (booking?.day !== task.day) continue;
+    const replaced = task.status === "confirmed" && helper.id !== task.helper.id;
+    if (replaced || (verdict?.outcome === "declined" && booking.time === task.arrive_at)) {
+      delete next[helper.id];
+    }
+  }
+  if (task.status === "confirmed") next[task.helper.id] = { day: task.day, time: task.arrive_at };
+  return next;
+}
+
 function read(): Board {
   try {
     return upcoming(JSON.parse(localStorage.getItem(KEY) ?? "{}"));
@@ -46,9 +64,10 @@ export function useBoard(task: Task | null): Board {
   useEffect(() => keep(read()), []);
 
   useEffect(() => {
-    if (task?.status !== "confirmed") return;
-    const booking = { day: task.day, time: task.arrive_at };
-    keep(upcoming({ ...latest.current, [task.helper.id]: booking }));
+    if (!task) return;
+    const next = after(latest.current, task);
+    if (JSON.stringify(next) === JSON.stringify(latest.current)) return;
+    keep(upcoming(next));
     try {
       localStorage.setItem(KEY, JSON.stringify(latest.current));
     } catch {
