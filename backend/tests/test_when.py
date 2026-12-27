@@ -2,7 +2,15 @@ from datetime import date, time
 
 import pytest
 
-from app.when import closest_time, keep_what_was_said, resolve_day, say_time, to_time
+from app.when import (
+    any_of,
+    closest_time,
+    keep_what_was_said,
+    one_spelling,
+    resolve_day,
+    say_time,
+    to_time,
+)
 
 FRIDAY = date(2026, 12, 25)
 
@@ -90,3 +98,11 @@ def test_the_time_has_to_be_in_the_reply(reply, time_words, hour, minute, expect
 def test_the_day_has_to_be_in_the_reply(day_words, expected):
     raw = {"time_words": None, "hour": None, "minute": None, "day_words": day_words, "day": "kal"}
     assert keep_what_was_said(raw, "हां, कल आ जाऊंगी")["day"] == expected
+
+
+def test_a_letter_can_be_written_in_two_ways():
+    """The same word on the screen, but not for the computer."""
+    one, other = "त\u095cके", "त\u0921\u093cके"
+    assert one != other
+    for word in (one, other):
+        assert any_of(word).search(one_spelling(one)) and any_of(word).search(one_spelling(other))
