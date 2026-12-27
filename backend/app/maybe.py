@@ -138,6 +138,8 @@ _AFTER = re.compile(
     r"|\d ?(?:gant|mani)\w* mel[ae]?\b"
     r"|\b(?:after|(?<!half )(?<!quarter )past)(?: (?:about|around))?"
     r" (?:\d\S*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b"
+    # "I'll come at 6, after one house" is about their work before it.
+    r"(?! (?:(?:or|to) \S+ )?(?:more |other )?(?:houses?|homes|flats?|jobs?|families)\b)"
 )
 # In Malayalam "evening" starts like "late".
 _EVENING = re.compile(r"വൈകുന്നേര|വൈക[ിീ]ട്ട|\bvaik(?:u|oo)n+er|\bvaik(?:i|ee)t")

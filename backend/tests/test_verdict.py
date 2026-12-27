@@ -670,7 +670,8 @@ async def test_after_six_is_not_a_yes_to_six(fake_sarvam, reply, quoted):
     6 টার একটু পরে আসব | ছটার পরে আসব | 6 tar pore asbo | 6 વાગ્યા બાદ આવીશ | 6 vagya pachhi aavish
     6 മണി കഴിഞ്ഞിട്ട് വരാം | 6 മണിക്ക് ശേഷം വരാം | 6 mani kazhinju varam
     6 ਵਜੇ ਦੇ ਬਾਅਦ ਆਵਾਂਗੀ | 6 vaje ton baad aavangi | 6 ଟା ପରେ ଆସିବି | 6 ta pare asibi
-    I'll come sometime after around 6 | I'll come past six | I'll come 6 onwards""".replace(
+    I'll come sometime after around 6 | I'll come past six | I'll come 6 onwards
+    I'll come after one | I'll come after 6 madam | I'll come after 6 or 7 tomorrow""".replace(
         "\n", "|"
     ).split("|"),
 )
@@ -702,6 +703,9 @@ async def test_after_eight_is_an_offer_that_we_settle_in_another_call(fake_sarva
         "હા 6 વાગ્યે. પછી વાત કરું",
         "OK, 6 o'clock. After that I have to leave",
         "I'll come at half past 6",
+        "I'll come at 6, after one house",
+        "I'll come at 6 after 2 or 3 more houses",
+        "6 baje aaungi, ek ghar ke baad",
         "6 baje badam lekar aaungi",
         "I'll come at 6, after lunch",
         "6 baje se pehle aa jaungi",
@@ -713,9 +717,13 @@ def test_after_something_else_is_not_late(reply):
     assert late_word(reply) is None
 
 
-async def test_later_in_the_next_sentence_does_not_hold_a_clear_yes_back(fake_sarvam):
-    reply = "Theek hai 6 baje. Baad mein baat karti hoon"
-    sarvam, _ = fake_sarvam(answer=YES, chat=read("6 baje", 6), other_time=0.1)
+@pytest.mark.parametrize(
+    "reply",
+    ["Theek hai 6 baje. Baad mein baat karti hoon", "I'll come at 6, after one house"],
+)
+async def test_after_something_else_does_not_hold_a_clear_yes_back(fake_sarvam, reply):
+    quoted = "6 baje" if "baje" in reply else "6"
+    sarvam, _ = fake_sarvam(answer=YES, chat=read(quoted, 6), other_time=0.1)
     verdict = await judge_reply(sarvam, "Kal 6 baje?", reply, SIX_PM, TODAY)
     assert verdict.outcome == "confirmed"
 
