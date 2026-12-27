@@ -370,7 +370,8 @@ settings, or with demo mode off.
    first line itself. Commit a version.
 3. Fill in the lines under "Real calls" in `backend/.env`. [The example](backend/.env.example) has all
    of them. The organisation and the workspace are in the address of the dashboard, the agent's id is in
-   its "..." menu, and the key is under Settings, API Key.
+   its "..." menu, and the key is under Settings, API Key. The connection id is under Deploy, Phone
+   Numbers.
 4. Check them. This is free and rings nobody:
 
    ```bash
