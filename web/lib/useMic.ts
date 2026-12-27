@@ -30,8 +30,8 @@ export function useMic<Heard>(
 ) {
   const [state, setState] = useState<MicState>("off");
   const [error, setError] = useState("");
-  // Only known in the browser, so the button appears after the first render.
-  const [possible, setPossible] = useState(false);
+  // Only known in the browser, so not in the first render.
+  const [possible, setPossible] = useState<boolean>();
   const recorder = useRef<MediaRecorder | null>(null);
   const current = useRef(0);
   const latest = useRef({ hear, use });

@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 import pytest
@@ -14,6 +14,7 @@ from app.main import app
 from app.meanings import our_meaning
 from app.phrases import PHRASES, opening_line
 from app.sarvam import Sarvam, get_sarvam
+from app.verdict import Verdict
 from app.when import IST, now_ist
 
 NOW = datetime(2026, 12, 25, 18, 0, tzinfo=IST)
@@ -80,6 +81,14 @@ def test_both_sides_of_the_sample_stories_are_saved(helper, clock):
     assert voice.clip_path(question, voice.CALLER[helper.language]).exists()
     reply, _ = scripted_reply(helper, when)
     assert voice.clip_path(reply, voice.voice_of(helper)).exists()
+
+
+@pytest.mark.parametrize("language", PHRASES)
+def test_the_caller_says_it_is_an_ai_and_for_whom_but_not_our_name(language):
+    line = opening_line(language, "Sunita", DEMO_OWNER, NOW + timedelta(days=1), NOW.date())
+    assert DEMO_OWNER in line
+    assert "AI" in line
+    assert "GharSet" not in line
 
 
 def test_the_results_of_the_sample_stories_are_saved():
@@ -178,6 +187,52 @@ def test_a_spoken_reply_is_written_down(client, live):
     assert sent[0]["file"] == ("reply", b"sound", "audio/webm")
     client.post(f"{url}/simulate", json={})
     assert client.post(f"{url}/listen", content=b"sound", headers=WEBM).status_code == 409
+
+
+def offered(client, monkeypatch, **changes):
+    """Sunita can't come at 6, but offers 7. We ask the user if that is OK."""
+    offer = {"offered_day": date(2026, 12, 26), "offered_time": time(19), "firm": True}
+
+    async def judged(*_):
+        return Verdict(
+            outcome="counter_offer", reason="", checks=[], probabilities={}, **offer | changes
+        )
+
+    monkeypatch.setattr("app.tasks_api.judge_in_time", judged)
+    url = call(client)
+    return client.post(f"{url}/simulate", json={"reply": "7 baje aaungi"}).json()
+
+
+@pytest.mark.parametrize(
+    ("heard", "yes"), [("हां, चलेगा।", True), ("haan 7 baje", True), ("haan 6 baje", False)]
+)
+def test_the_user_can_say_yes_to_another_time(client, live, monkeypatch, heard, yes):
+    sent = live(heard=heard)
+    task = offered(client, monkeypatch)
+    assert task["can_say_yes"]
+    url = f"/api/tasks/{task['id']}"
+    response = client.post(f"{url}/listen", content=b"sound", headers=WEBM)
+    assert response.json() == {"text": heard, "yes": yes}
+    assert sent[-1]["file"][1] == b"sound"
+    # Hearing it changes nothing. The app presses the button, with the version they looked at.
+    assert client.get(url).json() == task
+
+
+def test_a_call_can_never_be_started_by_voice(client, live, monkeypatch):
+    sent = live(heard="haan")
+    # She has to be called again, she said no, and nobody was called yet.
+    again = offered(client, monkeypatch, firm=False)
+    assert again["options"][0]["label"].startswith("Call Sunita again")
+    declined = f"{call(client)}/simulate"
+    no = client.post(declined, json={"result": "no_answer"}).json()
+    new = client.post("/api/tasks", json=PLAN).json()
+    sent.clear()
+    for task in (again, no, new):
+        assert not task["can_say_yes"]
+        response = client.post(f"/api/tasks/{task['id']}/listen", content=b"s", headers=WEBM)
+        assert response.status_code == 409
+        assert "tap a button" in response.json()["error"]
+    assert sent == []
 
 
 @pytest.mark.parametrize(

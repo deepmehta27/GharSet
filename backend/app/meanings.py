@@ -77,17 +77,17 @@ _MORE_YESES = (
     "ଠିକ ଅଛି, ହଉ, ଆଜ୍ଞା, ଓକେ, hau, thik achi, thik achhi, agyan, "
     "दीदी, मैडम, मॅडम, सर, भैया, ताई, didi, madam, maam, ma'am, sir, bhaiya, tai, akka, amma"
 )
-_YES_WORDS = {
-    word
+YESES = {
+    plain(yes)
     for yeses in [_MORE_YESES, *(vague.yes for vague in VAGUE)]
     for yes in yeses.split(",")
-    for word in plain(yes).split()
 }
+YES_WORDS = {word for yes in YESES for word in yes.split()}
 
 
 def only_yes(reply: str) -> bool:
     """A bare "haan" or "haan haan ji". People say it to be polite, so it never counts alone."""
-    return all(word in _YES_WORDS for word in plain(reply).split())
+    return all(word in YES_WORDS for word in plain(reply).split())
 
 
 # What comes right after the number in "6 baje".
@@ -119,7 +119,7 @@ def _one_of(words: set[str]) -> str:
     return f"(?:{'|'.join(re.escape(word) for word in sorted(words))})(?: |$)"
 
 
-_WE_KNOW = f"(?:{_one_of(_YES_WORDS | {plain(word) for word in _COMING.split(',')})})*"
+_WE_KNOW = f"(?:{_one_of(YES_WORDS | {plain(word) for word in _COMING.split(',')})})*"
 _BEFORE = re.compile(_WE_KNOW)
 _AFTER = re.compile(_one_of({plain(word) for word in _AT.split(",")}) + _WE_KNOW)
 

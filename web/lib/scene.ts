@@ -5,49 +5,53 @@ import { isDone, type Job, whoFor } from "./useHouse";
 import { passed } from "./words";
 
 export type CallMoment = "ringing" | "talking" | "thinking";
-export type Tone = "plain" | "call" | "maybe" | "no" | "evening" | "day";
+export type Tone = "call" | "maybe" | "no" | "evening" | "day";
 
 const whole = (pose: Pose) => ({ floor: pose, walls: pose, roof: pose });
 const noLights: Lights = { cook: false, maid: false, driver: false };
-const base = { sound: "ringing", lights: noLights, car: false, dark: false } as const;
+const base = { sound: "ringing", lights: noLights, car: false, festive: false } as const;
+const roleOf = (job: Job) => (job.plan.helper ?? whoFor(job))?.role;
 
 /**
- * With one helper the house shows that call. With more, a real yes adds to the house and lights
- * that helper's own light, so it is only finished when everyone said yes.
+ * Between calls it is a house in the evening, and every real yes switches on that helper's light.
+ * During a call its bricks move with the voices, and after it they show which part of the answer
+ * stands. When everyone said yes, the festival lights go on.
+ *
+ * `booked` are the roles of everyone who comes, for the first screen.
  */
-export function sceneFor(task: Task | null, moment: CallMoment, jobs: Job[] = []): Scene {
-  if (jobs.length < 2) return sceneOfTask(task, moment);
-  if (!task || task.status === "confirmed") return sceneOfHouse(jobs);
-  const { car, lights } = sceneOfHouse(jobs);
+export function sceneFor(
+  task: Task | null,
+  moment: CallMoment,
+  jobs: Job[] = [],
+  booked: string[] = [],
+): Scene {
+  const tone = toneFor(task, jobs);
+  const dark = tone === "evening" || tone === "call";
+  if (jobs.length < 2) {
+    return { ...(task ? sceneOfTask(task, moment) : sceneOfHouse(booked)), dark };
+  }
+  const done = jobs.filter(isDone).map(roleOf);
+  const car = jobs.some((job) => roleOf(job) === "driver");
+  if (!task || task.status === "confirmed") {
+    return { ...sceneOfHouse(done), car, dark, festive: done.length === jobs.length };
+  }
   // During a call the bricks belong to that call. Only the car stands apart.
-  return { ...sceneOfTask(task, moment), car, lights: { ...noLights, driver: lights.driver } };
+  const lights = { ...noLights, driver: done.includes("driver") };
+  return { ...sceneOfTask(task, moment), car, lights, dark };
 }
 
-function sceneOfHouse(jobs: Job[]): Scene {
-  const done = jobs.filter(isDone);
-  const roles = done.map((job) => (job.plan.helper ?? whoFor(job))?.role);
-  const stands = (enough: boolean): Pose => (enough ? "set" : "loose");
-  return {
-    ...base,
-    floor: stands(done.length > 0),
-    walls: stands(done.length * 2 >= jobs.length),
-    roof: stands(done.length === jobs.length),
-    lights: {
-      cook: roles.includes("cook"),
-      maid: roles.includes("maid"),
-      driver: roles.includes("driver"),
-    },
-    car: jobs.some((job) => whoFor(job)?.role === "driver"),
-    dark: toneOfHouse(jobs) === "evening",
-  };
+type Drawn = Omit<Scene, "dark">;
+
+function sceneOfHouse(yes: (string | undefined)[]): Drawn {
+  const [cook, maid, driver] = ["cook", "maid", "driver"].map((role) => yes.includes(role));
+  return { ...base, ...whole("set"), lights: { cook, maid, driver }, car: driver };
 }
 
-function sceneOfTask(task: Task | null, moment: CallMoment): Scene {
-  if (!task || task.status === "awaiting_approval") return { ...base, ...whole("loose") };
-  if (task.status === "calling") return { ...base, ...whole("call"), sound: moment, dark: true };
+function sceneOfTask(task: Task, moment: CallMoment): Drawn {
+  if (task.status === "awaiting_approval") return sceneOfHouse([]);
+  if (task.status === "calling") return { ...base, ...whole("call"), sound: moment };
   if (task.status === "confirmed") {
-    const lights = { ...noLights, cook: true, maid: true };
-    return { ...base, ...whole("set"), lights, dark: timeOfDay(task) === "evening" };
+    return { ...sceneOfHouse(["cook", "maid", task.helper.role]), festive: true };
   }
 
   const verdict = task.calls.at(-1)?.verdict;
@@ -67,18 +71,11 @@ function timeOfDay(task: Task): Tone {
   return hour >= 17 || hour < 6 ? "evening" : "day";
 }
 
-/** It turns evening with the first yes for the evening, and stays that way. */
-function toneOfHouse(jobs: Job[]): Tone {
-  const times = jobs.flatMap((job) => (job.task && isDone(job) ? [timeOfDay(job.task)] : []));
-  return times.includes("evening") ? "evening" : (times[0] ?? "plain");
-}
-
 export function toneFor(task: Task | null, jobs: Job[] = []): Tone {
-  const isHouse = jobs.length > 1;
-  if (!task) return isHouse ? toneOfHouse(jobs) : "plain";
+  if (!task) return "evening";
   if (task.status === "calling") return "call";
-  if (task.status === "confirmed") return isHouse ? toneOfHouse(jobs) : timeOfDay(task);
+  if (task.status === "confirmed") return jobs.length > 1 ? "evening" : timeOfDay(task);
   const last = task.calls.at(-1);
-  if (!last?.ended_at) return "plain";
+  if (!last?.ended_at) return "evening";
   return last.verdict?.outcome === "declined" ? "no" : "maybe";
 }

@@ -89,6 +89,8 @@ _LATE = re.compile(
     "|".join(re.escape(plain(part)) for part in _LATE_PARTS.split(","))
     + rf"|\b(?:{_LATE_IN_ENGLISH_LETTERS})"
 )
+# In Malayalam "evening" starts like "late".
+_EVENING = re.compile(r"വൈകുന്നേര|വൈക[ിീ]ട്ട|\bvaik(?:u|oo)n+er|\bvaik(?:i|ee)t")
 
 
 def _whole_word(text: str, found: re.Match) -> str:
@@ -101,7 +103,8 @@ def _whole_word(text: str, found: re.Match) -> str:
 def late_word(reply: str) -> str | None:
     """The first word in the reply that says they may come later than we asked."""
     text = plain(reply)
-    found = _LATE.search(text)
+    # Same length, so we can still find the word in the reply.
+    found = _LATE.search(_EVENING.sub(lambda evening: "-" * len(evening[0]), text))
     return _whole_word(text, found) if found else None
 
 

@@ -73,6 +73,23 @@ test("on Vercel, everyone gets their own limit without extra settings", async ()
   expect(backend.mock.calls[1][1].headers.get("X-Visitor")).toBeNull();
 });
 
+test.each([
+  ["image/jpeg", "photo", 1_500_000, 200],
+  ["image/jpeg", "photo", 1_500_001, 413],
+  // Only there, and only a photo.
+  ["image/jpeg", "plans", 10_001, 413],
+  ["image/jpeg", "tasks/photo", 10_001, 413],
+  ["image/png", "photo", 10_001, 413],
+  ["audio/webm", "photo", 10_001, 413],
+  ["image/jpeg", "listen", 10_001, 413],
+])("%s to /%s with %i bytes: %i", async (kind, path, size, status) => {
+  const url = `http://gharset.test/api/${path}`;
+  const body = new Uint8Array(size);
+  const init = { method: "POST", headers: { "Content-Type": kind }, body };
+  expect((await POST(new Request(url, init))).status).toBe(status);
+  expect(backend).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+});
+
 test("on Vercel, only the web app has a public address", () => {
   const everything = { source: "/(.*)", destination: { service: "web" } };
   expect(vercel.rewrites).toEqual([everything]);

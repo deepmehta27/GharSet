@@ -97,6 +97,39 @@ def test_a_yes_that_may_be_late_is_never_confirmed_by_itself(said_before, hour, 
     assert verdict.checks[-1].detail == "They said “late”"
 
 
+# What Prism said about "6 nahi, 7 baje" in Hindi and in Kannada. The no is only to 6.
+IN_HINDI = {"confirmed": 0.94, "declined": 0.03, "unclear": 0.03}
+IN_KANNADA = {"confirmed": 0.62, "declined": 0.35, "unclear": 0.03}
+
+
+@pytest.mark.parametrize(
+    ("probabilities", "contradiction", "late", "settled"),
+    [
+        (IN_HINDI, 0.03, None, True),
+        (IN_KANNADA, 0.03, None, True),
+        ({"confirmed": 0.62, "declined": 0.23, "unclear": 0.15}, 0.03, None, True),
+        ({"confirmed": 0.62, "declined": 0.22, "unclear": 0.16}, 0.03, None, False),
+        ({"confirmed": 0.80, "declined": 0.02, "unclear": 0.18}, 0.03, None, False),
+        # "7 baje aaungi, thoda late hoga": the user would book 7 and never hear about the "late".
+        (IN_HINDI, 0.03, "late", False),
+    ],
+)
+def test_another_time_is_settled_if_only_the_old_time_got_a_no(
+    probabilities, contradiction, late, settled
+):
+    verdict = decide(probabilities, contradiction, 0.9, heard(hour=7), SIX_PM, TODAY, late=late)
+    assert (verdict.outcome, verdict.settled) == ("counter_offer", settled)
+    clear = next(check for check in verdict.checks if check.name == "Clear yes")
+    assert clear.passed == (settled or probabilities is IN_HINDI)
+    if probabilities is IN_KANNADA:
+        assert clear.detail == "Prism: 3% chance it's unclear"
+
+
+def test_the_time_we_asked_for_still_needs_a_clear_yes():
+    verdict = decide(IN_KANNADA, 0.03, 0.1, heard(), SIX_PM, TODAY)
+    assert (verdict.outcome, verdict.settled, verdict.can_accept) == ("unclear", False, False)
+
+
 def test_late_does_not_hide_another_time():
     """ "8 baje aaungi, thoda late hoga" is an offer for 8."""
     verdict = decide(YES, 0.1, 0.9, heard(hour=8), SIX_PM, TODAY, late="late")
@@ -127,6 +160,32 @@ def test_we_know_late_in_every_language(reply):
 )
 def test_a_reply_without_late(reply):
     assert late_word(reply) is None
+
+
+EVENING = """
+हां, शाम 7 बजे | Haan, sham 7 baje | हो, संध्याकाळी 7 ला | Ho, sandhyakali 7 la | ಸಂಜೆ 7 ಗಂಟೆಗೆ | Sanje 7 gantege
+மாலை 7 மணிக்கு | சாயங்காலம் 7 மணிக்கு | Maalai 7 manikku | సాయంత్రం 7 గంటలకు | Saayantram 7 gantalaku
+সন্ধ্যা 7টায় | বিকেল 5টায় | Shondha 7tay | સાંજે 7 વાગ્યે | Saanje 7 vagye | ਸ਼ਾਮ 7 ਵਜੇ | ସନ୍ଧ୍ୟା 7ଟାରେ
+വൈകുന്നേരം 7 മണിക്ക് വരാം | വൈകിട്ട് 7 മണിക്ക് | വൈകീട്ട് 7ന് | Vaikunneram 7 manikku | Vaikittu 7 manikku
+"""
+
+
+@pytest.mark.parametrize("reply", EVENING.strip().replace("\n", " | ").split(" | "))
+def test_evening_is_not_late_in_any_language(reply):
+    assert late_word(reply) is None
+
+
+@pytest.mark.parametrize(
+    ("reply", "word"),
+    [
+        ("വൈകുന്നേരം 7 മണിക്ക് വരാം, കുറച്ച് വൈകും", "വൈകും"),
+        ("വൈകിട്ട് 7, വൈകി വരാം", "വൈകി"),
+        ("Vaikunneram 7 manikku, kurach vaikum", "vaikum"),
+        ("Vaikittu 7, vaiki varam", "vaiki"),
+    ],
+)
+def test_late_in_the_evening_is_still_late(reply, word):
+    assert late_word(reply) == word
 
 
 def test_the_word_is_shown_as_they_said_it():

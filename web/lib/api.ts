@@ -81,6 +81,8 @@ export interface Task {
     | "cancelled";
   headline: string;
   options: { action: Action; label: string }[];
+  /** The first button books someone who already agreed, so a spoken yes is enough. */
+  can_say_yes: boolean;
   calls: Call[];
   /** How the last call went, in every language the user may speak. Empty during a call. */
   says: Record<string, string>;
@@ -124,12 +126,13 @@ async function send(
   twice = false,
   signal?: AbortSignal,
 ): Promise<Response> {
-  const recording = body instanceof Blob;
+  // A recording or a photo.
+  const file = body instanceof Blob;
   const ask = () =>
     fetch(`/api${path}`, {
       method: body === undefined ? "GET" : "POST",
-      headers: { "Content-Type": recording ? body.type : "application/json" },
-      body: body === undefined || recording ? body : JSON.stringify(body),
+      headers: { "Content-Type": file ? body.type : "application/json" },
+      body: body === undefined || file ? body : JSON.stringify(body),
       signal,
     });
   let response: Response;
@@ -197,6 +200,23 @@ export const loadResult = async (id: string, language: string) =>
 export const hearReply = async (task: Task, call: Call, recording: Blob) =>
   (await request<{ text: string }>(`${callPath(task, call)}/listen`, recording, TWICE)).text;
 
+/** What they said to "Is that OK?", and if that was a plain yes. This doesn't change anything yet. */
+export const hearAnswer = (task: Task, recording: Blob) =>
+  request<{ text: string; yes: boolean }>(`/tasks/${task.id}/listen`, recording, TWICE);
+
 /** Who should come, and when. Also in which language, if it is one we speak. */
 export const hearRequest = (recording: Blob) =>
   request<{ text: string; language: string | null }>("/listen", recording, TWICE);
+
+export interface PhotoList {
+  text: string;
+  /** What to look at, because the two readers don't agree. */
+  doubts: string[];
+}
+
+// The backend gives up on a slow reader after 15 seconds.
+const PHOTO_MS = 30_000;
+
+/** What is on a photo of a handwritten list. Sent once, because every page costs money. */
+export const readPhoto = (photo: Blob) =>
+  request<PhotoList>("/photo", photo, false, AbortSignal.timeout(PHOTO_MS));

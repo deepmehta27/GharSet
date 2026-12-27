@@ -14,6 +14,8 @@ import {
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 
+import { firstScreen } from "@/lib/firstScreen";
+
 import "./globals.css";
 
 // One type family that was drawn for Indian scripts, so every helper's language looks at home.
@@ -54,8 +56,9 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 export default async function Layout({ children }: { children: ReactNode }) {
   // Build the page for each visit, so its scripts can carry that visit's code. See proxy.ts.
   await connection();
+  const { screen } = await firstScreen();
   return (
-    <html lang="en" className={fonts}>
+    <html lang={screen === "Hindi" ? "hi" : "en"} className={fonts}>
       <body>{children}</body>
     </html>
   );

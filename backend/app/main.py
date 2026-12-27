@@ -14,6 +14,7 @@ from app.demo import saved_plans
 from app.household import DEMO_HELPERS, Helper
 from app.limits import LimitReached, Limits, get_limits
 from app.listener import language_of
+from app.photo import router as photo_router
 from app.plan import Plans, make_plans
 from app.sarvam import Sarvam, SarvamError, get_sarvam
 from app.store import TaskNotFound, open_store
@@ -39,6 +40,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="GharSet API", lifespan=lifespan)
 app.include_router(tasks_router)
 app.include_router(voice_router)
+app.include_router(photo_router)
 
 SarvamDep = Annotated[Sarvam, Depends(get_sarvam)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]

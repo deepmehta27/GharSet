@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/components/App";
 import { House, howFar } from "@/components/House";
 import type { Helper, Plan, Task } from "@/lib/api";
-import { sceneFor, toneFor } from "@/lib/scene";
+import { sceneFor } from "@/lib/scene";
+import { TALK } from "@/lib/talk";
 import { draftOf, type Job, useHouse } from "@/lib/useHouse";
 
 import { call, later, PLAN, problem, SUNITA, task, verdict } from "./fakes";
@@ -88,6 +89,7 @@ function backend(plans: Plan[], notes: string[] = []) {
       calls,
       status: yes ? "confirmed" : reply === "no" ? "awaiting_backup_approval" : "needs_decision",
       headline: yes ? "Sorted." : `Not yet, ${last.helper.name}.`,
+      says: { Hindi: "हिन्दी में", English: "Not yet." },
       options: yes ? [] : [{ action: "stop", label: "Stop here" }],
     });
   }
@@ -132,7 +134,7 @@ async function start(plans: Plan[] = HOUSE, notes?: string[]) {
   return { world, house, calls, back: () => act(async () => house().back()) };
 }
 
-const far = (house: () => ReturnType<typeof useHouse>) => howFar(house().jobs).join(" ").trim();
+const far = (house: () => ReturnType<typeof useHouse>) => howFar(house().jobs, TALK.English).join(" ").trim();
 const scene = (house: () => ReturnType<typeof useHouse>) => {
   const { task, moment, jobs } = house();
   return sceneFor(task, moment, jobs);
@@ -141,6 +143,7 @@ const scene = (house: () => ReturnType<typeof useHouse>) => {
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -166,35 +169,45 @@ test("the whole house, with a no and the backup in the middle", async () => {
   await act(() => house().press("call_backup"));
   await act(() => house().answer({ reply: "yes" }));
   await back();
-  expect(far(house)).toBe("1 of 3 confirmed. Lakshmi and Ramesh are still open.");
+  expect(far(house)).toBe("1 of 3 confirmed Lakshmi and Ramesh are still open.");
   expect(scene(house)).toMatchObject({
-    ...{ floor: "set", walls: "loose", roof: "loose" },
+    ...{ floor: "set", walls: "set", roof: "set", dark: true, festive: false },
     lights: { cook: true, maid: false, driver: false },
   });
 
   await calls(1, "yes");
   await back();
-  expect(far(house)).toBe("2 of 3 confirmed. Ramesh is still open.");
-  expect(scene(house)).toMatchObject({ walls: "set", roof: "loose" });
+  expect(far(house)).toBe("2 of 3 confirmed Ramesh is still open.");
+  expect(scene(house)).toMatchObject({ festive: false, lights: { maid: true, driver: false } });
 
   await calls(2, "yes");
   await back();
-  expect(far(house)).toBe("House ready. 3 of 3 confirmed.");
+  expect(far(house)).toBe("House ready. 3\u00a0of\u00a03 confirmed.");
   expect(scene(house)).toMatchObject({
-    ...{ floor: "set", walls: "set", roof: "set", dark: true },
+    ...{ floor: "set", walls: "set", roof: "set", dark: true, festive: true },
     lights: { cook: true, maid: true, driver: true },
   });
   expect(world.placed).toEqual(["Sunita", "Rekha", "Lakshmi", "Ramesh"]);
   expect(world.stopped).toEqual([]);
 });
 
+test("the driver's lights stay on while you decide about someone else", async () => {
+  const { house, calls, back } = await start();
+  await calls(0, "no");
+  expect(scene(house).lights.driver).toBe(false);
+  await back();
+  await calls(2, "yes");
+  await back();
+  await calls(1, "no");
+  expect(scene(house)).toMatchObject({ floor: "fallen", car: true, lights: { driver: true } });
+});
+
 test("a vague answer never counts", async () => {
   const { house, calls, back } = await start();
   await calls(0, "Haan, dekhti hoon");
   await back();
-  expect(far(house)).toBe("0 of 3 confirmed. Sunita, Lakshmi and Ramesh are still open.");
-  expect(scene(house)).toMatchObject({ floor: "loose", lights: { cook: false } });
-  expect(toneFor(null, house().jobs)).toBe("plain");
+  expect(far(house)).toBe("0 of 3 confirmed Sunita, Lakshmi and Ramesh are still open.");
+  expect(scene(house)).toMatchObject({ festive: false, lights: { cook: false } });
 });
 
 test("going back and opening the same helper again never calls or stops anyone", async () => {
@@ -412,6 +425,16 @@ test("with a single helper the house looks like before", () => {
   const done = task({ status: "confirmed" });
   const { floor, roof, lights, car } = sceneFor(done, "talking", [{ plan: PLAN, task: done }]);
   expect([floor, roof, lights.cook, lights.maid, car]).toEqual(["set", "set", true, true, false]);
+  const driver = task({ status: "confirmed", helper: RAMESH });
+  expect(sceneFor(driver, "talking")).toMatchObject({ car: true, festive: true, lights: { driver: true } });
+});
+
+test("until we hear them, the results are told in the language of the screen", () => {
+  backend([]);
+  const { result, rerender } = renderHook((screen: string) => useHouse(screen), { initialProps: "Hindi" });
+  expect(result.current.listener.language).toBe("Hindi");
+  rerender("English");
+  expect(result.current.listener.language).toBe("English");
 });
 
 /** The whole page, with a real clock, because its screens fade in and out. */
@@ -429,35 +452,76 @@ function openPage(plans: Plan[]) {
 test("clicking through the page: call, a yes, and back to the list", async () => {
   const { world, press } = openPage(HOUSE);
   await press(/Lakshmi 4 baje/);
+  // The first screen has a "Call Lakshmi" too.
+  await screen.findByText("Is this right?", {}, { timeout: 4000 });
   await press("Call Lakshmi");
   fireEvent.change(await screen.findByLabelText(/You are Lakshmi/, {}, { timeout: 4000 }), {
     target: { value: "yes" },
   });
   await press("Send");
-  await press("Back to the house");
+  await press("Back to everyone");
   await screen.findByText(/1 of 3 confirmed/);
   await press("Change, Ramesh");
-  fireEvent.change(await screen.findByLabelText("Time"), { target: { value: "20:15" } });
-  await press("Back to the house");
+  fireEvent.change(await screen.findByLabelText("Another time"), { target: { value: "20:15" } });
+  await press("Back to everyone");
   await screen.findByText(/8:15/);
   expect(world.placed).toEqual(["Lakshmi"]);
 }, 15_000);
 
 test("the picked language also counts for a helper we still have to ask about", async () => {
   const { press } = openPage([planFor(SUNITA, { helper: null, questions: ["Who should I call?"] })]);
-  const choose = async () => {
-    await press("Make a plan");
-    const who = await screen.findByLabelText("Who", {}, { timeout: 4000 });
-    fireEvent.change(who, { target: { value: "h1" } });
-  };
+  const choose = async () =>
+    fireEvent.click(await screen.findByRole("radio", { name: "Sunita" }, { timeout: 4000 }));
   await press("தமிழ்");
   await choose();
-  screen.getByRole("button", { name: "Call Sunita in Tamil" });
+  screen.getByText("Cook, speaks Tamil");
 
   // The next request starts without it.
   await press("Start over");
-  const box = await screen.findByLabelText("Who should come, and when?", {}, { timeout: 4000 });
-  fireEvent.change(box, { target: { value: "6 baje bulao" } });
+  await press(/Sunita ko bol do/);
   await choose();
-  screen.getByRole("button", { name: "Call Sunita in Marathi" });
+  screen.getByText("Cook, speaks Marathi");
 }, 15_000);
+
+test("straight from the list of helpers: a time, a yes, and their light stays on", async () => {
+  const { world, press } = openPage([]);
+  await press("Call Lakshmi");
+  expect((await screen.findByRole("heading", { level: 1 })).textContent).toBeTruthy();
+  await screen.findByText("What time should Lakshmi come?", {}, { timeout: 4000 });
+  fireEvent.click(screen.getByRole("radio", { name: "4 PM" }));
+  await press("Yes, call Lakshmi");
+  fireEvent.change(await screen.findByLabelText(/You are Lakshmi/, {}, { timeout: 4000 }), {
+    target: { value: "yes" },
+  });
+  await press("Send");
+  await press("Plan something else");
+  await press("Change Lakshmi");
+  expect(world.placed).toEqual(["Lakshmi"]);
+  // She is booked for tomorrow, so that is where we start.
+  await screen.findByText("What time should Lakshmi come?", {}, { timeout: 4000 });
+  expect(screen.getByRole<HTMLInputElement>("radio", { name: "Tomorrow" }).checked).toBe(true);
+}, 15_000);
+
+test("with the language of the screen you also pick the one for the results", async () => {
+  const { press } = openPage([PLAN]);
+  await press(/Sunita ko bol do/);
+  await press("Yes, call Sunita");
+  fireEvent.change(await screen.findByLabelText(/You are Sunita/, {}, { timeout: 4000 }), {
+    target: { value: "maybe" },
+  });
+  await press("Send");
+  // The request was in Hindi, on an English screen.
+  await screen.findByRole("heading", { name: "हिन्दी में", level: 1 }, { timeout: 4000 });
+  await press("हिन्दी में दिखाएं");
+  await press("Show in English");
+  await screen.findByRole("heading", { name: "Not yet, Sunita.", level: 1 });
+}, 15_000);
+
+test("on the first screen every booked helper has a light, and the driver's car is there", () => {
+  const { lights, car, dark, festive, walls } = sceneFor(null, "ringing", [], ["driver", "cook"]);
+  expect([lights, car, dark, festive, walls]).toEqual([
+    { cook: true, maid: false, driver: true },
+    ...[true, true, false, "set"],
+  ]);
+  expect(sceneFor(null, "ringing")).toMatchObject({ car: false, lights: { cook: false }, roof: "set" });
+});

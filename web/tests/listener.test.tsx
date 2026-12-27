@@ -21,12 +21,15 @@ const asking = (changes: Partial<Task> = {}): Task => ({
 /** Every voice that was asked for, and a way to answer. */
 let asked: string[];
 let answer: () => unknown;
+/** `asked` in every single render, because one wrong moment is enough to open the microphone. */
+let waited: boolean[];
 const played = () =>
   vi.mocked(sound.play).mock.calls.map(([voice]) => new TextDecoder().decode(voice));
 
 beforeEach(() => {
   vi.useFakeTimers();
   asked = [];
+  waited = [];
   answer = () => undefined;
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
     const { language } = JSON.parse(String(init.body));
@@ -47,9 +50,12 @@ afterEach(() => {
 const pass = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 async function listen(task: Task | null = null, quiet = false) {
-  const { result, rerender } = renderHook((props) => useListener(props.task, props.quiet), {
-    initialProps: { task, quiet },
-  });
+  const hook = (props: { task: Task | null; quiet: boolean }) => {
+    const listener = useListener(props.task, props.quiet, "English");
+    waited.push(listener.asked);
+    return listener;
+  };
+  const { result, rerender } = renderHook(hook, { initialProps: { task, quiet } });
   await pass();
   return {
     listener: () => result.current,
@@ -69,6 +75,65 @@ test("the result is told once, in the language they spoke", async () => {
   await show(asking());
   expect(asked).toEqual(["/api/tasks/t1/voice Tamil"]);
   expect(played()).toEqual(["Tamil"]);
+});
+
+test("we only wait for an answer once we finished asking, and the echo is gone", async () => {
+  const voice = later<void>();
+  vi.mocked(sound.play).mockReturnValueOnce(voice.wait());
+  const { listener, show } = await listen(asking());
+  await pass(1000);
+  expect(listener().asked).toBe(false);
+  voice.finish();
+  await pass(200);
+  expect(listener().asked).toBe(false);
+  await pass(100);
+  expect(listener().asked).toBe(true);
+  // With the sound off, nobody listens either. With it on again, we tell it again first.
+  await show(asking(), true);
+  expect(listener().asked).toBe(false);
+  const again = later<void>();
+  vi.mocked(sound.play).mockReturnValueOnce(again.wait());
+  await show(asking());
+  await pass(1000);
+  expect(listener().asked).toBe(false);
+  // They turn it off while we talk, which also ends the voice.
+  await show(asking(), true);
+  again.finish();
+  await pass(1000);
+  vi.mocked(sound.play).mockReturnValueOnce(later<void>().wait());
+  waited = [];
+  await show(asking());
+  await pass(1000);
+  expect(waited).not.toContain(true);
+});
+
+test("in another language we ask again first", async () => {
+  const { listener } = await listen(asking());
+  await pass(300);
+  const voice = later<void>();
+  vi.mocked(sound.play).mockReturnValueOnce(voice.wait());
+  const seen: boolean[] = [];
+  await act(async () => {
+    listener().pick("Tamil");
+  });
+  seen.push(listener().asked);
+  await pass(1000);
+  seen.push(listener().asked);
+  voice.finish();
+  await pass(300);
+  expect([...seen, listener().asked]).toEqual([false, false, true]);
+});
+
+test("without a voice, or after they moved on, nobody waits for an answer", async () => {
+  answer = () => Response.json({ error: "Voice is used up for today." }, { status: 429 });
+  const { listener, show } = await listen(asking());
+  await pass(1000);
+  expect(listener().asked).toBe(false);
+  answer = () => undefined;
+  await show(asking({ version: 9 }));
+  await show(calling());
+  await pass(1000);
+  expect(listener().asked).toBe(false);
 });
 
 test("two calls that end the same way are both told", async () => {
@@ -142,7 +207,7 @@ test("a tap on a button ends the voice right away", async () => {
 });
 
 const show = (language: string, task = asking()) => {
-  const props = { busy: false, onPress: vi.fn(), onStartAgain: vi.fn(), onLanguage: vi.fn() };
+  const props = { asked: false, busy: false, onPress: vi.fn(), onStartAgain: vi.fn(), onLanguage: vi.fn() };
   render(<Result task={task} language={language} {...props} />);
   return { ...props, big: screen.getByRole("heading", { level: 1 }).textContent };
 };

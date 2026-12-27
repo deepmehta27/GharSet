@@ -15,11 +15,13 @@ from fastapi import Depends, Request
 from app.config import Settings, get_settings
 from app.sarvam import SarvamError
 from app.store import Store
+from app.task import TaskError
 from app.when import now_ist
 
 TOO_FAST = "That was a lot at once. Please wait a minute and try again."
 STILL_WORKS = "The sample request and the scripted answers still work."
 VOICE_USED_UP = "Voice is used up for today. You can still type."
+PHOTOS_USED_UP = "Photos are used up for today. You can still type or speak."
 
 
 class LimitReached(SarvamError):
@@ -67,6 +69,25 @@ class Limits:
         [everyone] = await self._store.count_uses([f"voice {self._today}"], self._until, paise)
         if everyone > self._settings.voice_rupees_per_day_for_everyone * 100:
             raise LimitReached(VOICE_USED_UP)
+
+    async def one_photo(self) -> None:
+        """Right before we read a photo."""
+        [mine] = await self._store.count_uses([f"photo {self._today} {self._visitor}"], self._until)
+        if mine > self._settings.photos_per_day:
+            raise LimitReached(PHOTOS_USED_UP)
+        [everyone] = await self._store.count_uses([f"photo {self._today}"], self._until)
+        if everyone > self._settings.photos_per_day_for_everyone:
+            raise LimitReached(PHOTOS_USED_UP)
+
+
+async def read_short(request: Request, most: int, too_long: str) -> bytes:
+    """What they sent, but we stop as soon as it is too long."""
+    sent = bytearray()
+    async for part in request.stream():
+        sent += part
+        if len(sent) > most:
+            raise TaskError(too_long)
+    return bytes(sent)
 
 
 def fingerprint(address: str, settings: Settings) -> str:

@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from "react";
 
 import { type Call, hearReply, type Task } from "@/lib/api";
 import type { CallMoment } from "@/lib/scene";
+import { useTalk } from "@/lib/talk";
 import { useMic } from "@/lib/useMic";
-import { kindOfCall, sampleReplies } from "@/lib/words";
+import { sampleReplies } from "@/lib/words";
 
+import { Face } from "./Face";
 import { Mic, MicNote } from "./Mic";
 
 interface Props {
@@ -40,9 +42,11 @@ function Spoken({ text }: { text: string }) {
 }
 
 export function OnCall({ task, moment, yourTurn, saying, busy, onAnswer, onStop }: Props) {
+  const t = useTalk();
   const [reply, setReply] = useState("");
   const call = task.calls[task.calls.length - 1];
   const { name, language } = call.helper;
+  const kind = call.simulated ? t.call.simulated : t.call.real;
   // Like on the phone: what you said is said. The next screen shows what we heard.
   const mic = useMic(
     (recording) => hearReply(task, call, recording),
@@ -77,12 +81,13 @@ export function OnCall({ task, moment, yourTurn, saying, busy, onAnswer, onStop 
 
   if (moment === "ringing") {
     return (
-      <div aria-live="polite">
-        <p className="eyebrow">{kindOfCall(call)}</p>
-        <h1>Calling {name}</h1>
-        <p className="lead">In {language}</p>
+      <div className="caller" aria-live="polite">
+        <Face helper={call.helper} big live />
+        <p className="eyebrow">{kind}</p>
+        <h1>{t.call.calling(name)}</h1>
+        <p className="lead">{t.call.language(language)}</p>
         <button type="button" className="quiet" onClick={stop}>
-          Stop the call
+          {t.call.stop}
         </button>
       </div>
     );
@@ -90,24 +95,26 @@ export function OnCall({ task, moment, yourTurn, saying, busy, onAnswer, onStop 
 
   if (saying) {
     return (
-      <>
-        <p className="eyebrow">{name} says</p>
+      <div className="caller">
+        <Face helper={call.helper} big live />
+        <p className="eyebrow">{t.call.says(name)}</p>
         <Spoken text={saying.reply ?? ""} />
         <p className="lead">{saying.reply_en}</p>
         <button type="button" className="quiet" onClick={onStop}>
-          Stop here
+          {t.call.stopHere}
         </button>
-      </>
+      </div>
     );
   }
 
   if (moment === "thinking") {
     return (
-      <>
-        <p className="eyebrow">{reply ? `${name} said` : `${name} is answering`}</p>
+      <div className="caller">
+        <Face helper={call.helper} big />
+        <p className="eyebrow">{reply ? t.call.said(name) : t.call.answering(name)}</p>
         {reply && <p className="spoken">{reply}</p>}
         <p className="lead checking" role="status">
-          {reply ? "Checking if that's a real yes" : "One moment"}
+          {reply ? t.call.checking : t.call.moment}
           <span aria-hidden="true">
             <i />
             <i />
@@ -115,19 +122,17 @@ export function OnCall({ task, moment, yourTurn, saying, busy, onAnswer, onStop 
           </span>
         </p>
         <button type="button" className="quiet" onClick={stop}>
-          Stop the call
+          {t.call.stop}
         </button>
-      </>
+      </div>
     );
   }
 
   return (
     <>
-      <p className="eyebrow">
-        {kindOfCall(call)} with {name}
-      </p>
+      <p className="eyebrow">{t.call.with(kind, name)}</p>
       <Spoken text={call.question} />
-      <p className="lead">{call.question_en}</p>
+      <p className="lead">{t.call.meaning(call.question_en, call.planned_for)}</p>
       <form
         className="card play"
         onSubmit={(event) => {
@@ -135,27 +140,11 @@ export function OnCall({ task, moment, yourTurn, saying, busy, onAnswer, onStop 
           if (reply.trim()) answer({ reply: reply.trim() });
         }}
       >
-        <label htmlFor="reply">You are {name}. What do you say?</label>
-        <div className="say">
-          <input
-            id="reply"
-            value={reply}
-            maxLength={400}
-            autoComplete="off"
-            placeholder="Any language. Try to fool it."
-            disabled={busy}
-            onChange={(event) => {
-              // They chose to type. A TV in the background must not answer for them.
-              closeMic();
-              setReply(event.target.value);
-            }}
-          />
-          <button type="submit" className="main" disabled={busy || !reply.trim()}>
-            Send
-          </button>
+        <div className="person">
+          <Face helper={call.helper} live />
+          <label htmlFor="reply">{t.call.you(name)}</label>
         </div>
         <Mic mic={mic} disabled={busy} />
-        <MicNote mic={mic} />
         <div className="chips">
           {sampleReplies(task.arrive_at, language).map((sample) => (
             <button
@@ -168,7 +157,25 @@ export function OnCall({ task, moment, yourTurn, saying, busy, onAnswer, onStop 
             </button>
           ))}
           <button type="button" disabled={busy} onClick={() => answer({ result: "no_answer" })}>
-            Don&apos;t pick up
+            {t.call.silent}
+          </button>
+        </div>
+        <div className="say">
+          <input
+            id="reply"
+            value={reply}
+            maxLength={400}
+            autoComplete="off"
+            placeholder={t.call.placeholder}
+            disabled={busy}
+            onChange={(event) => {
+              // They chose to type. A TV in the background must not answer for them.
+              closeMic();
+              setReply(event.target.value);
+            }}
+          />
+          <button type="submit" className="main" disabled={busy || !reply.trim()}>
+            {t.call.send}
           </button>
         </div>
         <button
@@ -177,12 +184,13 @@ export function OnCall({ task, moment, yourTurn, saying, busy, onAnswer, onStop 
           disabled={busy}
           onClick={() => answer({ result: "connected" })}
         >
-          Play the scripted answer
+          {t.call.scripted}
         </button>
+        <MicNote mic={mic} />
       </form>
       <div className="row">
         <button type="button" className="quiet" onClick={stop}>
-          Stop the call
+          {t.call.stop}
         </button>
       </div>
     </>

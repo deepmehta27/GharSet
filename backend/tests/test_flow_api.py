@@ -316,7 +316,7 @@ def test_a_yes_in_the_second_call_to_the_time_she_offered(client, fake_sarvam, r
     nothing = {"minute": None, "period": "not_stated", "period_words": None}
     nothing |= {"day": "not_stated", "day_words": None, "time_words": None}
     seven = {**nothing, "hour": 7, "time_words": "7 vajta"}
-    fairly = {"confirmed": 0.75, "declined": 0.2, "unclear": 0.05}
+    fairly = {"confirmed": 0.70, "declined": 0.05, "unclear": 0.25}
     answers(answer=fairly, other_time=0.9, chat=json.dumps(seven))
     task = press(client, client.post("/api/tasks", json=PLAN).json(), "call").json()
     task = simulate(client, task, reply="6 nahi, 7 vajta yete").json()

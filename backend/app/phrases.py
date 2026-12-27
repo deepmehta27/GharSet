@@ -19,7 +19,7 @@ class Phrases:
 PHRASES = {
     "Hindi": Phrases(
         ask=(
-            "नमस्ते {name} जी। मैं GharSet हूं, {owner} जी की AI असिस्टेंट। "
+            "नमस्ते {name} जी। मैं {owner} जी की AI असिस्टेंट हूं। "
             "क्या {when} आपका आना हो पाएगा? जवाब में समय भी बता दीजिए।"
         ),
         when="{day} {period} {time} बजे",
@@ -29,7 +29,7 @@ PHRASES = {
     ),
     "Marathi": Phrases(
         ask=(
-            "नमस्कार {name}. मी GharSet, {owner} यांची AI असिस्टंट बोलतेय. "
+            "नमस्कार {name}. मी {owner} यांची AI असिस्टंट बोलतेय. "
             "तुम्हाला {when} यायला जमेल का? उत्तरात वेळही सांगा."
         ),
         when="{day} {period} {time} वाजता",
@@ -39,8 +39,7 @@ PHRASES = {
     ),
     "Kannada": Phrases(
         ask=(
-            "ನಮಸ್ಕಾರ {name}. ನಾನು GharSet, {owner} ಅವರ AI ಅಸಿಸ್ಟೆಂಟ್. "
-            "ನಿಮಗೆ {when} ಬರೋಕೆ ಆಗುತ್ತಾ? ಉತ್ತರದಲ್ಲಿ ಸಮಯವನ್ನೂ ಹೇಳಿ."
+            "ನಮಸ್ಕಾರ {name}. ನಾನು {owner} ಅವರ AI ಅಸಿಸ್ಟೆಂಟ್. ನಿಮಗೆ {when} ಬರೋಕೆ ಆಗುತ್ತಾ? ಉತ್ತರದಲ್ಲಿ ಸಮಯವನ್ನೂ ಹೇಳಿ."
         ),
         when="{day} {period} {time} ಗಂಟೆಗೆ",
         near_days=("ಇವತ್ತು", "ನಾಳೆ", "ನಾಡಿದ್ದು"),
@@ -49,7 +48,7 @@ PHRASES = {
     ),
     "Tamil": Phrases(
         ask=(
-            "வணக்கம் {name}. நான் GharSet, {owner} அவங்களோட AI அசிஸ்டென்ட். "
+            "வணக்கம் {name}. நான் {owner} அவங்களோட AI அசிஸ்டென்ட். "
             "{when} உங்களால வர முடியுமா? பதில்ல நேரத்தையும் சொல்லுங்க."
         ),
         when="{day} {period} {time} மணிக்கு",
@@ -66,10 +65,7 @@ PHRASES = {
         periods=("காலையில", "மதியம்", "சாயங்காலம்", "ராத்திரி"),
     ),
     "Telugu": Phrases(
-        ask=(
-            "నమస్కారం {name} గారు. నేను GharSet, {owner} గారి AI అసిస్టెంట్ ని. "
-            "{when} మీరు రాగలరా? జవాబులో టైమ్ కూడా చెప్పండి."
-        ),
+        ask=("నమస్కారం {name} గారు. నేను {owner} గారి AI అసిస్టెంట్ ని. {when} మీరు రాగలరా? జవాబులో టైమ్ కూడా చెప్పండి."),
         when="{day} {period} {time} గంటలకు",
         near_days=("ఈరోజు", "రేపు", "ఎల్లుండి"),
         weekdays=(
@@ -85,7 +81,7 @@ PHRASES = {
     ),
     "Bengali": Phrases(
         ask=(
-            "নমস্কার {name}। আমি GharSet, {owner}-র AI অ্যাসিস্ট্যান্ট। "
+            "নমস্কার {name}। আমি {owner}-র AI অ্যাসিস্ট্যান্ট। "
             "আপনি কি {when} আসতে পারবেন? উত্তরে সময়টাও বলে দেবেন।"
         ),
         when="{day} {period} {time}টায়",
@@ -94,9 +90,7 @@ PHRASES = {
         periods=("সকাল", "দুপুর", "বিকেল", "রাত"),
     ),
     "Gujarati": Phrases(
-        ask=(
-            "નમસ્તે {name}. હું GharSet, {owner} ની AI આસિસ્ટન્ટ. {when} તમે આવી શકશો? જવાબમાં સમય પણ કહેજો."
-        ),
+        ask=("નમસ્તે {name}. હું {owner} ની AI આસિસ્ટન્ટ છું. {when} તમે આવી શકશો? જવાબમાં સમય પણ કહેજો."),
         when="{day} {period} {time} વાગ્યે",
         near_days=("આજે", "કાલે", "પરમદિવસે"),
         weekdays=("સોમવારે", "મંગળવારે", "બુધવારે", "ગુરુવારે", "શુક્રવારે", "શનિવારે", "રવિવારે"),
@@ -104,8 +98,7 @@ PHRASES = {
     ),
     "Malayalam": Phrases(
         ask=(
-            "നമസ്കാരം {name}. ഞാൻ GharSet, {owner} യുടെ AI അസിസ്റ്റന്റ് ആണ്. "
-            "{when} വരാൻ പറ്റുമോ? മറുപടിയിൽ സമയവും പറയണേ."
+            "നമസ്കാരം {name}. ഞാൻ {owner} യുടെ AI അസിസ്റ്റന്റ് ആണ്. {when} വരാൻ പറ്റുമോ? മറുപടിയിൽ സമയവും പറയണേ."
         ),
         when="{day} {period} {time} മണിക്ക്",
         near_days=("ഇന്ന്", "നാളെ", "മറ്റന്നാൾ"),
@@ -122,7 +115,7 @@ PHRASES = {
     ),
     "Punjabi": Phrases(
         ask=(
-            "ਸਤ ਸ੍ਰੀ ਅਕਾਲ {name} ਜੀ। ਮੈਂ GharSet ਹਾਂ, {owner} ਜੀ ਦਾ AI ਅਸਿਸਟੈਂਟ। "
+            "ਸਤ ਸ੍ਰੀ ਅਕਾਲ {name} ਜੀ। ਮੈਂ {owner} ਜੀ ਦਾ AI ਅਸਿਸਟੈਂਟ ਹਾਂ। "
             "ਕੀ ਤੁਸੀਂ {when} ਆ ਸਕੋਗੇ? ਜਵਾਬ ਵਿੱਚ ਸਮਾਂ ਵੀ ਦੱਸ ਦਿਓ।"
         ),
         when="{day} {period} {time} ਵਜੇ",
@@ -131,10 +124,7 @@ PHRASES = {
         periods=("ਸਵੇਰੇ", "ਦੁਪਹਿਰ", "ਸ਼ਾਮ", "ਰਾਤ"),
     ),
     "Odia": Phrases(
-        ask=(
-            "ନମସ୍କାର {name}। ମୁଁ GharSet, {owner} ଙ୍କ AI ଆସିଷ୍ଟାଣ୍ଟ। "
-            "ଆପଣ {when} ଆସିପାରିବେ କି? ଉତ୍ତରରେ ସମୟ ବି କହିଦେବେ।"
-        ),
+        ask=("ନମସ୍କାର {name}। ମୁଁ {owner} ଙ୍କ AI ଆସିଷ୍ଟାଣ୍ଟ। ଆପଣ {when} ଆସିପାରିବେ କି? ଉତ୍ତରରେ ସମୟ ବି କହିଦେବେ।"),
         when="{day} {period} {time}ଟାରେ",
         near_days=("ଆଜି", "କାଲି", "ପଅରଦିନ"),
         weekdays=("ସୋମବାର", "ମଙ୍ଗଳବାର", "ବୁଧବାର", "ଗୁରୁବାର", "ଶୁକ୍ରବାର", "ଶନିବାର", "ରବିବାର"),
@@ -142,7 +132,7 @@ PHRASES = {
     ),
     "English": Phrases(
         ask=(
-            "Hello {name}. I'm GharSet, {owner}'s AI assistant. "
+            "Hello {name}. I'm {owner}'s AI assistant. "
             "Can you come {when}? Please say the time in your answer."
         ),
         when="{day} at {time} {period}",

@@ -212,8 +212,7 @@ def decide(
             reason=reason,
             checks=checks,
             probabilities=probabilities,
-            firm=clear_yes and consistent,
-            **more,
+            **({"firm": clear_yes and consistent} | more),
         )
 
     if label == "declined" and score >= DECLINE_AT:
@@ -250,6 +249,14 @@ def decide(
             Check(name="Same day and time", passed=False, detail="Our two checks disagree")
         )
         return verdict(Outcome.UNCLEAR, "I'm not sure which time they meant.")
+    if other_day or other_time:
+        # "Not at 6, at 7" is partly a no, but only to the time we asked for. So here it counts how
+        # much of the answer is unclear. And if they may be late, 7 isn't settled either.
+        unclear = 1 - probabilities["confirmed"] - probabilities.get("declined", 0)
+        offer["firm"] = unclear <= 1 - CONFIRM_AT and not late
+        if offer["firm"] and not clear_yes:
+            detail = f"Prism: {unclear:.0%} chance it's unclear"
+            checks[0] = Check(name="Clear yes", passed=True, detail=detail)
     if other_day:
         day_name = f"{offered_day:%A}"
         checks.append(Check(name="Same day and time", passed=False, detail=f"They said {day_name}"))
