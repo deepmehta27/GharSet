@@ -372,6 +372,21 @@ h2 {
   color: var(--grey);
 }
 
+.answer {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+
+.answer p {
+  margin: 0;
+}
+
+.answer .mic-note {
+  color: var(--soft);
+}
+
 /* Ask */
 .ask {
   display: grid;

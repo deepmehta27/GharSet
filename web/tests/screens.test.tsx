@@ -14,7 +14,7 @@ import { call, calling, PLAN, SUNITA, task, verdict } from "./fakes";
 
 afterEach(cleanup);
 const nothing = () => {};
-const results = { language: "English", onLanguage: nothing, busy: false, onPress: nothing, onStartAgain: nothing };
+const results = { language: "English", onLanguage: nothing, asked: false, busy: false, onPress: nothing, onStartAgain: nothing };
 
 const SEVEN = verdict("counter_offer", [
   ["Clear yes", true, "Prism: 95% confirmed"],

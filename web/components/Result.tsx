@@ -1,7 +1,8 @@
 import { motion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import type { Action, Call, Task } from "@/lib/api";
+import { type Action, type Call, hearAnswer, type Task } from "@/lib/api";
+import { useMic } from "@/lib/useMic";
 import {
   accepted,
   callTitle,
@@ -18,11 +19,18 @@ import {
   weekday,
 } from "@/lib/words";
 
+import { Mic, MicNote } from "./Mic";
+
+const PRIVACY =
+  "You can also just say yes. Your voice goes to Sarvam to be written down. We don't keep it.";
+
 interface Props {
   task: Task;
   /** What the user speaks. The result is told in it. */
   language: string;
   onLanguage: (language: string) => void;
+  /** We told them the result out loud, so the microphone can open. */
+  asked: boolean;
   busy: boolean;
   onPress: (action: Action) => void;
   onStartAgain: () => void;
@@ -62,8 +70,32 @@ function Checks({ call, agreed }: { call: Call; agreed: boolean }) {
 }
 
 export function Result(props: Props) {
-  const { task, language, onLanguage, busy, onPress, onStartAgain, onBack } = props;
+  const { task, language, onLanguage, asked, busy, onPress, onStartAgain, onBack } = props;
   const [pressed, setPressed] = useState<Action>();
+  const [heard, setHeard] = useState("");
+  const press = (action: Action) => {
+    setPressed(action);
+    onPress(action);
+  };
+  const mic = useMic(
+    (recording) => hearAnswer(task, recording),
+    ({ text, yes }) => {
+      if (yes) press(task.options[0].action);
+      else setHeard(text);
+    },
+  );
+  // It opens by itself once after we asked, and never after they already did something.
+  const opened = useRef(false);
+  const yourTurn = task.can_say_yes && asked;
+  useEffect(() => {
+    if (!yourTurn || opened.current) return;
+    opened.current = true;
+    mic.open();
+  }, [yourTurn, mic]);
+  const closeMic = () => {
+    opened.current = true;
+    mic.cancel();
+  };
   const call = task.calls.at(-1);
   const agreed = accepted(task);
   const earlier = task.calls.slice(0, -1);
@@ -103,8 +135,8 @@ export function Result(props: Props) {
             disabled={busy}
             aria-busy={busy && pressed === action}
             onClick={() => {
-              setPressed(action);
-              onPress(action);
+              closeMic();
+              press(action);
             }}
           >
             {busy && pressed === action ? label.replace(/^Call /, "Calling ") : label}
@@ -120,16 +152,35 @@ export function Result(props: Props) {
             type="button"
             className={over ? "main" : "quiet"}
             disabled={busy && task.status !== "cancelled"}
-            onClick={onBack}
+            onClick={() => {
+              closeMic();
+              onBack();
+            }}
           >
             Back to the house
           </button>
         )}
       </div>
+      {task.can_say_yes && (
+        <div className="answer">
+          <Mic mic={mic} disabled={busy} />
+          <MicNote mic={mic} note={PRIVACY} />
+          {heard && mic.state === "off" && !busy && (
+            <p role="alert">
+              I heard “{heard}”, so I didn&apos;t book anything. Tap what you want, or say yes.
+            </p>
+          )}
+        </div>
+      )}
       {language in task.says && (
         <label className="tell">
           Tell me in
-          <select value={language} onChange={(event) => onLanguage(event.target.value)}>
+          <select value={language} onChange={(event) => {
+              // We tell them again. The microphone must not hear that, only what they say after it.
+              closeMic();
+              opened.current = false;
+              onLanguage(event.target.value);
+            }}>
             {Object.entries(OWN_NAMES).map(([name, own]) => (
               <option key={name} value={name}>
                 {own}

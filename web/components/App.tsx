@@ -107,6 +107,7 @@ export function App() {
                   task={task}
                   language={flow.listener.language}
                   onLanguage={flow.listener.pick}
+                  asked={flow.listener.asked}
                   busy={busy}
                   onPress={flow.press}
                   onStartAgain={flow.startAgain}

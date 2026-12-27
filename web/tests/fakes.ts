@@ -73,6 +73,7 @@ export function task(changes: Partial<Task> = {}): Task {
       { action: "call", label: "Call Sunita" },
       { action: "stop", label: "Not now" },
     ],
+    can_say_yes: false,
     calls: [],
     says: {},
     ...changes,

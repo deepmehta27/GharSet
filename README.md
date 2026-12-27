@@ -62,7 +62,11 @@ who spoke Hindi hears:
   words. You can pick another one next to the result, and GharSet keeps it until you reload.
 - These are fixed sentences that we wrote, in [results.py](backend/app/results.py), in all 10
   languages and English. Plain code picks one, so no model can make up a result.
-- It only tells and asks. A call still needs a tap, so a TV in the background can't start one.
+- If a helper can come at another time, GharSet asks "Is that OK?", and you can just say "haan,
+  chalega". Plain code in [answers.py](backend/app/answers.py) only takes a clear yes, in all 10
+  languages and English. Anything else books nobody, and you still have the buttons.
+- A yes only books someone who already agreed. A call still needs a tap, so a TV in the background
+  can't start one.
 
 ## Run it yourself
 
@@ -157,7 +161,7 @@ flowchart LR
 | Read a photo of a handwritten list | Document AI, and `gemma4` on Token Factory to check it |
 | Turn your sentence into a plan for each helper | `sarvam-105b` |
 | Speak as the caller and the helpers in 10 languages, and tell you the result in yours | Bulbul, `bulbul:v4-flash` |
-| Write down a spoken reply | Saaras, `saaras:v4` |
+| Write down a spoken reply, and your own spoken yes | Saaras, `saaras:v4` |
 | Judge if they really agreed | `sarvam-prism` |
 | Read the day and time in the reply | `sarvam-105b` |
 | Show the reply in English | Mayura, `mayura:v1` |
@@ -201,10 +205,10 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
   can still type.
 - Nobody can make the app say their own words. It only speaks the lines of the call and
   our own sentences about how it went.
-- In a call the microphone opens by itself after the question. The first time, your browser asks if
-  that is OK. If you say no, you can type, and it doesn't ask by itself again until you reload the
-  page. It closes when you stop talking or start typing. If nobody talks, nothing is sent. With the
-  sound off it never opens by itself.
+- The microphone opens by itself after the question in a call, and after "Is that OK?". The first
+  time, your browser asks if it may. If you say no, you can type or tap, and it doesn't ask by itself
+  again until you reload the page. It closes when you stop talking or start typing. If nobody talks,
+  nothing is sent. With the sound off it never opens by itself.
 - Your browser makes a photo smaller before it is sent. That also removes the place where it was
   taken.
 - Requests, replies, recordings and photos are sent to Sarvam. We don't keep recordings or photos.

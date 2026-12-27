@@ -81,6 +81,8 @@ export interface Task {
     | "cancelled";
   headline: string;
   options: { action: Action; label: string }[];
+  /** The first button books someone who already agreed, so a spoken yes is enough. */
+  can_say_yes: boolean;
   calls: Call[];
   /** How the last call went, in every language the user may speak. Empty during a call. */
   says: Record<string, string>;
@@ -197,6 +199,10 @@ export const loadResult = async (id: string, language: string) =>
 /** What they said while playing the helper. */
 export const hearReply = async (task: Task, call: Call, recording: Blob) =>
   (await request<{ text: string }>(`${callPath(task, call)}/listen`, recording, TWICE)).text;
+
+/** What they said to "Is that OK?", and if that was a plain yes. This doesn't change anything yet. */
+export const hearAnswer = (task: Task, recording: Blob) =>
+  request<{ text: string; yes: boolean }>(`/tasks/${task.id}/listen`, recording, TWICE);
 
 /** Who should come, and when. Also in which language, if it is one we speak. */
 export const hearRequest = (recording: Blob) =>
