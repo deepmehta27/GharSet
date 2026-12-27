@@ -144,11 +144,13 @@ button[aria-busy="true"]:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: 20px clamp(20px, 5vw, 72px);
 }
 
 .brand {
-  padding: 6px 0;
+  min-height: 40px;
+  padding: 3px 0;
   font-size: 1.45rem;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -205,8 +207,36 @@ button[aria-busy="true"]:disabled {
   padding: 2vh 20px 48px;
 }
 
+/*
+ * The screen sets the distance between its blocks, so they never set one themselves. That way none
+ * of them can end up against the next one, whichever of them are there.
+ */
+.screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+/* These belong together. */
+.screen > h1 + :is(.lead, .you-said),
+.screen > .eyebrow + .spoken,
+.screen > .spoken + .lead,
+.screen > .lead + .lead,
+.screen > .tell + .mic-note {
+  margin-top: -8px;
+}
+
+/* An error stands next to what they just tapped, and not below everything else. */
+.screen:has(> .samples, > .verdict) > :is(.person, h1) {
+  order: -2;
+}
+
+.screen:has(> .samples, > .verdict) > .error {
+  order: -1;
+}
+
 h1 {
-  margin: 0 0 14px;
+  margin: 0;
   font-size: clamp(2.3rem, 4.6vw, 3.9rem);
   font-weight: 680;
   line-height: 1;
@@ -230,19 +260,32 @@ h1.told {
 .tell {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  margin: 0 0 18px;
+  justify-self: start;
+  gap: 10px;
   font-size: 0.9rem;
   color: var(--soft);
 }
 
 .tell select {
   min-height: 44px;
-  padding: 7px 10px 5px;
+  padding: 7px 36px 5px 16px;
   border: 1px solid var(--line);
   border-radius: 99px;
   color: inherit;
-  background: transparent;
+  background-color: transparent;
+}
+
+/* Our own arrow. The one of the browser sticks to the edge, and moves in every browser. */
+select {
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentcolor 50%),
+    linear-gradient(-45deg, transparent 50%, currentcolor 50%);
+  background-position:
+    right 20px top 50%,
+    right 15px top 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
 }
 
 .tell option {
@@ -259,13 +302,13 @@ h2 {
 
 .lead {
   max-width: 46ch;
-  margin: 0 0 22px;
+  margin: 0;
   color: var(--soft);
   text-wrap: pretty;
 }
 
 .eyebrow {
-  margin: 0 0 12px;
+  margin: 0;
   font-weight: 600;
   color: var(--soft);
 }
@@ -292,8 +335,17 @@ h2 {
   border: 1.5px solid #d3dad5;
   border-radius: 13px;
   font-weight: 400;
-  background: #fbfcfb;
+  background-color: #fbfcfb;
   resize: none;
+}
+
+.card select {
+  padding-right: 36px;
+}
+
+/* "Any language. Try…" is better than half a letter. */
+input:placeholder-shown {
+  text-overflow: ellipsis;
 }
 
 .card ::placeholder {
@@ -341,7 +393,7 @@ h2 {
 
 .quiet {
   min-height: 44px;
-  padding: 10px 4px 6px;
+  padding: 10px 0 6px;
   color: var(--soft);
   text-decoration: underline;
   text-underline-offset: 4px;
@@ -356,11 +408,10 @@ h2 {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 18px;
-  margin-top: 12px;
 }
 
 .error {
-  margin: 16px 0 0;
+  margin: 0;
   padding: 13px 16px 10px;
   border-radius: 13px;
   color: #ffffff;
@@ -469,7 +520,10 @@ h2 {
 .talk {
   display: grid;
   justify-items: start;
-  margin-bottom: 26px;
+}
+
+.talk .lead {
+  margin-bottom: 20px;
 }
 
 .big-mic {
@@ -589,7 +643,6 @@ h2 {
   display: grid;
   justify-items: start;
   gap: 8px;
-  margin: 0 0 18px;
 }
 
 .answer p {
@@ -626,7 +679,6 @@ h2 {
 .ask {
   display: grid;
   gap: 12px;
-  margin-bottom: 18px;
 }
 
 /* If there is no room for all three, it goes on its own line. */
@@ -659,7 +711,6 @@ h2 {
 .photo .ask-you {
   display: grid;
   gap: 8px;
-  margin: 0;
 }
 
 .samples .list {
@@ -683,7 +734,7 @@ h2 {
   display: grid;
   justify-items: start;
   gap: 2px;
-  margin: 26px 0;
+  margin-top: 8px;
 }
 
 .samples h2 {
@@ -718,7 +769,7 @@ h2 {
 
 /* Plan */
 .you-said {
-  margin: 0 0 18px;
+  margin: 0;
   color: var(--soft);
 }
 
@@ -860,14 +911,13 @@ h2 {
 }
 
 .notes {
-  margin: 14px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
   color: var(--soft);
 }
 
 .ask-you {
-  margin: 0 0 14px;
   padding: 13px 16px 10px;
   border-radius: 13px;
   font-weight: 600;
@@ -877,7 +927,6 @@ h2 {
 
 /* House */
 .soon {
-  margin-bottom: 22px;
   padding: 14px 20px;
 }
 
@@ -969,12 +1018,18 @@ h2 {
 }
 
 /* Call */
+.caller {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
 .caller .face {
-  margin-bottom: 20px;
+  margin-bottom: 8px;
 }
 
 .spoken {
-  margin: 0 0 12px;
+  margin: 0;
   font-size: clamp(1.35rem, 2.4vw, 1.75rem);
   font-weight: 550;
   line-height: 1.35;
@@ -1061,10 +1116,6 @@ h2 {
 }
 
 /* Result */
-.screen > .person {
-  margin-bottom: 18px;
-}
-
 .screen > .person div {
   display: grid;
 }
@@ -1085,8 +1136,7 @@ h2 {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin: 20px 0;
+  gap: 12px;
 }
 
 .actions .main,
@@ -1197,6 +1247,7 @@ blockquote {
 
 .verdict h2 {
   color: var(--brown);
+  text-wrap: balance;
 }
 
 .verdict[data-outcome="confirmed"] h2 {
@@ -1240,7 +1291,7 @@ blockquote {
 }
 
 .earlier {
-  margin: 18px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -1270,14 +1321,20 @@ blockquote {
     position: relative;
   }
 
+  /* On a tablet a button from edge to edge is hard to read and looks lost. */
   .column {
-    width: 100%;
-    margin: 0;
+    width: min(100%, 640px);
+    margin-inline: auto;
     padding: calc(38svh - 10px) 16px 40px;
   }
 
   h1 {
     font-size: 2.1rem;
+  }
+
+  /* The car stands right above it. */
+  .screen > h1:first-child {
+    margin-top: 16px;
   }
 
   /* Everything in the middle, where a thumb can reach it. */
@@ -1286,10 +1343,6 @@ blockquote {
   .screen:has(> .talk) > h1 {
     justify-items: center;
     text-align: center;
-  }
-
-  .caller .face {
-    margin-inline: auto;
   }
 
   .screen > .person {
@@ -1339,6 +1392,21 @@ blockquote {
   }
 }
 
+/* The logo stays next to the buttons, also if they need two lines. */
+@media (width < 420px) {
+  .top {
+    align-items: flex-start;
+  }
+
+  .top div {
+    gap: 6px;
+  }
+
+  .top .tag {
+    padding-inline: 10px;
+  }
+}
+
 @media (width < 420px) {
   /* The button that answers the question has to stay in sight. */
   h1.told {
@@ -1346,6 +1414,21 @@ blockquote {
   }
 
   .people {
+    padding-inline: 16px;
+  }
+
+  /* More room for the words. */
+  .people li {
+    column-gap: 10px;
+  }
+
+  .people .face {
+    width: 46px;
+    height: 46px;
+  }
+
+  .people .main,
+  .people .second {
     padding-inline: 16px;
   }
 }
