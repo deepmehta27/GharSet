@@ -81,7 +81,8 @@ who spoke Hindi hears:
   languages and English. Plain code picks one, so no model can make up a result.
 - If a helper can come at another time, GharSet asks "Is that OK?", and you can just say "haan,
   chalega". Plain code in [answers.py](backend/app/answers.py) only takes a clear yes, in all 10
-  languages and English. Anything else books nobody, and you still have the buttons.
+  languages and English. "अच्छा" can also mean "oh, I see", so alone it isn't enough. Anything else
+  books nobody, and you still have the buttons.
 - That works for every offer that is clear. If they may be late, or it isn't clear, only the buttons
   can say yes.
 - A yes only books someone who already agreed. A call still needs a tap, so a TV in the background

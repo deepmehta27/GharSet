@@ -77,12 +77,12 @@ _MORE_YESES = (
     "ଠିକ ଅଛି, ହଉ, ଆଜ୍ଞା, ଓକେ, hau, thik achi, thik achhi, agyan, "
     "दीदी, मैडम, मॅडम, सर, भैया, ताई, didi, madam, maam, ma'am, sir, bhaiya, tai, akka, amma"
 )
-YES_WORDS = {
-    word
+YESES = {
+    plain(yes)
     for yeses in [_MORE_YESES, *(vague.yes for vague in VAGUE)]
     for yes in yeses.split(",")
-    for word in plain(yes).split()
 }
+YES_WORDS = {word for yes in YESES for word in yes.split()}
 
 
 def only_yes(reply: str) -> bool:
