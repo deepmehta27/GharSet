@@ -284,6 +284,16 @@ def scripted_reply(helper: Helper, planned: datetime) -> tuple[str, str]:
     return script.text.format(time=clock), script.meaning.format(time=clock)
 
 
+HINDI = {
+    NO: "नहीं, मुझे गांव जाना है। आना नहीं हो पाएगा।",
+    YES: "हां, {time} बजे आना हो जाएगा।",
+}
+
+
+def scripted_meaning_hi(helper: Helper, planned: datetime) -> str:
+    return HINDI[script_for(helper).meaning].format(time=say_clock(planned).split()[0])
+
+
 def saved_verdict(helper: Helper, planned: datetime, today: date) -> Verdict:
     """The rules still run. Only the model answers are saved ones."""
     script = script_for(helper)

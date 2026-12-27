@@ -78,6 +78,7 @@ class FakeClient:
         heard: str = "",
         spoken_in: str | None = "hi-IN",
         english: str = "",
+        written_in: str | None = None,
         page: list[tuple[str, str]] | None = None,
         page_steps: tuple[str, ...] = ("completed",),
         copy: str = "",
@@ -137,7 +138,9 @@ class FakeClient:
         spoken = base64.b64encode(b"new mp3").decode()
         self.text_to_speech = SimpleNamespace(convert=voice(audios=[spoken]))
         self.speech_to_text = SimpleNamespace(transcribe=voice(transcript=heard))
-        self.text = SimpleNamespace(translate=voice(translated_text=english))
+        self.text = SimpleNamespace(
+            translate=voice(translated_text=english, source_language_code=written_in)
+        )
         usage = SimpleNamespace(audio_duration_s=4.0)
         self.dictate = SimpleNamespace(
             transcribe=voice(text=heard, language_code=spoken_in, usage=usage)

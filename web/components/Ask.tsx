@@ -5,7 +5,7 @@ import { useTalk } from "@/lib/talk";
 import type { Board } from "@/lib/useBoard";
 import { useMic } from "@/lib/useMic";
 import { usePhoto } from "@/lib/usePhoto";
-import { type Language, LANGUAGES, OWN_NAMES, REQUESTS } from "@/lib/words";
+import { dayFromToday, type Language, LANGUAGES, OWN_NAMES, REQUESTS } from "@/lib/words";
 
 import { Face } from "./Face";
 import list from "./list.jpg";
@@ -78,6 +78,34 @@ function Helpers({ helpers, board, busy, onPick }: Omit<Props, "onAsk" | "onHear
   );
 }
 
+/** Who comes today or tomorrow, so nobody has to look for it. */
+function Soon({ helpers, board }: Pick<Props, "helpers" | "board">) {
+  const t = useTalk();
+  const days = [dayFromToday(0), dayFromToday(1)];
+  const coming = helpers
+    .flatMap((helper) => {
+      const booking = board[helper.id];
+      return booking && days.includes(booking.day) ? [{ helper, booking }] : [];
+    })
+    .sort((a, b) =>
+      `${a.booking.day} ${a.booking.time}`.localeCompare(`${b.booking.day} ${b.booking.time}`),
+    );
+  if (!coming.length) return null;
+  return (
+    <section className="card soon" aria-labelledby="soon">
+      <h2 id="soon">{t.home.soon}</h2>
+      <ul>
+        {coming.map(({ helper, booking }) => (
+          <li key={helper.id}>
+            <b>{t.name(helper.name)}</b>
+            <span>{t.when(booking)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function Ask({ helpers, board, busy, onAsk, onPick, onHeard }: Props) {
   const t = useTalk();
   const [text, setText] = useState("");
@@ -133,6 +161,7 @@ export function Ask({ helpers, board, busy, onAsk, onPick, onHeard }: Props) {
   return (
     <>
       <h1>{t.home.title}</h1>
+      {!busy && <Soon helpers={helpers} board={board} />}
       {busy ? (
         <div className="talk">
           <p className="said">“{asked}”</p>

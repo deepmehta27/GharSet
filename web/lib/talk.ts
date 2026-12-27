@@ -1,12 +1,23 @@
 /** Every word on the screen, in English and in Hindi. */
 import { createContext, useContext } from "react";
 
-import type { Helper, Task } from "./api";
+import type { Call, Helper, Task } from "./api";
 import * as hindi from "./hindi";
 import type { Booking } from "./useBoard";
 import * as words from "./words";
 
 export type Screen = "English" | "Hindi";
+
+/**
+ * What a reply means, in the language of the screen. English if we have no Hindi, and nothing if it
+ * would only repeat what they said.
+ */
+export function meaningOf(call: Call, screen: string) {
+  const hi = screen === "hi" && !!call.reply_hi;
+  const text = hi ? call.reply_hi : call.reply_en;
+  if (!text || text === call.reply) return null;
+  return { text, lang: hi ? "hi" : "en", translated: hi ? !!call.translated_hi : call.translated };
+}
 
 const list = (names: string[], and: string) =>
   names.length > 1 ? `${names.slice(0, -1).join(", ")} ${and} ${names.at(-1)}` : (names[0] ?? "");
@@ -48,6 +59,7 @@ const ENGLISH = {
     type: "Type",
     you: "You said",
     helpers: "Your helpers",
+    soon: "Coming soon",
     call: "Call",
     change: "Change",
     backup: (helper: string, first: string) => `If ${first} can't come`,
@@ -207,6 +219,7 @@ const HINDI: Talk = {
     type: "लिखें",
     you: "आपने कहा",
     helpers: "आपके घर के लोग",
+    soon: "आने वाले हैं",
     call: "बुलाएं",
     change: "बदलें",
     backup: (_, first) => `${hindi.name(first)} न आ पाएं तो`,

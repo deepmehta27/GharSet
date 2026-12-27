@@ -86,6 +86,9 @@ class Call(BaseModel):
     reply_en: str | None = None
     # True if Sarvam translated `reply_en`. The scripted lines have a meaning written by us.
     translated: bool = False
+    # The same in Hindi, for the Hindi screens.
+    reply_hi: str | None = None
+    translated_hi: bool = False
     result: CallResult | None = None
     verdict: Verdict | None = None
 
