@@ -15,8 +15,9 @@ from app.demo import scripted_reply
 from app.household import DEMO_HELPERS, LISTENERS
 from app.limits import Limits, get_limits, limit_changes, read_short
 from app.listener import language_heard
+from app.results import NAMES
 from app.sarvam import RUPEES_PER_MINUTE, Sarvam, get_sarvam
-from app.task import Call, TaskError, find_call, time_in_question
+from app.task import Action, Call, Task, TaskError, find_call, next_backup, time_in_question
 from app.tasks_api import StoreDep
 from app.voice import CALLER, RESULT_VOICES, say, voice_of
 
@@ -92,7 +93,7 @@ async def speak_result(
 async def hear_answer(
     task_id: str, request: Request, store: StoreDep, sarvam: SarvamDep, limits: LimitsDep
 ) -> HeardAnswer:
-    """What the user says to "Is that OK?". This changes nothing. For a yes the app then presses the
+    """What the user says to "Is that OK?" or "Should I call Rekha?". This changes nothing. For a yes the app then presses the
     button for them, with the version they were looking at, so all the rules for buttons count."""
     task = await store.get(task_id)
     if not task.can_say_yes:
@@ -100,7 +101,7 @@ async def hear_answer(
     audio, kind = await _recording(request)
     await limits.spend_on_voice(LISTEN_SECONDS / 60 * RUPEES_PER_MINUTE)
     said = _heard(await sarvam.hear(audio, kind)).text
-    return HeardAnswer(text=said, yes=is_yes(said, time_in_question(task)))
+    return HeardAnswer(text=said, yes=is_yes(said, time_in_question(task), _who_to_call(task)))
 
 
 @router.post("/tasks/{task_id}/calls/{call_id}/listen")
@@ -127,6 +128,15 @@ async def hear_request(request: Request, sarvam: SarvamDep, limits: LimitsDep) -
     await limits.spend_on_voice(LISTEN_SECONDS / 60 * RUPEES_PER_MINUTE)
     text, code = await sarvam.take_dictation(audio, kind, [h.name for h in DEMO_HELPERS])
     return HeardRequest(text=_heard(text).text, language=language_heard(code))
+
+
+def _who_to_call(task: Task) -> tuple[str, ...]:
+    """The name of the helper a yes would call, in every script. Nothing if it books someone."""
+    if not task.yes_calls:
+        return ()
+    asks_backup = task.options[0].action == Action.CALL_BACKUP
+    helper = next_backup(task, DEMO_HELPERS) if asks_backup else task.calls[-1].helper
+    return tuple({names[helper.id] for names in NAMES.values()}) if helper else ()
 
 
 def _simulated(call: Call) -> Call:

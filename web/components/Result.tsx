@@ -124,13 +124,13 @@ export function Result(props: Props) {
         <div className="answer">
           <Mic mic={mic} disabled={busy} />
           {mic.error && <MicNote mic={mic} />}
-          {heard && mic.state === "off" && !busy && <p role="alert">{t.result.heard(heard)}</p>}
+          {heard && mic.state === "off" && !busy && <p role="alert">{t.result.heard(heard, task.yes_calls)}</p>}
         </div>
       )}
       <div className="actions">
         {task.options.map(({ action, label }, index) => {
           // "Is that OK?" has two answers, and the no is as easy to find as the yes.
-          const no = action === "stop" && task.can_say_yes;
+          const no = action === "stop" && task.can_say_yes && !task.yes_calls;
           const says = no ? t.result.no : t.say(label);
           return (
             <button

@@ -121,12 +121,24 @@ class Task(BaseModel):
     @computed_field
     @property
     def can_say_yes(self) -> bool:
-        """We ask "Is that OK?", and a yes books someone who already agreed. Only then the user may
-        also answer by voice. Calling someone always needs a tap."""
+        """We asked "Is that OK?" or "Should I call Rekha?", so the user may also answer by voice."""
         first = self.options[0].action if self.options else None
         if first == Action.ACCEPT_OFFER:
-            return self.calls[-1].verdict.settled
-        return first == Action.ACCEPT_YES
+            return self.calls[-1].verdict.settled or self.yes_calls
+        return first == Action.ACCEPT_YES or self.yes_calls
+
+    @computed_field
+    @property
+    def yes_calls(self) -> bool:
+        """A yes to our question calls someone, and doesn't book them. That may only be said in a
+        simulation. A TV can say yes too, so a phone that really rings always needs a tap. And so
+        does the first call, because nobody asked about it out loud."""
+        if not self.simulated or not self.calls or not self.options:
+            return False
+        first = self.options[0].action
+        if first == Action.ACCEPT_OFFER:
+            return not self.calls[-1].verdict.settled
+        return first in (Action.CALL_AGAIN, Action.CALL_BACKUP)
 
     def _move(self, status: Status, headline: str, options: list[Option] | None = None) -> None:
         self.status, self.headline, self.options = status, headline, options or []

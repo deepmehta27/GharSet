@@ -14,6 +14,7 @@ from app.main import app
 from app.meanings import our_meaning
 from app.phrases import PHRASES, opening_line
 from app.sarvam import Sarvam, get_sarvam
+from app.task import Task
 from app.verdict import Verdict
 from app.when import IST, now_ist
 
@@ -219,21 +220,42 @@ def test_the_user_can_say_yes_to_another_time(client, live, monkeypatch, heard, 
     assert client.get(url).json() == task
 
 
-def test_a_call_can_never_be_started_by_voice(client, live, monkeypatch):
+@pytest.mark.parametrize(
+    ("heard", "yes"),
+    [("haan", True), ("haan Sunita ko phone karo", True), ("haan Rekha ko phone karo", False)],
+)
+def test_a_spoken_yes_can_start_the_next_simulated_call(client, live, monkeypatch, heard, yes):
+    live(heard=heard)
+    task = offered(client, monkeypatch, firm=False)
+    assert task["options"][0]["label"].startswith("Call Sunita again")
+    assert (task["can_say_yes"], task["yes_calls"]) == (True, True)
+    url = f"/api/tasks/{task['id']}"
+    response = client.post(f"{url}/listen", content=b"sound", headers=WEBM)
+    assert response.json() == {"text": heard, "yes": yes}
+    # Hearing it calls nobody. The app presses the button.
+    assert client.get(url).json() == task
+
+
+def test_we_know_which_backup_they_mean(client, live):
+    live(heard="हाँ, रेखा को फ़ोन कर दो")
+    task = client.post(f"{call(client)}/simulate", json={"reply": "Nahi"}).json()
+    assert task["options"][0]["label"] == "Call Rekha"
+    response = client.post(f"/api/tasks/{task['id']}/listen", content=b"sound", headers=WEBM)
+    assert response.json()["yes"] is True
+
+
+def test_the_first_call_and_every_real_one_need_a_tap(client, live, monkeypatch):
     sent = live(heard="haan")
-    # She has to be called again, she said no, and nobody was called yet.
-    again = offered(client, monkeypatch, firm=False)
-    assert again["options"][0]["label"].startswith("Call Sunita again")
-    declined = f"{call(client)}/simulate"
-    no = client.post(declined, json={"result": "no_answer"}).json()
     new = client.post("/api/tasks", json=PLAN).json()
-    sent.clear()
-    for task in (again, no, new):
-        assert not task["can_say_yes"]
-        response = client.post(f"/api/tasks/{task['id']}/listen", content=b"s", headers=WEBM)
-        assert response.status_code == 409
-        assert "tap a button" in response.json()["error"]
+    assert (new["can_say_yes"], new["yes_calls"]) == (False, False)
+    response = client.post(f"/api/tasks/{new['id']}/listen", content=b"s", headers=WEBM)
+    assert response.status_code == 409
+    assert "tap a button" in response.json()["error"]
     assert sent == []
+    for changes, says_yes in (({"firm": False}, False), ({}, True)):
+        task = offered(client, monkeypatch, **changes)
+        real = Task.model_validate(task | {"simulated": False})
+        assert (real.can_say_yes, real.yes_calls) == (says_yes, False)
 
 
 @pytest.mark.parametrize(

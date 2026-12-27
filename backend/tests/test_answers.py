@@ -3,7 +3,7 @@ from datetime import time
 import pytest
 
 from app.answers import is_yes
-from app.results import RESULTS
+from app.results import NAMES, RESULTS
 
 SIX = time(18)
 
@@ -120,6 +120,71 @@ def test_half_past_is_another_time():
     assert is_yes("haan 6:30 baje", time(18, 30))
     assert not is_yes("haan 6:30 baje", SIX)
     assert not is_yes("haan 6 baje", time(18, 30))
+
+
+REKHA = tuple({names["h2"] for names in NAMES.values()})
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Haan",
+        "हां, कर दो",
+        "Haan, Rekha ko phone karo",
+        "हाँ, रेखा को फ़ोन कर दो।",
+        "हो, रेखाला फोन करा",
+        "haan unko ek baar phir call karo",
+        "phone lagao",
+        "Yes, call Rekha.",
+        "Yes, call her again",
+        "ಹೌದು, ಫೋನ್ ಮಾಡಿ",
+        "சரி, ஃபோன் பண்ணுங்க",
+        "అవును, ఫోన్ చేయండి",
+        "হ্যাঁ, ফোন করুন",
+        "હા, ફોન કરો",
+        "ശരി, വിളിച്ചോളൂ",
+        "ਹਾਂਜੀ, ਫ਼ੋਨ ਕਰੋ",
+        "ହଁ, ଫୋନ କରନ୍ତୁ",
+    ],
+)
+def test_a_yes_to_a_call(said):
+    assert is_yes(said, SIX, REKHA)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Nahi",
+        "Phone mat karo",
+        "फोन मत करो",
+        "Haan, Sunita ko phone karo",
+        "Haan, Lakshmi",
+        "Rekha",
+        "call",
+        "phir se",
+        "Haan, par baad mein karo",
+        "Haan? Phone karo?",
+        "Don't call her",
+        "अच्छा",
+        "Papa ko phone karo",
+    ],
+)
+def test_nothing_else_calls_anyone(said):
+    assert not is_yes(said, SIX, REKHA)
+
+
+def test_do_call_books_nobody():
+    assert not is_yes("haan phone karo", SIX)
+
+
+@pytest.mark.parametrize("language", RESULTS)
+def test_the_end_of_our_own_question_calls_nobody(language):
+    lines, name = RESULTS[language], NAMES[language]["h2"]
+    for question in (lines.call_again, lines.call_backup.format(backup=name)):
+        words = question.rstrip("?").split()
+        for start in range(len(words)):
+            for end in range(start + 1, len(words) + 1):
+                assert not is_yes(" ".join(words[start:end]), SIX, REKHA)
 
 
 @pytest.mark.parametrize("language", RESULTS)
