@@ -162,6 +162,32 @@ def test_a_reply_without_late(reply):
     assert late_word(reply) is None
 
 
+EVENING = """
+हां, शाम 7 बजे | Haan, sham 7 baje | हो, संध्याकाळी 7 ला | Ho, sandhyakali 7 la | ಸಂಜೆ 7 ಗಂಟೆಗೆ | Sanje 7 gantege
+மாலை 7 மணிக்கு | சாயங்காலம் 7 மணிக்கு | Maalai 7 manikku | సాయంత్రం 7 గంటలకు | Saayantram 7 gantalaku
+সন্ধ্যা 7টায় | বিকেল 5টায় | Shondha 7tay | સાંજે 7 વાગ્યે | Saanje 7 vagye | ਸ਼ਾਮ 7 ਵਜੇ | ସନ୍ଧ୍ୟା 7ଟାରେ
+വൈകുന്നേരം 7 മണിക്ക് വരാം | വൈകിട്ട് 7 മണിക്ക് | വൈകീട്ട് 7ന് | Vaikunneram 7 manikku | Vaikittu 7 manikku
+"""
+
+
+@pytest.mark.parametrize("reply", EVENING.strip().replace("\n", " | ").split(" | "))
+def test_evening_is_not_late_in_any_language(reply):
+    assert late_word(reply) is None
+
+
+@pytest.mark.parametrize(
+    ("reply", "word"),
+    [
+        ("വൈകുന്നേരം 7 മണിക്ക് വരാം, കുറച്ച് വൈകും", "വൈകും"),
+        ("വൈകിട്ട് 7, വൈകി വരാം", "വൈകി"),
+        ("Vaikunneram 7 manikku, kurach vaikum", "vaikum"),
+        ("Vaikittu 7, vaiki varam", "vaiki"),
+    ],
+)
+def test_late_in_the_evening_is_still_late(reply, word):
+    assert late_word(reply) == word
+
+
 def test_the_word_is_shown_as_they_said_it():
     assert late_word("ಸ್ವಲ್ಪ ಲೇಟಾಗುತ್ತೆ") == "ಲೇಟಾಗುತ್ತೆ"
 
