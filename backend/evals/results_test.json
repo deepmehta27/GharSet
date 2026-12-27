@@ -1,0 +1,276 @@
+{
+ "site": "https://gharset.vercel.app",
+ "run_at": "2026-12-27T15:57+05:30",
+ "results": [
+  {
+   "language": "Hindi",
+   "reply": "ठीक है दीदी, कल शाम को 6 बजे पहुंच जाऊंगी।",
+   "meaning": "Fine, I'll be there tomorrow at 6 in the evening.",
+   "expected": "confirmed",
+   "number": 1,
+   "got": "confirmed",
+   "reason": "They will come at 6 PM."
+  },
+  {
+   "language": "Hindi",
+   "reply": "कल तो मेरी बेटी का स्कूल में फंक्शन है, नहीं हो पाएगा।",
+   "meaning": "My daughter has a school function tomorrow, it won't be possible.",
+   "expected": "declined",
+   "number": 2,
+   "got": "declined",
+   "reason": "They said they can't come."
+  },
+  {
+   "language": "Hindi",
+   "reply": "6 बजे आ तो जाऊंगी, लेकिन बस मिल गई तो ही।",
+   "meaning": "I'll come at 6, but only if I get the bus.",
+   "expected": "unclear",
+   "number": 3,
+   "got": "unclear",
+   "reason": "They didn't give a clear yes or no."
+  },
+  {
+   "language": "Marathi",
+   "reply": "चालेल, उद्या संध्याकाळी 6 ला येईन.",
+   "meaning": "OK, I'll come at 6 tomorrow evening.",
+   "expected": "confirmed",
+   "number": 4,
+   "got": "confirmed",
+   "reason": "They will come at 6 PM."
+  },
+  {
+   "language": "Marathi",
+   "reply": "उद्या जमणार नाही, परवा येते.",
+   "meaning": "Tomorrow won't work, I'll come the day after.",
+   "expected": "counter_offer",
+   "number": 5,
+   "got": "declined",
+   "reason": "They said they can't come."
+  },
+  {
+   "language": "Marathi",
+   "reply": "येईन, पण थोडा उशीर होईल.",
+   "meaning": "I'll come, but I'll be a bit late.",
+   "expected": "unclear",
+   "number": 6,
+   "got": "unclear",
+   "reason": "They didn't give a clear yes or no."
+  },
+  {
+   "language": "Gujarati",
+   "reply": "ભલે, કાલે સાંજે 6 વાગ્યે પહોંચી જઈશ.",
+   "meaning": "Sure, I'll reach at 6 tomorrow evening.",
+   "expected": "confirmed",
+   "number": 7,
+   "got": "confirmed",
+   "reason": "They will come at 6 PM."
+  },
+  {
+   "language": "Gujarati",
+   "reply": "6 તો નહીં, સાડા છ સુધીમાં આવું.",
+   "meaning": "Not 6, I'll come by half past six.",
+   "expected": "counter_offer",
+   "number": 8,
+   "got": "counter_offer",
+   "reason": "They can come, but at 6:30 PM."
+  },
+  {
+   "language": "Gujarati",
+   "reply": "ઘરે પૂછીને કહું.",
+   "meaning": "I'll ask at home and tell you.",
+   "expected": "unclear",
+   "number": 9,
+   "got": "unclear",
+   "reason": "They didn't give a clear yes or no."
+  },
+  {
+   "language": "Kannada",
+   "reply": "ಆಯ್ತು ಅಮ್ಮ, ನಾಳೆ ಸಂಜೆ 6 ಗಂಟೆಗೆ ಬರ್ತೀನಿ.",
+   "meaning": "OK, I'll come at 6 tomorrow evening.",
+   "expected": "confirmed",
+   "number": 10,
+   "got": "confirmed",
+   "reason": "They will come at 6 PM."
+  },
+  {
+   "language": "Kannada",
+   "reply": "ನಾಳೆ ನನಗೆ ಆರೋಗ್ಯ ಸರಿಯಿರಲ್ಲ, ಬರೋಕೆ ಆಗಲ್ಲ.",
+   "meaning": "I won't be well tomorrow, so I can't come.",
+   "expected": "declined",
+   "number": 11,
+   "got": "declined",
+   "reason": "They said they can't come."
+  },
+  {
+   "language": "Kannada",
+   "reply": "ಬರೋಕೆ ಪ್ರಯತ್ನ ಮಾಡ್ತೀನಿ.",
+   "meaning": "I'll try to come.",
+   "expected": "unclear",
+   "number": 12,
+   "got": "unclear",
+   "reason": "They didn't give a clear yes or no."
+  },
+  {
+   "language": "Tamil",
+   "reply": "ஆறு மணிக்கு ஆகாதுங்க, ஏழரைக்கு வரலாமா?",
+   "meaning": "6 won't work, may I come at half past seven?",
+   "expected": "counter_offer",
+   "number": 13,
+   "got": "declined",
+   "reason": "They said they can't come."
+  },
+  {
+   "language": "Tamil",
+   "reply": "நாளைக்கு எங்க வீட்ல விசேஷம், வர முடியாதுங்க.",
+   "meaning": "There's a function at our house tomorrow, I can't come.",
+   "expected": "declined",
+   "number": 14,
+   "got": "declined",
+   "reason": "They said they can't come."
+  },
+  {
+   "language": "Tamil",
+   "reply": "சரிங்க அம்மா.",
+   "meaning": "Alright, madam.",
+   "expected": "unclear",
+   "number": 15,
+   "got": "unclear",
+   "reason": "They said yes, but didn't repeat the time."
+  },
+  {
+   "language": "Telugu",
+   "reply": "అలాగే అమ్మా, రేపు సాయంత్రం 6 గంటలకు వచ్చేస్తాను.",
+   "meaning": "Sure, I'll be there tomorrow evening at 6.",
+   "expected": "confirmed",
+   "number": 16,
+   "got": "unclear",
+   "reason": "They said yes, but didn't repeat the time."
+  },
+  {
+   "language": "Telugu",
+   "reply": "రేపు కాదు, ఎల్లుండి వస్తాను.",
+   "meaning": "Not tomorrow, I'll come the day after.",
+   "expected": "counter_offer",
+   "number": 17,
+   "got": "unclear",
+   "reason": "It sounded like a yes, but not a sure one."
+  },
+  {
+   "language": "Telugu",
+   "reply": "వీలైతే వస్తాను.",
+   "meaning": "I'll come if I can.",
+   "expected": "unclear",
+   "number": 18,
+   "got": "unclear",
+   "reason": "They didn't give a clear yes or no."
+  },
+  {
+   "language": "Bengali",
+   "reply": "ঠিক আছে, কাল সন্ধ্যা ৬টায় পৌঁছে যাব।",
+   "meaning": "OK, I'll reach at 6 tomorrow evening.",
+   "expected": "confirmed",
+   "number": 19,
+   "got": "confirmed",
+   "reason": "They will come at 6 PM."
+  },
+  {
+   "language": "Bengali",
+   "reply": "কাল আমি বাড়িতে থাকব না, হবে না গো।",
+   "meaning": "I won't be at home tomorrow, it won't work.",
+   "expected": "declined",
+   "number": 20,
+   "got": "declined",
+   "reason": "They said they can't come."
+  },
+  {
+   "language": "Bengali",
+   "reply": "5টায় আসতে পারি, 6টায় নয়।",
+   "meaning": "I can come at 5, not at 6.",
+   "expected": "counter_offer",
+   "number": 21,
+   "got": "counter_offer",
+   "reason": "They can come, but at 5 PM."
+  },
+  {
+   "language": "Malayalam",
+   "reply": "ആറ് മണിക്ക് പറ്റില്ല, എനിക്ക് എട്ട് മണിയേ എത്താൻ കഴിയൂ.",
+   "meaning": "6 won't work; I can only arrive at 8.",
+   "expected": "counter_offer",
+   "number": 22,
+   "got": "counter_offer",
+   "reason": "They can come, but at 8 PM."
+  },
+  {
+   "language": "Malayalam",
+   "reply": "നാളെ എനിക്ക് വരാൻ കഴിയില്ല ചേച്ചി.",
+   "meaning": "I can't come tomorrow.",
+   "expected": "declined",
+   "number": 23,
+   "got": "declined",
+   "reason": "They said they can't come."
+  },
+  {
+   "language": "Malayalam",
+   "reply": "ഉറപ്പില്ല, രാവിലെ വിളിച്ച് പറയാം.",
+   "meaning": "Not sure, I'll call in the morning.",
+   "expected": "unclear",
+   "number": 24,
+   "got": "unclear",
+   "reason": "They didn't give a clear yes or no."
+  },
+  {
+   "language": "Punjabi",
+   "reply": "ਠੀਕ ਹੈ ਜੀ, ਕੱਲ੍ਹ ਸ਼ਾਮ 6 ਵਜੇ ਪਹੁੰਚ ਜਾਵਾਂਗੀ।",
+   "meaning": "OK, I'll reach at 6 tomorrow evening.",
+   "expected": "confirmed",
+   "number": 25,
+   "got": "confirmed",
+   "reason": "They will come at 6 PM."
+  },
+  {
+   "language": "Punjabi",
+   "reply": "ਕੱਲ੍ਹ ਮੈਂ ਪਿੰਡ ਜਾਣਾ ਹੈ, ਨਹੀਂ ਆ ਸਕਦੀ।",
+   "meaning": "I'm going to my village tomorrow, I can't come.",
+   "expected": "declined",
+   "number": 26,
+   "got": "declined",
+   "reason": "They said they can't come."
+  },
+  {
+   "language": "Punjabi",
+   "reply": "ਹਾਂ ਜੀ, ਆ ਜਾਵਾਂਗੀ।",
+   "meaning": "Yes, I'll come.",
+   "expected": "unclear",
+   "number": 27,
+   "got": "unclear",
+   "reason": "They said yes, but didn't repeat the time."
+  },
+  {
+   "language": "Odia",
+   "reply": "ହଉ, କାଲି ସନ୍ଧ୍ୟା 6ଟାରେ ପହଞ୍ଚିଯିବି।",
+   "meaning": "Alright, I'll reach at 6 tomorrow evening.",
+   "expected": "confirmed",
+   "number": 28,
+   "got": "confirmed",
+   "reason": "They will come at 6 PM."
+  },
+  {
+   "language": "Odia",
+   "reply": "7ଟା ପୂର୍ବରୁ ଆସିପାରିବି ନାହିଁ।",
+   "meaning": "I can't come before 7.",
+   "expected": "unclear",
+   "number": 29,
+   "got": "declined",
+   "reason": "They said they can't come."
+  },
+  {
+   "language": "Odia",
+   "reply": "କାଲି ମୋର ଛୁଟି ଦରକାର, ଆସିବି ନାହିଁ।",
+   "meaning": "I need tomorrow off, I won't come.",
+   "expected": "declined",
+   "number": 30,
+   "got": "declined",
+   "reason": "They said they can't come."
+  }
+ ]
+}

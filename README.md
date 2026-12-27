@@ -183,6 +183,31 @@ and a reply with one of them is never confirmed. A spelling it doesn't know is l
 Tamil the same words can also mean "see you at 6". Then GharSet asks once more, because a wrong yes
 costs you more than one extra call.
 
+## How accurate is it?
+
+We ran 30 new replies, 3 in each language, through the live site on 27 Dec 2026. They were never
+used to tune anything, and we labelled them before any model saw them.
+
+- **No wrong booking.** Of the 22 replies that were not a clear yes to 6 PM, none was confirmed.
+- **7 of the 8 real yeses were confirmed.** A Telugu one was left as unclear, as if no time was said.
+- **25 of 30 were read exactly as labelled.**
+
+| Reply | We expected | GharSet read |
+| --- | --- | --- |
+| Marathi: "Tomorrow won't work, I'll come the day after" | another time | no |
+| Tamil: "6 won't work, may I come at half past seven?" | another time | no |
+| Telugu: "Sure, I'll be there tomorrow evening at 6" | yes | unclear |
+| Telugu: "Not tomorrow, I'll come the day after" | another time | unclear |
+| Odia: "I can't come before 7" | unclear | no |
+
+In the first two, you would be offered the backup and not see the other time. We changed nothing to
+fix these, so the number stays honest.
+
+This is one run of a small set. The replies are made up, not from real calls, and native speakers
+have not checked them. See the [replies](backend/evals/replies_test.json),
+[every answer](backend/evals/results_test.json) and the
+[script](backend/scripts/check_accuracy.py).
+
 ## How it works
 
 ```mermaid
@@ -266,10 +291,9 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 ## Limits
 
 - No real phone calls yet, and one made-up home with four made-up helpers.
-- We can't give an accuracy number yet. The prompts were tuned on
-  [13 replies](backend/evals/replies_dev.json) and
-  [104 more in 10 languages](backend/evals/replies_languages.json) that we wrote ourselves. A report
-  on 30 other replies is next.
+- The [accuracy numbers](#how-accurate-is-it) come from only 30 made-up replies. The prompts were
+  tuned on [13 replies](backend/evals/replies_dev.json) and
+  [104 more in 10 languages](backend/evals/replies_languages.json).
 - A no with another day in it, like "kal nahi, parso aaungi", is sometimes read as a plain no.
   Then GharSet offers the backup and you don't see the other day.
 - No native speaker has checked our lines in any of the 10 languages yet, for the calls, the results or
