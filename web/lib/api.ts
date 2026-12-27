@@ -175,6 +175,22 @@ async function request<T>(
 const quick = <T>(path: string, body?: unknown, twice = false) =>
   request<T>(path, body, twice, AbortSignal.timeout(QUICK_MS));
 
+// Writing down a sentence takes about a second. This also leaves time to send it from a slow phone.
+const HEARING_MS = 10_000;
+
+/** Listening changes nothing, so if a recording gets lost or stuck on the way we send it again. */
+async function hear<T>(path: string, recording: Blob): Promise<T> {
+  const ask = () => request<T>(path, recording, false, AbortSignal.timeout(HEARING_MS));
+  try {
+    return await ask();
+  } catch (problem) {
+    // It did answer, only not with what we hoped for.
+    if ((problem as Problem).status) throw problem;
+    await new Promise((resolve) => setTimeout(resolve, MOMENT_MS));
+    return ask();
+  }
+}
+
 export const getHelpers = () => quick<Helper[]>("/helpers", undefined, TWICE);
 export const makePlans = (text: string) => request<Plans>("/plans", { text }, TWICE);
 
@@ -204,15 +220,15 @@ export const loadResult = async (id: string, language: string) =>
 
 /** What they said while playing the helper. */
 export const hearReply = async (task: Task, call: Call, recording: Blob) =>
-  (await request<{ text: string }>(`${callPath(task, call)}/listen`, recording, TWICE)).text;
+  (await hear<{ text: string }>(`${callPath(task, call)}/listen`, recording)).text;
 
 /** What they said to "Is that OK?", and if that was a plain yes. This doesn't change anything yet. */
 export const hearAnswer = (task: Task, recording: Blob) =>
-  request<{ text: string; yes: boolean }>(`/tasks/${task.id}/listen`, recording, TWICE);
+  hear<{ text: string; yes: boolean }>(`/tasks/${task.id}/listen`, recording);
 
 /** Who should come, and when. Also in which language, if it is one we speak. */
 export const hearRequest = (recording: Blob) =>
-  request<{ text: string; language: string | null }>("/listen", recording, TWICE);
+  hear<{ text: string; language: string | null }>("/listen", recording);
 
 export interface PhotoList {
   text: string;

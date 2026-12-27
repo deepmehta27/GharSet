@@ -26,6 +26,8 @@ const RINGING_MS = 2200;
 // If a voice isn't here by then, we go on without it.
 const LONGEST_WAIT_MS = 6000;
 const LOOK_AGAIN_MS = 2000;
+const WAKING_MS = 3000;
+const WAKING_TRIES = 10;
 // Longer than the backend ever judges (JUDGE_SECONDS there). If the backend stopped halfway, it
 // gives the reply back much sooner and we stop looking.
 const LOOKS = 40;
@@ -99,9 +101,18 @@ export function useFlow() {
 
   const callId = task?.status === "calling" ? task.calls.at(-1)?.id : undefined;
 
+  // The first visitor after a quiet time also wakes up the server, and until then this can fail.
   useEffect(() => {
-    // If this fails, we load them again together with the plan.
-    getHelpers().then(setHelpers, () => {});
+    let over = false;
+    void (async () => {
+      for (let tries = 0; tries < WAKING_TRIES && !over; tries++) {
+        const list = await getHelpers().catch(() => null);
+        if (over) return;
+        if (list) return setHelpers(list);
+        await wait(WAKING_MS);
+      }
+    })();
+    return () => void (over = true);
   }, []);
 
   // Let the phone ring for a moment before they pick up. Meanwhile we fetch the caller's voice.
