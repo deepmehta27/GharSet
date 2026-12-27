@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import {
   createTask,
@@ -13,7 +13,9 @@ import {
 
 import { call, DETAILS, task } from "./fakes";
 
+beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -28,16 +30,23 @@ function losing(times: number) {
   return fetch;
 }
 
-test("a request that got lost is sent once more", async () => {
+test("a request that got lost is sent once more, after a moment", async () => {
   const fetch = losing(1);
-  await expect(makePlans("Kal Sunita")).resolves.toEqual({ jobs: [] });
+  const plans = makePlans("Kal Sunita");
+  // Right away the phone would still be without a connection.
+  await vi.advanceTimersByTimeAsync(990);
+  expect(fetch).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(20);
+  await expect(plans).resolves.toEqual({ jobs: [] });
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(fetch.mock.calls[1]).toEqual(fetch.mock.calls[0]);
 });
 
 test("without internet we stop after the second try", async () => {
   const fetch = losing(9);
-  await expect(createTask("t1", DETAILS)).rejects.toThrow("Check your internet");
+  const answer = expect(createTask("t1", DETAILS)).rejects.toThrow("Check your internet");
+  await vi.runAllTimersAsync();
+  await answer;
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
@@ -84,12 +93,13 @@ function silent(halfway = false) {
 test.each([false, true])("a button never waits for an answer that isn't coming", async (halfway) => {
   const quick = [getHelpers, () => createTask("t1", DETAILS), () => readTask("t1"), () => pressButton(task(), "call")];
   for (const send of quick) {
-    const { limits, giveUp } = silent(halfway);
+    const { fetch, limits, giveUp } = silent(halfway);
     const answer = send().catch((problem: Problem) => problem);
     giveUp();
     // No status: it may have worked, so the app looks before it says anything.
     expect(await answer).toMatchObject({ message: expect.stringContaining("too long"), status: undefined });
     expect(limits).toEqual([15_000]);
+    expect(fetch).toHaveBeenCalledOnce();
     vi.restoreAllMocks();
   }
 });

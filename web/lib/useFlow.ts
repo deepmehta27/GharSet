@@ -139,9 +139,9 @@ export function useFlow() {
   }
 
   function toggleSound() {
-    sound.unlock();
-    sound.hush();
     quietNow.current = !quietNow.current;
+    sound.mute(quietNow.current);
+    sound.unlock();
     setQuiet(quietNow.current);
   }
 

@@ -6,15 +6,18 @@
 let context: AudioContext | undefined;
 let stopPlaying = () => {};
 let microphones = 0;
+let muted = false;
 
 /**
  * iPhones treat sound from a page as background sound, and mute it when the phone is on silent.
  * Like a video, a call should be heard. But they also turn off the microphone while the page is
- * only set to play, so this has to follow the microphone. Other browsers don't have this setting.
+ * only set to play, so this has to follow the microphone. With our sound off there is nothing to
+ * hear, and we leave their music alone. Other browsers don't have this setting.
  */
 function tellPhone() {
   const { audioSession } = navigator as { audioSession?: { type: string } };
-  if (audioSession) audioSession.type = microphones ? "play-and-record" : "playback";
+  const quiet = muted ? "auto" : "playback";
+  if (audioSession) audioSession.type = microphones ? "play-and-record" : quiet;
 }
 
 export const sound = {
@@ -27,6 +30,13 @@ export const sound = {
   },
 
   ready: () => context?.state === "running",
+
+  /** They turned our sound off, or on again. */
+  mute(now: boolean) {
+    muted = now;
+    tellPhone();
+    if (muted) sound.hush();
+  },
 
   /** Call this before the microphone opens, and what it returns after it is closed. */
   forMicrophone(): () => void {

@@ -11,6 +11,9 @@ export type Screen = "English" | "Hindi";
 const list = (names: string[], and: string) =>
   names.length > 1 ? `${names.slice(0, -1).join(", ")} ${and} ${names.at(-1)}` : (names[0] ?? "");
 
+/** "Tomorrow, 6 PM" in the middle of a sentence. */
+const inside = (when: string) => when.replace(/^To/, "to");
+
 const ENGLISH = {
   lang: "en",
   /** The other language, in its own words. */
@@ -49,6 +52,7 @@ const ENGLISH = {
     change: "Change",
     backup: (helper: string, first: string) => `If ${first} can't come`,
     confirmed: "Confirmed",
+    coming: (when: string) => `Confirmed, ${inside(when)}`,
     samples: "Or try one of these",
     languages: "In 10 languages",
     list: "A photo of a handwritten list",
@@ -139,7 +143,7 @@ const ENGLISH = {
     scripted: "Play the scripted answer",
   },
   result: {
-    asked: (when: string) => `You asked for ${when.replace(/^To/, "to")}.`,
+    asked: (when: string) => `You asked for ${inside(when)}.`,
     no: "No, leave it",
     calling: (label: string) => label.replace(/^Call /, "Calling "),
     speak: "You can also just say yes. Your voice goes to Sarvam to be written down. We don't keep it.",
@@ -207,6 +211,7 @@ const HINDI: Talk = {
     change: "बदलें",
     backup: (_, first) => `${hindi.name(first)} न आ पाएं तो`,
     confirmed: "पक्का",
+    coming: (when) => `पक्का, ${when}`,
     samples: "या इनमें से एक आज़माइए",
     languages: "10 भाषाओं में",
     list: "हाथ से लिखी लिस्ट की फोटो",
