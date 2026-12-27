@@ -16,6 +16,7 @@
     {"reply": "Kal nahi, parso aaungi", "language": "Hindi", "expected": "counter_offer"},
     {"reply": "6 नाही 8 वाजता येते।", "language": "Marathi", "expected": "counter_offer"},
     {"reply": "छह बजे नहीं आ पाऊंगी, आठ बजे आ जाऊं?", "language": "Hindi", "expected": "counter_offer"},
+    {"reply": "6 baje nahi. 7 baje chalega?", "language": "Hindi", "expected": "counter_offer"},
     {"reply": "Nahi, 6 baje nahi. 8 baje chalega?", "language": "Hindi", "expected": "counter_offer"},
     {"reply": "Nahi aaungi, 8 baje gaon jaana hai", "language": "Hindi", "expected": "declined"},
     {"reply": "Haan, pakka aa jaungi", "language": "Hindi", "expected": "unclear"},

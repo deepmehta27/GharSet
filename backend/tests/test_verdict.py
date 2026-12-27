@@ -561,7 +561,11 @@ ONLY_THE_NO = {"confirmed": 0.17, "declined": 0.80, "unclear": 0.03}
         ("Kal nahi, parso aaungi", None, None, "parso", 0.1, "counter_offer", False),
         # No promise next to it, so Prism has to hear the offer, and we ask them again.
         ("6 baje nahi. 8 baje chalega?", "8 baje", 8, None, 0.9, "counter_offer", False),
-        ("6 baje nahi. 8 baje chalega?", "8 baje", 8, None, 0.1, "declined", False),
+        # Prism really missed this one, but heard it with "Nahi," in front.
+        ("6 baje nahi. 8 baje chalega?", "8 baje", 8, None, 0.1, "counter_offer", False),
+        ("6 baje nahi aa paungi, 8 baje aa jaun?", "8 baje", 8, None, 0.1, "counter_offer", False),
+        ("6 नाही, 8 वाजता चालेल का?", "8 वाजता", 8, None, 0.1, "counter_offer", False),
+        ("6 baje nahi. 8 bhi nahi chalega", "8", 8, None, 0.1, "declined", False),
         # Another time, but no offer.
         ("Nahi aaungi, 8 baje gaon jaana hai", "8 baje", 8, None, 0.1, "declined", False),
         ("8 baje bhi nahi aaungi", "8 baje", 8, None, 0.1, "declined", False),

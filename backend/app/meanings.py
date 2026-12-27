@@ -139,6 +139,11 @@ _CAN_COME = (
     "aa paungi, aa paunga, आ सकती हूं, आ सकती हूँ, आ सकता हूं, आ सकता हूँ, आ पाऊंगी, आ पाऊँगी, "
     "आ पाऊंगा, आ पाऊँगा, yeu shakte, yeu shakto, येऊ शकते, येऊ शकतो"
 )
+# "Will 8 do?" and "Shall I come at 8?" An offer too, but they still wait for an answer.
+_PROPOSAL = (
+    "chalega, chalegi, chalel, chalel ka, aaun, aau, aa jaun, aa jau, yeu, yeu ka, "
+    "चलेगा, चलेगी, चालेल, चालेल का, आऊं, आऊँ, आ जाऊं, आ जाऊँ, येऊ, येऊ का"
+)
 _NOT_WORDS = (
     "nahi, nahin, nahee, nai, na, not, no, never, nako, नहीं, नही, ना, नाही, नको, "
     "না, নেই, નહીં, નહિ, નહી, ਨਹੀਂ, ਨਾ, ନାହିଁ, ନାହି, ಇಲ್ಲ, இல்ல, இல்லை, లేదు, ഇല്ല"
@@ -160,13 +165,14 @@ def _any_of(words: str) -> str:
     return "|".join(re.escape(plain(word)) for word in words.split(","))
 
 
-_A_PROMISE = re.compile(rf"(?:^|(?<= ))(?:{_any_of(_PROMISE + ', ' + _CAN_COME)})(?= |$)")
-_ENDS_IN_A_PROMISE = re.compile(rf"(?:^| )(?:{_any_of(_PROMISE + ', ' + _CAN_COME)})$")
-_NEXT_IS_A_PROMISE = re.compile(
-    # "8" "vajta" "nakki" "yete". Also "8 tak" and "8 la".
-    rf"(?:(?:{_any_of(_AT)}|{_any_of(_WITH_A_PROMISE)}|tak|तक|ko|को|la|ला|paryant|पर्यंत) )*"
-    rf"(?:{_any_of(_PROMISE + ', ' + _CAN_COME)})(?: |$)"
+_AN_OFFER = re.compile(
+    rf"(?:^|(?<= ))(?:{_any_of(f'{_PROMISE}, {_CAN_COME}, {_PROPOSAL}')})(?= |$)"
 )
+_ENDS_IN_A_PROMISE = re.compile(rf"(?:^| )(?:{_any_of(_PROMISE + ', ' + _CAN_COME)})$")
+# Between the time and what they say about it: "8" "vajta" "nakki" "yete". Also "8 tak" and "8 la".
+_BETWEEN = f"(?:(?:{_any_of(_AT)}|{_any_of(_WITH_A_PROMISE)}|tak|तक|ko|को|la|ला|paryant|पर्यंत) )*"
+_NEXT_IS_A_PROMISE = re.compile(rf"{_BETWEEN}(?:{_any_of(_PROMISE + ', ' + _CAN_COME)})(?: |$)")
+_NEXT_IS_A_PROPOSAL = re.compile(rf"{_BETWEEN}(?:{_any_of(_PROPOSAL)})(?: |$)")
 # "I'll come at 6, OK?" is still a yes. "Is 6 OK?" isn't, so there has to be a promise before it.
 _OK_WITH_YOU = re.compile(
     rf"(?:(?:.* )?(?:{_any_of(_PROMISE)})|(?:.* )?(?:{_any_of(_PROMISE_EN)})(?: .*)?) (?:"
@@ -210,11 +216,11 @@ def _promises(words: str) -> bool:
 
 
 def may_offer(reply: str) -> bool:
-    """There is an "I'll come" in it without a "not" next to it. So a no may be only to our time."""
+    """There is an "I'll come" or "will that do?" in it without a "not" next to it. So a no may be only to our time."""
     words = plain(reply)
     return any(
         not _NOT & {*words[: found.start()].split()[-1:], *words[found.end() :].split()[:1]}
-        for found in _A_PROMISE.finditer(words)
+        for found in _AN_OFFER.finditer(words)
     )
 
 
@@ -223,18 +229,30 @@ def promised_at(reply: str, words: list[str]) -> bool:
 
     So "8 vajta yete" is an offer, but "8 baje gaon jaana hai, nahi aaungi" and "8টায় আসব না" are not.
     """
+    quote, after = _around(reply, words)
+    # Sometimes the promise is part of the quote.
+    inside = _ENDS_IN_A_PROMISE.search(quote)
+    promise = re.match("", after) if inside else _NEXT_IS_A_PROMISE.match(after)
+    return bool(quote and promise) and not _NOT & set(after[promise.end() :].split())
+
+
+def proposed_at(reply: str, words: list[str]) -> bool:
+    """The same for "8 baje chalega?" They would come, if the user wants it."""
+    quote, after = _around(reply, words)
+    proposal = _NEXT_IS_A_PROPOSAL.match(after)
+    return bool(quote and proposal) and not _NOT & set(after[proposal.end() :].split())
+
+
+def _around(reply: str, words: list[str]) -> tuple[str, str]:
+    """The last of the quoted words, and everything after them. Without the digits."""
     said = unicodedata.normalize("NFC", reply).casefold()
     quotes = [unicodedata.normalize("NFC", quote).casefold().strip() for quote in words]
-    ends = [said.rfind(quote) + len(quote) for quote in quotes if quote and quote in said]
-    if not ends:
-        return False
-    start = max(ends)
-    quote = next(quote for quote in quotes if quote and said[:start].endswith(quote))
-    # Sometimes the promise is part of the quote.
-    inside = _ENDS_IN_A_PROMISE.search(plain(quote))
-    after = plain(said[start:])
-    promise = re.match("", after) if inside else _NEXT_IS_A_PROMISE.match(after)
-    return bool(promise) and not _NOT & set(after[promise.end() :].split())
+    found = [(said.rfind(quote) + len(quote), quote) for quote in quotes if quote and quote in said]
+    if not found:
+        return "", ""
+    end, quote = max(found)
+    # "8" alone has no letters, but it is still a quote.
+    return plain(quote) or quote, plain(said[end:])
 
 
 def _one_of(words: set[str]) -> str:

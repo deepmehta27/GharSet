@@ -10,7 +10,7 @@ from enum import StrEnum
 from pydantic import BaseModel
 
 from app.maybe import late_word, maybe_word
-from app.meanings import asks_back, may_offer, only_yes, promised_at, says_yes_to
+from app.meanings import asks_back, may_offer, only_yes, promised_at, proposed_at, says_yes_to
 from app.sarvam import Sarvam
 from app.when import (
     DAY_WORDS,
@@ -196,12 +196,14 @@ def decide(
     bare: bool = False,
     said_before: bool = False,
     promised: bool = False,
+    proposed: bool = False,
 ) -> Verdict:
     """The rules. `heard` is the day and time we heard, or None if we never had to look.
     `maybe` says why it is no promise, whatever else they said. `late` is a word like "late" in
     the reply. `bare` is a yes and nothing else.
     `said_before` means that this day and time was their own offer in the call before.
-    `promised` means that "I'll come" stands right after the day or time we heard."""
+    `promised` means that "I'll come" stands right after the day or time we heard,
+    and `proposed` the same for "will that do?"."""
     label = max(probabilities, key=probabilities.get)
     score = probabilities[label]
     clear_yes = label == "confirmed" and score >= CONFIRM_AT and not maybe
@@ -232,7 +234,7 @@ def decide(
     # "7 nahi, 8 vajta yete" is a no to 7 and an offer for 8. Prism often only hears the no. We pass
     # the offer on if Prism or our own code sees it too, and it books nothing by itself.
     offered = _offered(heard, planned, today)
-    sees_offer = promised or other_time_score >= OTHER_TIME_AT
+    sees_offer = promised or proposed or other_time_score >= OTHER_TIME_AT
     if label == "declined" and offered and sees_offer and consistent and not maybe:
         day, clock = offered
         other_day = day != planned.date()
@@ -350,7 +352,7 @@ async def judge_reply(
     offer_in_a_no = label == "declined" and (
         answers["other_time"].noul >= OTHER_TIME_AT or may_offer(reply)
     )
-    promised = False
+    promised = proposed = False
     if not maybe and (label == "confirmed" or offer_in_a_no):
         raw = await sarvam.extract("agreed_time", TIME_SYSTEM, f"Reply: {reply}", TIME_SCHEMA)
         heard = keep_what_was_said(raw, reply)
@@ -360,7 +362,8 @@ async def judge_reply(
             heard["time_words"] if heard["hour"] is not None else None,
             heard["day_words"] if heard["day"] != "not_stated" else None,
         ]
-        promised = promised_at(reply, [quote for quote in quotes if quote])
+        quotes = [quote for quote in quotes if quote]
+        promised, proposed = promised_at(reply, quotes), proposed_at(reply, quotes)
     other_time_score = answers["other_time"].noul
     verdict = decide(
         probabilities,
@@ -374,6 +377,7 @@ async def judge_reply(
         bare=only_yes(reply),
         said_before=said_before,
         promised=promised,
+        proposed=proposed,
     )
     if asks_back(reply):
         not_a_question(verdict)

@@ -300,7 +300,7 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 
 - No real phone calls yet, and one made-up home with four made-up helpers.
 - The [accuracy numbers](#how-accurate-is-it) come from only 30 made-up replies. The prompts were
-  tuned on [17 replies](backend/evals/replies_dev.json) and
+  tuned on [18 replies](backend/evals/replies_dev.json) and
   [104 more in 10 languages](backend/evals/replies_languages.json).
 - A no with another day or time in it can still be read as a plain no, if it is said in a way we don't
   know. Then GharSet offers the backup and you don't see the other time.
