@@ -227,7 +227,7 @@ button[aria-busy="true"]:disabled {
 }
 
 /* An error stands next to what they just tapped, and not below everything else. */
-.screen:has(> .samples, > .verdict) > :is(.person, h1) {
+.screen:has(> .samples, > .verdict) > :is(.person, h1, .lead) {
   order: -2;
 }
 
@@ -1402,7 +1402,8 @@ blockquote {
     gap: 6px;
   }
 
-  .top .tag {
+  .top .tag,
+  .top button.tag {
     padding-inline: 10px;
   }
 }

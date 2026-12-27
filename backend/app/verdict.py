@@ -373,11 +373,12 @@ async def judge_reply(
         ]
         quotes = [quote for quote in quotes if quote]
         promised, proposed = promised_at(reply, quotes), proposed_at(reply, quotes)
-        if offer_in_a_no and not (promised or proposed) and (clock := proposed_time(reply)):
-            heard |= {"hour": clock[0], "minute": clock[1]}
-            proposed = True
-        if offer_in_a_no and proposed:
+        if offer_in_a_no and (clock := proposed_time(reply)):
+            if not (promised or proposed):
+                heard |= {"hour": clock[0], "minute": clock[1]}
+                proposed = True
             # Prism calls "7 vajta chalel?" a maybe. It is, but we ask them again before we book it.
+            # Here we know every word, so there is no "if I get the bus" for Prism to have heard.
             maybe = None
     other_time_score = answers["other_time"].noul
     verdict = decide(
