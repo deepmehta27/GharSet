@@ -328,3 +328,18 @@ def test_the_quoted_name_wins(wrong):
 def test_the_word_null_is_nothing():
     plan = plan_for(occasion="null", message="null")
     assert (plan.occasion, plan.message) == (None, "")
+
+
+def test_a_morning_that_nobody_said_is_asked_about():
+    """Really happened: people were coming for dinner, and the cook was sent for at 6 AM."""
+    plan = plan_for(period="morning")
+    assert plan.arrive_at is None
+    assert plan.questions == ["Is 6 in the morning or the evening?"]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"period_basis": "said"}, {"occasion": "breakfast"}, {"occasion": "school tiffin"}],
+)
+def test_a_morning_that_is_said_or_obvious_is_kept(changes):
+    assert plan_for(period="morning", **changes).arrive_at == time(6)

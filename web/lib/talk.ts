@@ -43,7 +43,7 @@ const ENGLISH = {
 
   home: {
     title: "Who should come tomorrow?",
-    lead: "Say it once. I call them in their own language, and tell you who really said yes.",
+    lead: "Tell me, not your cook. I call them in their own language, and tell you who really said yes.",
     example: "“Sunita should come at 6 tomorrow”",
     type: "Type",
     you: "You said",
@@ -202,7 +202,7 @@ const HINDI: Talk = {
 
   home: {
     title: "कल किसे बुलाना है?",
-    lead: "एक बार बोलिए। मैं सबको उनकी भाषा में फोन करूंगी, और बताऊंगी किसने पक्की हां कही।",
+    lead: "मुझे बताइए, कुक को नहीं। मैं सबको उनकी भाषा में फोन करूंगी, और बताऊंगी किसने पक्की हां कही।",
     example: "“सुनीता कल शाम 6 बजे आए”",
     type: "लिखें",
     you: "आपने कहा",

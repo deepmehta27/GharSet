@@ -405,3 +405,18 @@ def test_a_slow_translation_does_not_hold_up_the_verdict(client, live, monkeypat
     task = client.post(f"{call(client)}/simulate", json={"reply": "Nahi"}).json()
     assert datetime.now() - started < timedelta(seconds=2)
     assert task["calls"][0]["verdict"]["outcome"] == "declined"
+
+
+@pytest.mark.parametrize(
+    ("reply", "meaning"),
+    [
+        ("हाँ भाभी, ये है ये भाभी, मुझे 7 बजे चलेगा।", "7 works for me."),
+        ("Haan, mujhe 7:30 baje chalega", "7:30 works for me."),
+        ("7 baje chalega?", None),
+        ("7 baje nahi chalega", None),
+        ("nahi, 7 baje chalega", None),
+        ("7 baje chalega agar gaadi mili", None),
+    ],
+)
+def test_a_time_that_works_is_not_read_as_leaving(reply, meaning):
+    assert our_meaning(reply) == meaning

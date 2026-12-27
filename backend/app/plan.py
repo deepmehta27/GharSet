@@ -63,6 +63,9 @@ CLOCK_TIME = re.compile(r"\d\s*(am|pm|a\.m|p\.m|baje|o'?clock)|\d[:.]\d\d", re.I
 NUMBERS = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty"
 FOR_HOW_MANY = re.compile(rf"\s+for\s+(\d+|{NUMBERS})(\s+(people|guests|persons))?$", re.IGNORECASE)
 
+# What people do mean in the morning without saying it.
+EARLY = re.compile(r"breakfast|tiffin", re.IGNORECASE)
+
 JOB = {
     "type": "object",
     "properties": {
@@ -220,6 +223,10 @@ def build_plan(raw: dict, helpers: list[Helper], now: datetime) -> Plan:
     helper = find_helper(helpers, raw["helper_name"], raw["role"])
     day = resolve_day(raw["day"], now.date())
     clock = to_time(raw["hour"], raw["minute"], raw["period"])
+    # A morning that nobody said is only a guess. It once sent for the cook at 6 AM, for dinner.
+    guessed = raw["period_basis"] == "from_context" and not EARLY.search(raw["occasion"] or "")
+    if clock and guessed and clock.hour < 12:
+        clock = None
     people = raw["people"] if raw["people"] and 0 < raw["people"] <= MOST_PEOPLE else None
     plan = Plan(
         helper=helper,
