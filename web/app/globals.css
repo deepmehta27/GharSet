@@ -620,6 +620,12 @@ h2 {
 .ask {
   display: grid;
   gap: 12px;
+  margin-bottom: 18px;
+}
+
+/* If there is no room for all three, it goes on its own line. */
+.ask .main {
+  white-space: nowrap;
 }
 
 .photo {
