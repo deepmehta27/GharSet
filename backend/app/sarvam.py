@@ -1,10 +1,12 @@
 """The only place that talks to Sarvam's model APIs."""
 
+import asyncio
 import base64
 import json
 import logging
 from functools import lru_cache
 from typing import Any
+from uuid import uuid4
 
 import httpx
 from sarvamai import AsyncSarvamAI
@@ -19,15 +21,27 @@ DECISION_MODEL = "sarvam-prism"
 SPEAKING_MODEL = "bulbul:v4-flash"
 LISTENING_MODEL = "saaras:v4"
 TRANSLATION_MODEL = "mayura:v1"
+PHOTO_MODEL = "gemma4"  # An open model on Sarvam's Token Factory
 
 # Rupees per 1 million tokens, from docs.sarvam.ai pricing on 25 Dec 2026.
-RATES = {CHAT_MODEL: (10.0, 25.0), DECISION_MODEL: (4.0, 0.0)}
+RATES = {CHAT_MODEL: (10.0, 25.0), DECISION_MODEL: (4.0, 0.0), PHOTO_MODEL: (35.0, 90.0)}
 
 RUPEES_PER_CHARACTER = 0.002  # Speaking and translating
 RUPEES_PER_MINUTE = 0.5  # Listening, with Saaras or Dictate
+RUPEES_PER_PAGE = 0.5  # Reading a page, with Document AI
 
 # One retry at most, so a bad moment never turns into a loop of paid calls.
 REQUEST_OPTIONS = {"max_retries": 1, "timeout_in_seconds": 30}
+
+# Document AI reads in the background. It needs about 2 seconds for one page.
+ASK_AGAIN_SECONDS = 0.7
+READ = {"completed", "partially_completed"}
+NOT_READ = {"failed", "rejected"}
+# For these it writes a description of its own, and we only want what is on the paper.
+PICTURES = {"image", "photograph", "chart", "diagram", "advertisement", "signature"}
+
+COPY_THE_PAGE = """Copy the writing in this photo exactly as it is, line by line, in the same script.
+Don't translate, correct or add anything. If there is no writing in it, answer only with -"""
 
 
 class SarvamError(Exception):
@@ -156,6 +170,61 @@ class Sarvam:
             raise _friendly(error) from None
         self._log_rupees("dictate", response.usage.audio_duration_s / 60 * RUPEES_PER_MINUTE)
         return response.text.strip(), response.language_code
+
+    async def read_page(self, photo: bytes) -> str:
+        """Document AI reads what is on a photo, also handwriting, in any Indian language."""
+        self._need_key()
+        docs = self._client.doc_ai
+        try:
+            job = await docs.parse(
+                file=[("list.jpg", photo, "image/jpeg")],
+                content_type="handwritten",
+                output_format="json",
+                auto_orient=True,
+                # So a second try can never become a second page to pay for.
+                idempotency_key=uuid4().hex,
+                request_options=REQUEST_OPTIONS,
+            )
+            self._log_rupees("document-ai", RUPEES_PER_PAGE)
+            while (status := await self._status_of(job.job_id)) not in READ | NOT_READ:
+                await asyncio.sleep(ASK_AGAIN_SECONDS)
+            if status in NOT_READ:
+                raise SarvamError("Sarvam could not read that photo.")
+            results = await docs.get_results(job_id=job.job_id, request_options=REQUEST_OPTIONS)
+        except (ApiError, httpx.HTTPError) as error:
+            raise _friendly(error) from None
+        pages = [page for document in results.documents for page in document.pages or []]
+        blocks = [block for page in pages for block in page.blocks or []]
+        return "\n".join(b.text for b in blocks if b.text and b.layout_tag not in PICTURES)
+
+    async def _status_of(self, job_id: str) -> str:
+        docs = self._client.doc_ai
+        return (await docs.get_status(job_id=job_id, request_options=REQUEST_OPTIONS)).status
+
+    async def copy_photo(self, photo: bytes) -> str:
+        """Gemma 4 reads the same photo. It works in another way, so it makes other mistakes."""
+        self._need_key()
+        picture = f"data:image/jpeg;base64,{base64.b64encode(photo).decode()}"
+        try:
+            response = await self._client.chat.completions_v2(
+                model=PHOTO_MODEL,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": COPY_THE_PAGE},
+                            {"type": "image_url", "image_url": {"url": picture}},
+                        ],
+                    }
+                ],
+                temperature=0,
+                max_tokens=500,
+                request_options=REQUEST_OPTIONS,
+            )
+        except (ApiError, httpx.HTTPError) as error:
+            raise _friendly(error) from None
+        self._log_cost(PHOTO_MODEL, response.usage, "prompt_tokens", "completion_tokens")
+        return response.choices[0].message.content or ""
 
     async def in_english(self, text: str) -> str:
         self._need_key()

@@ -78,6 +78,9 @@ class FakeClient:
         heard: str = "",
         spoken_in: str | None = "hi-IN",
         english: str = "",
+        page: list[tuple[str, str]] | None = None,
+        page_steps: tuple[str, ...] = ("completed",),
+        copy: str = "",
     ):
         self.chat_requests: list[dict] = []
         self.decision_requests: list[dict] = []
@@ -93,7 +96,8 @@ class FakeClient:
 
         async def completions_v2(**kwargs):
             self.chat_requests.append(kwargs)
-            message = SimpleNamespace(message=SimpleNamespace(content=chat))
+            content = copy if kwargs["model"] == "gemma4" else chat
+            message = SimpleNamespace(message=SimpleNamespace(content=content))
             usage = SimpleNamespace(prompt_tokens=1000, completion_tokens=100)
             return SimpleNamespace(choices=[message], usage=usage)
 
@@ -111,6 +115,23 @@ class FakeClient:
                 usage=SimpleNamespace(input_tokens=500, output_tokens=0),
             )
 
+        # Document AI: hand in a page, ask until it is done, and get its blocks.
+        self.page_requests: list[dict] = []
+        steps = iter(page_steps)
+
+        async def parse(**kwargs):
+            self.page_requests.append(kwargs)
+            return SimpleNamespace(job_id="j1")
+
+        async def get_status(**kwargs):
+            return SimpleNamespace(status=next(steps))
+
+        async def get_results(**kwargs):
+            blocks = [SimpleNamespace(layout_tag=tag, text=text) for tag, text in page or []]
+            pages = [SimpleNamespace(blocks=blocks)]
+            return SimpleNamespace(documents=[SimpleNamespace(pages=pages)])
+
+        self.doc_ai = SimpleNamespace(parse=parse, get_status=get_status, get_results=get_results)
         self.chat = SimpleNamespace(completions_v2=completions_v2)
         self.decisions = SimpleNamespace(create=create)
         spoken = base64.b64encode(b"new mp3").decode()

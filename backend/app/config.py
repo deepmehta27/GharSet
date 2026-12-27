@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # Voice and translation cost far more than text, so they have their own limits, in rupees.
     voice_rupees_per_day: int = 10
     voice_rupees_per_day_for_everyone: int = 70
+    # Reading one photo costs a bit more than half a rupee.
+    photos_per_day: int = 10
+    photos_per_day_for_everyone: int = 50
 
     # Set by Vercel itself. "production" is the public site.
     vercel_env: str = ""

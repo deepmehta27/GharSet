@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from app.demo import scripted_reply
 from app.household import DEMO_HELPERS, LISTENERS
-from app.limits import Limits, get_limits, limit_changes
+from app.limits import Limits, get_limits, limit_changes, read_short
 from app.listener import language_heard
 from app.sarvam import RUPEES_PER_MINUTE, Sarvam, get_sarvam
 from app.task import Call, TaskError, find_call
@@ -113,14 +113,10 @@ async def _recording(request: Request) -> tuple[bytes, str]:
     kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if kind not in KINDS:
         raise TaskError("I can't play that recording. Please type it instead.")
-    audio = bytearray()
-    async for part in request.stream():
-        audio += part
-        if len(audio) > MAX_BYTES:
-            raise TaskError("That was too long. Please keep it short.")
+    audio = await read_short(request, MAX_BYTES, "That was too long. Please keep it short.")
     if not audio:
         raise TaskError("I didn't hear anything. Please try again, or type it.")
-    return bytes(audio), kind
+    return audio, kind
 
 
 def _heard(text: str) -> Heard:
