@@ -9,6 +9,8 @@ const MAX_OCCASION = 60;
 interface Props {
   plan: Plan;
   helpers: Helper[];
+  /** The language that was picked on the first screen, if any. */
+  speaks?: string;
   busy: boolean;
   onApprove: (details: TaskDetails) => void;
   onStartAgain: () => void;
@@ -16,7 +18,8 @@ interface Props {
   onBack?: (draft: Draft) => void;
 }
 
-export function CheckPlan({ plan, helpers, busy, onApprove, onStartAgain, onBack }: Props) {
+export function CheckPlan(props: Props) {
+  const { plan, helpers, speaks, busy, onApprove, onStartAgain, onBack } = props;
   const draft = draftOf(plan);
   const [helperId, setHelperId] = useState(draft.helper_id);
   const [language, setLanguage] = useState(draft.language);
@@ -61,8 +64,8 @@ export function CheckPlan({ plan, helpers, busy, onApprove, onStartAgain, onBack
             onChange={(event) => {
               const chosen = helpers.find((h) => h.id === event.target.value);
               setHelperId(event.target.value);
-              // Everyone starts with their own language.
-              setLanguage(chosen?.language ?? "");
+              // Everyone starts with their own language, unless one was picked for this request.
+              setLanguage(chosen ? (speaks ?? chosen.language) : "");
             }}
             required
           >

@@ -414,14 +414,20 @@ test("with a single helper the house looks like before", () => {
   expect([floor, roof, lights.cook, lights.maid, car]).toEqual(["set", "set", true, true, false]);
 });
 
-test("clicking through the page: call, a yes, and back to the list", async () => {
+/** The whole page, with a real clock, because its screens fade in and out. */
+function openPage(plans: Plan[]) {
   vi.useRealTimers();
   vi.stubGlobal("scrollTo", () => {});
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, addListener() {} }));
-  const world = backend(HOUSE);
+  const world = backend(plans);
   render(<App />);
   const press = async (name: string | RegExp) =>
     fireEvent.click(await screen.findByRole("button", { name }, { timeout: 4000 }));
+  return { world, press };
+}
+
+test("clicking through the page: call, a yes, and back to the list", async () => {
+  const { world, press } = openPage(HOUSE);
   await press(/Lakshmi 4 baje/);
   await press("Call Lakshmi");
   fireEvent.change(await screen.findByLabelText(/You are Lakshmi/, {}, { timeout: 4000 }), {
@@ -435,4 +441,23 @@ test("clicking through the page: call, a yes, and back to the list", async () =>
   await press("Back to the house");
   await screen.findByText(/8:15/);
   expect(world.placed).toEqual(["Lakshmi"]);
+}, 15_000);
+
+test("the picked language also counts for a helper we still have to ask about", async () => {
+  const { press } = openPage([planFor(SUNITA, { helper: null, questions: ["Who should I call?"] })]);
+  const choose = async () => {
+    await press("Make a plan");
+    const who = await screen.findByLabelText("Who", {}, { timeout: 4000 });
+    fireEvent.change(who, { target: { value: "h1" } });
+  };
+  await press("தமிழ்");
+  await choose();
+  screen.getByRole("button", { name: "Call Sunita in Tamil" });
+
+  // The next request starts without it.
+  await press("Start over");
+  const box = await screen.findByLabelText("Who should come, and when?", {}, { timeout: 4000 });
+  fireEvent.change(box, { target: { value: "6 baje bulao" } });
+  await choose();
+  screen.getByRole("button", { name: "Call Sunita in Marathi" });
 }, 15_000);

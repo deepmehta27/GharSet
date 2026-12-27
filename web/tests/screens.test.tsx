@@ -165,6 +165,16 @@ test("you can pick another language, and another helper starts with their own", 
   screen.getByRole("button", { name: "Call Rekha in Hindi" });
 });
 
+test("the language you picked stays when you still have to choose who to call", () => {
+  const approve = vi.fn();
+  const plan = { ...PLAN, helper: null, questions: ["Who should I call?"] };
+  const props = { plan, helpers: [SUNITA], busy: false, onApprove: approve, onStartAgain: nothing };
+  render(<CheckPlan {...props} speaks="Tamil" />);
+  fireEvent.change(screen.getByLabelText("Who"), { target: { value: "h1" } });
+  fireEvent.submit(screen.getByRole("button", { name: "Call Sunita in Tamil" }).closest("form")!);
+  expect(approve.mock.lastCall![0]).toMatchObject({ helper_id: "h1", language: "Tamil" });
+});
+
 test("we offer exactly the languages the backend can call in", () => {
   const backend = readFileSync("../backend/app/household.py", "utf8");
   const known = [...backend.matchAll(/^ {4}[A-Z]+ = "(\w+)"$/gm)].map((match) => match[1]);

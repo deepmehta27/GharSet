@@ -84,6 +84,7 @@ export function App() {
                 <CheckPlan
                   plan={plan}
                   helpers={flow.helpers}
+                  speaks={flow.speaks}
                   busy={busy}
                   onApprove={flow.approve}
                   onStartAgain={flow.startAgain}

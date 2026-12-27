@@ -15,6 +15,9 @@ const SAMPLES = [
 
 const MAX_TEXT = 400;
 
+/** Nothing in the box is their own, so it may be replaced. */
+const isExample = (text: string) => !text.trim() || Object.values(REQUESTS).includes(text);
+
 interface Props {
   helpers: Helper[];
   busy: boolean;
@@ -36,7 +39,7 @@ export function Ask({ helpers, busy, onAsk, onHeard }: Props) {
     spoken.current = heard;
     setText((now) => {
       const typed = now.trim();
-      return typed && typed !== before ? `${typed} ${heard}`.slice(0, MAX_TEXT) : heard;
+      return !isExample(now) && typed !== before ? `${typed} ${heard}`.slice(0, MAX_TEXT) : heard;
     });
   });
   const ask = (request: string, language?: Language) => {
@@ -46,8 +49,7 @@ export function Ask({ helpers, busy, onAsk, onHeard }: Props) {
   /** Also shows a request in that language, but never in place of their own words. */
   const pick = (language: Language) => {
     const next = speaks === language ? undefined : language;
-    const example = speaks && text === REQUESTS[speaks];
-    if (!text.trim() || example) setText(next ? REQUESTS[next] : "");
+    if (isExample(text)) setText(next ? REQUESTS[next] : "");
     setSpeaks(next);
   };
   return (
