@@ -115,6 +115,16 @@ class Task(BaseModel):
         """Indian time, without a timezone, like every time in this app."""
         return datetime.combine(self.day, self.arrive_at)
 
+    @computed_field
+    @property
+    def can_say_yes(self) -> bool:
+        """We ask "Is that OK?", and a yes books someone who already agreed. Only then the user may
+        also answer by voice. Calling someone always needs a tap."""
+        first = self.options[0].action if self.options else None
+        if first == Action.ACCEPT_OFFER:
+            return self.calls[-1].verdict.settled
+        return first == Action.ACCEPT_YES
+
     def _move(self, status: Status, headline: str, options: list[Option] | None = None) -> None:
         self.status, self.headline, self.options = status, headline, options or []
         self.version += 1
@@ -216,6 +226,12 @@ def next_backup(task: Task, helpers: list[Helper]) -> Helper | None:
         and h.id not in tried
     ]
     return min(left, key=lambda h: h.backup_order, default=None)
+
+
+def time_in_question(task: Task) -> time:
+    """The time that "Is that OK?" is about."""
+    offered = task.options[0].action == Action.ACCEPT_OFFER
+    return (offered and task.calls[-1].verdict.offered_time) or task.arrive_at
 
 
 def _next_step(task: Task, call: Call, helpers: list[Helper], now: datetime) -> None:

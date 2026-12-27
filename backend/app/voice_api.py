@@ -9,12 +9,13 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
 
+from app.answers import is_yes
 from app.demo import scripted_reply
 from app.household import DEMO_HELPERS, LISTENERS
 from app.limits import Limits, get_limits, limit_changes, read_short
 from app.listener import language_heard
 from app.sarvam import RUPEES_PER_MINUTE, Sarvam, get_sarvam
-from app.task import Call, TaskError, find_call
+from app.task import Call, TaskError, find_call, time_in_question
 from app.tasks_api import StoreDep
 from app.voice import CALLER, RESULT_VOICES, say, voice_of
 
@@ -65,6 +66,10 @@ async def speak_line(
     )
 
 
+class HeardAnswer(Heard):
+    yes: bool
+
+
 @router.post("/tasks/{task_id}/voice")
 async def speak_result(
     task_id: str, body: ResultRequest, store: StoreDep, sarvam: SarvamDep, limits: LimitsDep
@@ -75,6 +80,21 @@ async def speak_result(
         raise TaskError("There is no result to tell yet.")
     text, voice = task.says[body.language], RESULT_VOICES[body.language]
     return Response(await say(sarvam, limits, text, body.language, voice), media_type="audio/mpeg")
+
+
+@router.post("/tasks/{task_id}/listen")
+async def hear_answer(
+    task_id: str, request: Request, store: StoreDep, sarvam: SarvamDep, limits: LimitsDep
+) -> HeardAnswer:
+    """What the user says to "Is that OK?". This changes nothing. For a yes the app then presses the
+    button for them, with the version they were looking at, so all the rules for buttons count."""
+    task = await store.get(task_id)
+    if not task.can_say_yes:
+        raise TaskError("Please tap a button for this.")
+    audio, kind = await _recording(request)
+    await limits.spend_on_voice(LISTEN_SECONDS / 60 * RUPEES_PER_MINUTE)
+    said = _heard(await sarvam.hear(audio, kind)).text
+    return HeardAnswer(text=said, yes=is_yes(said, time_in_question(task)))
 
 
 @router.post("/tasks/{task_id}/calls/{call_id}/listen")
