@@ -13,6 +13,7 @@ import { Ask } from "./Ask";
 import { CheckPlan } from "./CheckPlan";
 import { House } from "./House";
 import { OnCall } from "./OnCall";
+import { RealCall } from "./RealCall";
 import { Result } from "./Result";
 import { Stage } from "./Stage";
 
@@ -28,6 +29,8 @@ export function App({ first = "English", picked = false }: Props) {
   const flow = useHouse(language.screen);
   const { task, plan, jobs, isHouse, callId, moment, saying, busy, error, helpers, board } = flow;
 
+  // One server has only made-up helpers or only real ones.
+  const real = task ? !task.simulated : helpers.some((helper) => helper.real);
   const booked = helpers.filter((helper) => helper.id in board).map((helper) => helper.role);
   // The list is new on every render, but the scene only changes with the state of the calls.
   const state = JSON.stringify(sceneFor(task, moment, jobs, booked));
@@ -74,7 +77,7 @@ export function App({ first = "English", picked = false }: Props) {
                   <path d={flow.quiet ? "M16 9.5l5 5M21 9.5l-5 5" : "M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"} />
                 </svg>
               </button>
-              {(task?.simulated ?? true) && <span className="tag">{t.demo}</span>}
+              <span className="tag">{real ? t.real : t.demo}</span>
             </div>
           </header>
           <div className="column">
@@ -130,7 +133,8 @@ export function App({ first = "English", picked = false }: Props) {
                     onBack={isHouse ? flow.back : undefined}
                   />
                 )}
-                {task && callId && (
+                {task && callId && real && <RealCall task={task} onStop={flow.stop} />}
+                {task && callId && !real && (
                   <OnCall
                     task={task}
                     moment={moment}

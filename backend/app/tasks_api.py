@@ -1,4 +1,5 @@
-"""The task endpoints: approve a plan, press a button, and play the helper in a simulated call."""
+"""The task endpoints: approve a plan, press a button, and play the helper in a simulated call or
+find out how a real one went."""
 
 import asyncio
 import logging
@@ -12,11 +13,11 @@ from fastapi import APIRouter, Depends
 from psycopg import Error
 from pydantic import BaseModel, Field, field_validator
 
-from app.config import Settings, get_settings
 from app.demo import saved_verdict, scripted_meaning_hi, scripted_reply
-from app.household import DEMO_HELPERS, DEMO_HOUSEHOLD, DEMO_OWNER, Helper, Language
+from app.household import DEMO_HOME, Helper, Home, Language
 from app.limits import Limits, get_limits, get_store, limit_changes
 from app.meanings import our_meaning
+from app.phone import NotPlaced, Phone, Unsure, get_home, get_phone
 from app.phrases import opening_line
 from app.plan import LONGEST_OCCASION, MOST_PEOPLE
 from app.results import results_of
@@ -35,13 +36,17 @@ from app.task import (
     offered_before,
 )
 from app.text import Text
-from app.verdict import Verdict, judge_reply
+from app.verdict import Outcome, Verdict, judge_reply
 from app.when import now_ist
 
 log = logging.getLogger("gharset.tasks")
 router = APIRouter(prefix="/api/tasks")
 
 StoreDep = Annotated[Store, Depends(get_store)]
+SarvamDep = Annotated[Sarvam, Depends(get_sarvam)]
+LimitsDep = Annotated[Limits, Depends(get_limits)]
+HomeDep = Annotated[Home, Depends(get_home)]
+PhoneDep = Annotated[Phone | None, Depends(get_phone)]
 Now = Annotated[datetime, Depends(now_ist)]
 
 # Normally a few seconds. After this we give up, so the user is never left waiting.
@@ -52,6 +57,9 @@ STILL_HERE_SECONDS = 5
 # The verdict doesn't wait longer than this for the English version.
 TRANSLATE_SECONDS = 3
 QUIET_LIMIT = timedelta(seconds=20)
+# A real call: it rings, they talk for 2 minutes at most, and Sarvam needs a moment to write it down.
+# After this we say that we don't know.
+REAL_CALL_LIMIT = timedelta(minutes=6)
 
 
 class TaskRequest(BaseModel):
@@ -91,21 +99,14 @@ class SimulatedCall(BaseModel):
 
 
 @router.post("", status_code=201, dependencies=[Depends(limit_changes)])
-async def create_task(
-    body: TaskRequest,
-    store: StoreDep,
-    settings: Annotated[Settings, Depends(get_settings)],
-    now: Now,
-) -> Task:
-    if not settings.demo_mode:
-        raise TaskError("Real calls are not connected yet. Only demo mode works.")
-    helper = next((h for h in DEMO_HELPERS if h.id == body.helper_id), None)
+async def create_task(body: TaskRequest, store: StoreDep, home: HomeDep, now: Now) -> Task:
+    helper = next((h for h in home.helpers if h.id == body.helper_id), None)
     if helper is None:
         raise TaskError("That helper is not in your list.")
     if body.language:
         helper = helper.model_copy(update={"language": body.language})
     details = body.model_dump(exclude={"id", "helper_id", "language"})
-    task = Task(id=body.id.hex, simulated=True, helper=helper, **details)
+    task = Task(id=body.id.hex, simulated=not helper.real, helper=helper, **details)
     return await store.add(new_task(task, now))
 
 
@@ -120,13 +121,17 @@ async def read_task(task_id: str, store: StoreDep, now: Now) -> Task:
 
 
 @router.post("/{task_id}/actions", dependencies=[Depends(limit_changes)])
-async def press_button(task_id: str, body: ActionRequest, store: StoreDep, now: Now) -> Task:
-    blocked = await store.not_to_call(DEMO_HOUSEHOLD)
+async def press_button(
+    task_id: str, body: ActionRequest, store: StoreDep, home: HomeDep, phone: PhoneDep, now: Now
+) -> Task:
+    blocked = await store.not_to_call(home.id)
     async with store.change(task_id) as task:
-        helpers = _helpers(task, blocked)
+        helpers = _helpers(task, home, blocked)
         call = act(task, body.action, body.version, helpers, now)
         task.says = results_of(task, helpers, now.date())
         if call:
+            if not call.simulated and phone is None:
+                raise TaskError("Real calls only work on the owner's computer.")
             helper, planned, today = call.helper, call.planned_for, now.date()
             # Only if they heard us before. A call nobody picked up starts from the beginning.
             again = any(
@@ -135,9 +140,68 @@ async def press_button(task_id: str, body: ActionRequest, store: StoreDep, now: 
                 if other is not call
             )
             for language, field in [(helper.language, "question"), ("English", "question_en")]:
-                line = opening_line(language, helper.name, DEMO_OWNER, planned, today, again)
+                owner = _home(task, home).owner
+                line = opening_line(language, helper.name, owner, planned, today, again)
                 setattr(call, field, line)
+    # Only now, when the call is saved. So a second tap can never ring a second time.
+    if call and not call.simulated:
+        return await _ring(store, phone, home, task_id, call, now)
     return task
+
+
+async def _ring(
+    store: Store, phone: Phone, home: Home, task_id: str, call: Call, now: datetime
+) -> Task:
+    try:
+        attempt_id = await phone.ring(call)
+    except NotPlaced:
+        return await record_result(store, home, task_id, call, CallResult.FAILED, None, now)
+    except Unsure:
+        return await record_result(store, home, task_id, call, CallResult.UNKNOWN, None, now)
+    async with store.change(task_id) as task:
+        find_call(task, call.id).attempt_id = attempt_id
+    return task
+
+
+@router.post("/{task_id}/calls/{call_id}/result", dependencies=[Depends(limit_changes)])
+async def how_it_went(
+    task_id: str,
+    call_id: str,
+    store: StoreDep,
+    sarvam: SarvamDep,
+    limits: LimitsDep,
+    home: HomeDep,
+    phone: PhoneDep,
+    now: Now,
+) -> Task:
+    """The web app asks this every few seconds during a real call, until it is over."""
+    task = await store.get(task_id)
+    call = find_call(task, call_id)
+    if call.simulated or phone is None:
+        raise TaskError("This is a simulated call." if call.simulated else "I can't ask from here.")
+    if call.ended_at or is_judging(call, now):
+        return task
+    ended = await phone.ended(call, now) if call.attempt_id else None
+    if ended is None:
+        if now - call.started_at < REAL_CALL_LIMIT:
+            return task
+        return await record_result(store, home, task_id, call, CallResult.UNKNOWN, None, now)
+    if ended.result != CallResult.CONNECTED:
+        return await record_result(store, home, task_id, call, ended.result, None, now)
+    if not ended.reply:
+        # They picked up and said nothing. That is not a no, and surely not a yes.
+        reason = "They picked up, but I didn't hear an answer."
+        silent = Verdict(outcome=Outcome.UNCLEAR, reason=reason, checks=[], probabilities={})
+        return await record_result(store, home, task_id, call, ended.result, silent, now)
+
+    async with store.change(task_id) as task:
+        call = find_call(task, call_id)
+        # Another tab asked at the same moment. Don't pay twice.
+        if call.ended_at or is_judging(call, now):
+            return task
+        said_before = offered_before(task, call)
+        call.reply, call.replied_at = ended.reply, now
+    return await judge_call(store, sarvam, limits, home, task_id, call, True, said_before, now)
 
 
 @router.post("/{task_id}/calls/{call_id}/simulate", dependencies=[Depends(limit_changes)])
@@ -146,8 +210,9 @@ async def simulate_call(
     call_id: str,
     body: SimulatedCall,
     store: StoreDep,
-    sarvam: Annotated[Sarvam, Depends(get_sarvam)],
-    limits: Annotated[Limits, Depends(get_limits)],
+    sarvam: SarvamDep,
+    limits: LimitsDep,
+    home: HomeDep,
     now: Now,
 ) -> Task:
     async with store.change(task_id) as task:
@@ -166,19 +231,35 @@ async def simulate_call(
                 call.reply_hi = scripted_meaning_hi(call.helper, call.planned_for)
 
     if body.result != CallResult.CONNECTED:
-        return await record_result(store, task_id, call, body.result, None, now)
+        return await record_result(store, home, task_id, call, body.result, None, now)
+    theirs = body.reply is not None
+    return await judge_call(store, sarvam, limits, home, task_id, call, theirs, said_before, now)
 
-    if body.reply:
-        call.reply_en = our_meaning(body.reply)
-        call.reply_hi = our_meaning(body.reply, "hi")
+
+async def judge_call(
+    store: Store,
+    sarvam: Sarvam,
+    limits: Limits,
+    home: Home,
+    task_id: str,
+    call: Call,
+    theirs: bool,
+    said_before: bool,
+    now: datetime,
+) -> Task:
+    """Is `call.reply` a real yes? `theirs` means that somebody said or typed it, so it isn't one of
+    our scripted lines, which come with a meaning and a saved answer."""
+    if theirs:
+        call.reply_en = our_meaning(call.reply)
+        call.reply_hi = our_meaning(call.reply, "hi")
     verdict = meaning = meaning_hi = None
     try:
         await limits.one_live_request()
-        async with still_here(store, task_id, call_id):
-            if body.reply and not call.reply_en:
-                meaning = asyncio.create_task(in_english(sarvam, limits, body.reply))
-            if body.reply and not call.reply_hi:
-                meaning_hi = asyncio.create_task(in_hindi(sarvam, limits, body.reply))
+        async with still_here(store, task_id, call.id):
+            if theirs and not call.reply_en:
+                meaning = asyncio.create_task(in_english(sarvam, limits, call.reply))
+            if theirs and not call.reply_hi:
+                meaning_hi = asyncio.create_task(in_hindi(sarvam, limits, call.reply))
             verdict = await judge_in_time(sarvam, call, now.date(), said_before)
             if meaning:
                 call.reply_en = await meaning
@@ -186,9 +267,9 @@ async def simulate_call(
             if meaning_hi:
                 call.reply_hi = await meaning_hi
                 # Unchanged means they spoke Hindi, so nothing was translated.
-                call.translated_hi = call.reply_hi not in (None, body.reply)
+                call.translated_hi = call.reply_hi not in (None, call.reply)
     except SarvamError:
-        if body.reply is not None:
+        if theirs:
             raise
         verdict = saved_verdict(call.helper, call.planned_for, now.date())
     finally:
@@ -196,8 +277,8 @@ async def simulate_call(
             if task:
                 task.cancel()
         if verdict is None:
-            await give_reply_back(store, task_id, call_id)
-    return await record_result(store, task_id, call, CallResult.CONNECTED, verdict, now)
+            await give_reply_back(store, task_id, call.id)
+    return await record_result(store, home, task_id, call, CallResult.CONNECTED, verdict, now)
 
 
 def is_judging(call: Call, now: datetime) -> bool:
@@ -270,6 +351,7 @@ async def give_reply_back(store: Store, task_id: str, call_id: str) -> None:
 
 async def record_result(
     store: Store,
+    home: Home,
     task_id: str,
     call: Call,
     result: CallResult,
@@ -280,10 +362,10 @@ async def record_result(
     # In the demo everyone shares the same made-up helpers, so there it only counts for the task.
     if verdict and verdict.asked_not_to_call and not call.simulated:
         await store.stop_calling(call.helper)
-    blocked = await store.not_to_call(DEMO_HOUSEHOLD)
+    blocked = await store.not_to_call(home.id)
     # The user may have pressed stop in the meantime, so this reads the task again.
     async with store.change(task_id) as task:
-        helpers = _helpers(task, blocked)
+        helpers = _helpers(task, home, blocked)
         finish_call(task, call.id, result, verdict, helpers, now)
         task.says = results_of(task, helpers, now.date())
         kept = find_call(task, call.id)
@@ -294,10 +376,18 @@ async def record_result(
     return task
 
 
-def _helpers(task: Task, blocked: set[str]) -> list[Helper]:
+def _home(task: Task, home: Home) -> Home:
+    """A simulated task stays with the made-up helpers, whatever this server does now."""
+    return DEMO_HOME if task.simulated else home
+
+
+def _helpers(task: Task, home: Home, blocked: set[str]) -> list[Helper]:
     # The user can change the language for one plan. A second call has to be in that one too.
     language = {"language": task.helper.language}
-    helpers = [h.model_copy(update=language) if h.id == task.helper.id else h for h in DEMO_HELPERS]
+    helpers = [
+        h.model_copy(update=language) if h.id == task.helper.id else h
+        for h in _home(task, home).helpers
+    ]
     if task.simulated:
         return helpers
     return [

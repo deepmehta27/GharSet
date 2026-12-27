@@ -128,6 +128,13 @@ export const MESSAGES: Record<string, string> = {
   "Stop here": "यहीं रुकें",
   "Not now": "अभी नहीं",
   "Stopped. No one is booked.": "रोक दिया। किसी का आना पक्का नहीं है।",
+  "Stopped, but I can't hang up a real call. Please tell {name} yourself.":
+    "रोक दिया, पर असली फोन मैं नहीं काट सकती। {name} को आप ही बता दीजिए।",
+  "I don't know how the call to {name} went. Please ask them.":
+    "पता नहीं चला कि {name} से क्या बात हुई। उनसे पूछ लीजिए।",
+  "I don't know how the call to {name} went. Please ask them. There is no one else to call.":
+    "पता नहीं चला कि {name} से क्या बात हुई। उनसे पूछ लीजिए। और किसी को फोन नहीं कर सकती।",
+  "Real calls only work on the owner's computer.": "असली फोन सिर्फ मालिक के कंप्यूटर से लगता है।",
   "Stopped, but {name} said yes. Please tell them.": "रोक दिया, पर {name} ने हां कह दिया है। उन्हें बता दीजिए।",
   "Call {name} in {language}?": "{name} को {language} में फोन करूं?",
   "Calling {name} in {language}.": "{name} को {language} में फोन लग रहा है।",

@@ -12,9 +12,10 @@ from pydantic import BaseModel
 
 from app.answers import is_yes
 from app.demo import scripted_reply
-from app.household import DEMO_HELPERS, LISTENERS
+from app.household import LISTENERS, Home
 from app.limits import Limits, get_limits, limit_changes, read_short
 from app.listener import language_heard
+from app.phone import get_home
 from app.sarvam import RUPEES_PER_MINUTE, Sarvam, get_sarvam
 from app.task import Call, TaskError, find_call, time_in_question
 from app.tasks_api import StoreDep
@@ -121,11 +122,16 @@ async def hear_reply(
 
 
 @router.post("/listen")
-async def hear_request(request: Request, sarvam: SarvamDep, limits: LimitsDep) -> HeardRequest:
+async def hear_request(
+    request: Request,
+    sarvam: SarvamDep,
+    limits: LimitsDep,
+    home: Annotated[Home, Depends(get_home)],
+) -> HeardRequest:
     """Who should come, and when. The user sees the text before anything happens with it."""
     audio, kind = await _recording(request)
     await limits.spend_on_voice(LISTEN_SECONDS / 60 * RUPEES_PER_MINUTE)
-    text, code = await sarvam.take_dictation(audio, kind, [h.name for h in DEMO_HELPERS])
+    text, code = await sarvam.take_dictation(audio, kind, [h.name for h in home.helpers])
     return HeardRequest(text=_heard(text).text, language=language_heard(code))
 
 

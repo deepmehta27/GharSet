@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { Ask } from "@/components/Ask";
 import { CheckPlan } from "@/components/CheckPlan";
 import { OnCall } from "@/components/OnCall";
+import { RealCall } from "@/components/RealCall";
 import { Result } from "@/components/Result";
 import { sceneFor } from "@/lib/scene";
 import type { Plan } from "@/lib/api";
@@ -63,7 +64,8 @@ test("only a simulated call is called simulated", () => {
   const props = { moment: "ringing", yourTurn: false, saying: null, busy: false, onAnswer: nothing, onStop: nothing } as const;
   const { rerender } = render(<OnCall task={calling()} {...props} />);
   expect(screen.getByText("Simulated call")).toBeTruthy();
-  rerender(<OnCall task={calling({ simulated: false })} {...props} />);
+  rerender(<RealCall task={calling({ simulated: false })} onStop={nothing} />);
+  expect(screen.getByText("Real phone call. In Marathi")).toBeTruthy();
   expect(screen.queryByText("Simulated call")).toBeNull();
 });
 

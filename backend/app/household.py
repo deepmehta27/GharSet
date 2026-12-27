@@ -1,5 +1,6 @@
 """The demo home. Every name here is made up."""
 
+from dataclasses import dataclass
 from enum import StrEnum
 
 from pydantic import BaseModel
@@ -35,6 +36,16 @@ class Helper(BaseModel):
     backup_order: int
     # No one is ever called without this.
     agreed_to_calls: bool = False
+    # A real person, whose phone really rings.
+    real: bool = False
+
+
+@dataclass(frozen=True)
+class Home:
+    id: str
+    # Who we say we are calling for.
+    owner: str
+    helpers: list[Helper]
 
 
 # Some languages say "I will come" differently for a man.
@@ -50,6 +61,7 @@ DEMO_HELPERS = [
         "h4": {"name": "Ramesh", "role": "driver", "language": "Hindi", "backup_order": 1},
     }.items()
 ]
+DEMO_HOME = Home(id=DEMO_HOUSEHOLD, owner=DEMO_OWNER, helpers=DEMO_HELPERS)
 
 
 # The names in Devanagari, because requests come in both scripts.
@@ -57,7 +69,7 @@ IN_DEVANAGARI = {"h1": "सुनीता", "h2": "रेखा", "h3": "लक
 
 
 def is_named(helper: Helper, text: str) -> bool:
-    return helper.name.lower() in text.lower() or IN_DEVANAGARI[helper.id] in text
+    return helper.name.lower() in text.lower() or IN_DEVANAGARI.get(helper.id, helper.name) in text
 
 
 def find_helper(helpers: list[Helper], name: str | None, role: str | None) -> Helper | None:

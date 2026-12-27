@@ -11,9 +11,10 @@ from pydantic import BaseModel, Field, NaiveDatetime
 
 from app.config import Settings, get_settings
 from app.demo import saved_plans
-from app.household import DEMO_HELPERS, Helper
+from app.household import Helper, Home
 from app.limits import LimitReached, Limits, get_limits
 from app.listener import language_of
+from app.phone import get_home
 from app.photo import router as photo_router
 from app.plan import Plans, make_plans
 from app.sarvam import Sarvam, SarvamError, get_sarvam
@@ -31,6 +32,7 @@ log = logging.getLogger("gharset")
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
+    settings.check_real_calls()
     settings.check_public_site()
     async with open_store(settings.database_url.get_secret_value()) as store:
         app.state.store = store
@@ -45,6 +47,7 @@ app.include_router(photo_router)
 SarvamDep = Annotated[Sarvam, Depends(get_sarvam)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 LimitsDep = Annotated[Limits, Depends(get_limits)]
+HomeDep = Annotated[Home, Depends(get_home)]
 # Short limits: these requests cost credits.
 ShortText = Annotated[Text, Field(min_length=1, max_length=400)]
 
@@ -109,11 +112,11 @@ def health(settings: SettingsDep) -> dict[str, object]:
 
 @app.post("/api/plans")
 async def create_plans(
-    body: PlanRequest, sarvam: SarvamDep, settings: SettingsDep, limits: LimitsDep
+    body: PlanRequest, sarvam: SarvamDep, settings: SettingsDep, limits: LimitsDep, home: HomeDep
 ) -> Plans:
     try:
         await limits.one_live_request()
-        plans = await make_plans(sarvam, body.text, DEMO_HELPERS, now_ist())
+        plans = await make_plans(sarvam, body.text, home.helpers, now_ist())
     except SarvamError:
         plans = saved_plans(body.text, now_ist()) if settings.demo_mode else None
         if plans is None:
@@ -123,8 +126,8 @@ async def create_plans(
 
 
 @app.get("/api/helpers")
-def list_helpers() -> list[Helper]:
-    return DEMO_HELPERS
+def list_helpers(home: HomeDep) -> list[Helper]:
+    return home.helpers
 
 
 @app.post("/api/verdict")

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import {
   type Action,
+  askHowItWent,
   type Call,
   createTask,
   getHelpers,
@@ -31,6 +32,8 @@ const WAKING_TRIES = 10;
 // Longer than the backend ever judges (JUDGE_SECONDS there). If the backend stopped halfway, it
 // gives the reply back much sooner and we stop looking.
 const LOOKS = 40;
+/** How often we ask if a real call is over. */
+const ASK_AGAIN_MS = 5000;
 
 export const canStop = (task: Task) => task.options.some((option) => option.action === "stop");
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -119,7 +122,7 @@ export function useFlow() {
   useEffect(() => {
     const now = shown.current;
     const call = now?.calls.find((item) => item.id === callId);
-    if (!now || !call) return;
+    if (!now || !call?.simulated) return;
     let over = false;
     setMoment("ringing");
     const voice = speak(now, call, "question");
@@ -135,6 +138,35 @@ export function useFlow() {
       over = true;
       sound.hush();
     };
+  }, [callId]);
+
+  // In a real call the phone does the talking. We only ask how it went, until it is over.
+  useEffect(() => {
+    const now = shown.current;
+    const call = now?.calls.find((item) => item.id === callId);
+    if (!now || !call || call.simulated) return;
+    let over = false;
+    setMoment("talking");
+    void (async () => {
+      let complained = false;
+      while (true) {
+        await wait(ASK_AGAIN_MS);
+        if (over) return;
+        try {
+          const next = await askHowItWent(now, call);
+          if (over) return;
+          if (complained) setError("");
+          complained = false;
+          show(next);
+        } catch (problem) {
+          // The call goes on without us, so a lost answer is nothing to worry about.
+          if (over || !(problem as Problem).status) continue;
+          complained = true;
+          setError((problem as Error).message);
+        }
+      }
+    })();
+    return () => void (over = true);
   }, [callId]);
 
   /**
@@ -186,7 +218,9 @@ export function useFlow() {
   async function abandon(old: Task) {
     if (!canStop(old)) return;
     try {
-      await stopTask(old);
+      const stopped = await stopTask(old);
+      // The phone still rings, and the user has to know.
+      if (!old.simulated && old.status === "calling") setNote(stopped.headline);
     } catch (problem) {
       if (!isMissing(problem)) setNote(notStopped(old.helper.name));
     }

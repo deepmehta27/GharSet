@@ -3,6 +3,7 @@ import os
 
 # These win over backend/.env, so a test can never use your real key or your real database.
 os.environ.update(SARVAM_API_KEY="", DATABASE_URL="", DATABASE_OWNER_URL="", DEMO_MODE="true")
+os.environ.update(VOICE_AGENTS_KEY="", HELPER_PHONE="")
 
 import socket
 from types import SimpleNamespace

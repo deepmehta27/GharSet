@@ -55,12 +55,15 @@ class CallResult(StrEnum):
     NO_ANSWER = "no_answer"
     BUSY = "busy"
     FAILED = "failed"
+    # Only for a real call. It may have rung, but we never heard how it went.
+    UNKNOWN = "unknown"
 
 
 NOT_REACHED = {
     CallResult.NO_ANSWER: "{name} didn't pick up.",
     CallResult.BUSY: "{name}'s phone was busy.",
     CallResult.FAILED: "The call to {name} didn't go through.",
+    CallResult.UNKNOWN: "I don't know how the call to {name} went. Please ask them.",
 }
 
 
@@ -79,6 +82,8 @@ class Call(BaseModel):
     planned_for: datetime
     started_at: datetime
     ended_at: datetime | None = None
+    # Sarvam's name for a real call, to ask how it went.
+    attempt_id: str | None = None
     question: str = ""
     question_en: str = ""
     reply: str | None = None
@@ -158,7 +163,11 @@ def act(
         raise TaskError("That is not possible right now.")
 
     if action == Action.STOP:
-        task._move(Status.CANCELLED, "Stopped. No one is booked.")
+        headline = "Stopped. No one is booked."
+        if task.status == Status.CALLING and not task.simulated:
+            name = task.helper.name
+            headline = f"Stopped, but I can't hang up a real call. Please tell {name} yourself."
+        task._move(Status.CANCELLED, headline)
         return None
     if action == Action.ACCEPT_OFFER:
         verdict = task.calls[-1].verdict

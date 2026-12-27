@@ -41,12 +41,12 @@ function Spoken({ text }: { text: string }) {
   );
 }
 
+/** A simulated call, in which the user plays the helper. For a real one there is RealCall. */
 export function OnCall({ task, moment, yourTurn, saying, busy, onAnswer, onStop }: Props) {
   const t = useTalk();
   const [reply, setReply] = useState("");
   const call = task.calls[task.calls.length - 1];
   const { name, language } = call.helper;
-  const kind = call.simulated ? t.call.simulated : t.call.real;
   // Like on the phone: what you said is said. The next screen shows what we heard.
   const mic = useMic(
     (recording) => hearReply(task, call, recording),
@@ -83,7 +83,7 @@ export function OnCall({ task, moment, yourTurn, saying, busy, onAnswer, onStop 
     return (
       <div className="caller" aria-live="polite">
         <Face helper={call.helper} big live />
-        <p className="eyebrow">{kind}</p>
+        <p className="eyebrow">{t.call.simulated}</p>
         <h1>{t.call.calling(name)}</h1>
         <p className="lead">{t.call.language(language)}</p>
         <button type="button" className="quiet" onClick={stop}>
@@ -130,7 +130,7 @@ export function OnCall({ task, moment, yourTurn, saying, busy, onAnswer, onStop 
 
   return (
     <>
-      <p className="eyebrow">{t.call.with(kind, name)}</p>
+      <p className="eyebrow">{t.call.with(t.call.simulated, name)}</p>
       <Spoken text={call.question} />
       <p className="lead">{t.call.meaning(call.question_en, call.planned_for)}</p>
       <form

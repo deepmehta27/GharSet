@@ -6,6 +6,8 @@ export interface Helper {
   role: string;
   language: string;
   backup_order: number;
+  /** A real person, whose phone really rings. */
+  real?: boolean;
 }
 
 export interface Plan {
@@ -53,7 +55,8 @@ export interface Call {
   /** The same in Hindi. Not there on calls made before we added it. */
   reply_hi?: string | null;
   translated_hi?: boolean;
-  result: "connected" | "no_answer" | "busy" | "failed" | null;
+  /** "unknown" is only for a real call that we never heard back about. */
+  result: "connected" | "no_answer" | "busy" | "failed" | "unknown" | null;
   verdict: Verdict | null;
 }
 
@@ -124,6 +127,9 @@ const MOMENT_MS = 1000;
  */
 const QUICK_MS = 15_000;
 const TOO_SLOW = "GharSet is taking too long. Please try again.";
+
+/** The first question after a real call also judges what they said, and that can take a minute. */
+const REAL_ANSWER_MS = 100_000;
 
 async function send(
   path: string,
@@ -210,6 +216,10 @@ export const pressButton = (task: Task, action: Action) =>
 /** Without a reply, the helper says their scripted line. */
 export const playHelper = (task: Task, call: Call, answer: { reply?: string; result?: string }) =>
   request<Task>(`${callPath(task, call)}/simulate`, answer);
+
+/** Is this real call over, and what did they say? Asking doesn't change the call. */
+export const askHowItWent = (task: Task, call: Call) =>
+  request<Task>(`${callPath(task, call)}/result`, {}, false, AbortSignal.timeout(REAL_ANSWER_MS));
 
 const callPath = (task: Task, call: Call) => `/tasks/${task.id}/calls/${call.id}`;
 
