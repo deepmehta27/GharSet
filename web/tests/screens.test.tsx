@@ -8,7 +8,7 @@ import { CheckPlan } from "@/components/CheckPlan";
 import { OnCall } from "@/components/OnCall";
 import { Result } from "@/components/Result";
 import { sceneFor } from "@/lib/scene";
-import { LANGUAGES, sampleReplies } from "@/lib/words";
+import { LANGUAGES, OWN_NAMES, REQUESTS, sampleReplies } from "@/lib/words";
 
 import { call, calling, PLAN, SUNITA, task, verdict } from "./fakes";
 
@@ -78,7 +78,57 @@ test("Enter sends the request, but not while picking a suggested word", () => {
   expect(ask).not.toHaveBeenCalled();
 
   fireEvent.keyDown(box, { key: "Enter" });
-  expect(ask).toHaveBeenCalledWith("सुनीता को बुलाओ");
+  expect(ask).toHaveBeenCalledWith("सुनीता को बुलाओ", undefined);
+});
+
+test("every language has a button, with a request in that language", () => {
+  const ask = vi.fn();
+  render(<Ask helpers={[SUNITA]} busy={false} onAsk={ask} onHeard={nothing} />);
+  const box = screen.getByLabelText<HTMLTextAreaElement>("Who should come, and when?");
+  expect(new Set(Object.values(REQUESTS)).size).toBe(10);
+  for (const name of LANGUAGES) {
+    fireEvent.click(screen.getByRole("button", { name: OWN_NAMES[name] }));
+    expect(box.value).toBe(REQUESTS[name]);
+    expect(screen.getByRole("listitem").textContent).toContain(name);
+    fireEvent.click(screen.getByRole("button", { name: "Make a plan" }));
+    expect(ask).toHaveBeenLastCalledWith(REQUESTS[name], name);
+  }
+  // Tapping it again takes both away.
+  fireEvent.click(screen.getByRole("button", { name: OWN_NAMES.Odia }));
+  expect(box.value).toBe("");
+  expect(screen.getByRole("listitem").textContent).toContain("Marathi");
+});
+
+test("picking a language never replaces your own words", () => {
+  const ask = vi.fn();
+  render(<Ask helpers={[SUNITA]} busy={false} onAsk={ask} onHeard={nothing} />);
+  const box = screen.getByLabelText<HTMLTextAreaElement>("Who should come, and when?");
+  fireEvent.change(box, { target: { value: "Sunita ko bulao" } });
+  fireEvent.click(screen.getByRole("button", { name: OWN_NAMES.Tamil }));
+  expect(box.value).toBe("Sunita ko bulao");
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(ask).toHaveBeenLastCalledWith("Sunita ko bulao", "Tamil");
+  fireEvent.click(screen.getByRole("button", { name: OWN_NAMES.Tamil }));
+  expect(box.value).toBe("Sunita ko bulao");
+});
+
+test("while we start a call, the button says so", () => {
+  const props = { plan: PLAN, helpers: [SUNITA], onApprove: nothing, onStartAgain: nothing };
+  const { unmount } = render(<CheckPlan {...props} busy />);
+  screen.getByRole("button", { name: "Calling Sunita in Marathi", busy: true });
+  unmount();
+  const options = [
+    { action: "call_backup" as const, label: "Call Rekha" },
+    { action: "stop" as const, label: "Stop here" },
+  ];
+  const { rerender } = render(<Result {...results} task={task({ options })} />);
+  fireEvent.click(screen.getByRole("button", { name: "Call Rekha" }));
+  rerender(<Result {...results} busy task={task({ options })} />);
+  screen.getByRole("button", { name: "Calling Rekha", busy: true });
+  screen.getByRole("button", { name: "Stop here", busy: false });
+  // It didn't work, so they can try again.
+  rerender(<Result {...results} task={task({ options })} />);
+  screen.getByRole("button", { name: "Call Rekha", busy: false });
 });
 
 test("a very long occasion from the model doesn't block approval", () => {
@@ -113,6 +163,16 @@ test("you can pick another language, and another helper starts with their own", 
   fireEvent.change(screen.getByLabelText("Who"), { target: { value: "h2" } });
   expect(speaks.value).toBe("Hindi");
   screen.getByRole("button", { name: "Call Rekha in Hindi" });
+});
+
+test("the language you picked stays when you still have to choose who to call", () => {
+  const approve = vi.fn();
+  const plan = { ...PLAN, helper: null, questions: ["Who should I call?"] };
+  const props = { plan, helpers: [SUNITA], busy: false, onApprove: approve, onStartAgain: nothing };
+  render(<CheckPlan {...props} speaks="Tamil" />);
+  fireEvent.change(screen.getByLabelText("Who"), { target: { value: "h1" } });
+  fireEvent.submit(screen.getByRole("button", { name: "Call Sunita in Tamil" }).closest("form")!);
+  expect(approve.mock.lastCall![0]).toMatchObject({ helper_id: "h1", language: "Tamil" });
 });
 
 test("we offer exactly the languages the backend can call in", () => {

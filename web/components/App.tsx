@@ -74,6 +74,7 @@ export function App() {
                   jobs={jobs}
                   notes={flow.notes}
                   busy={busy}
+                  calling={flow.calling}
                   onCall={flow.call}
                   onOpen={flow.show}
                   onStartAgain={flow.startAgain}
@@ -83,6 +84,7 @@ export function App() {
                 <CheckPlan
                   plan={plan}
                   helpers={flow.helpers}
+                  speaks={flow.speaks}
                   busy={busy}
                   onApprove={flow.approve}
                   onStartAgain={flow.startAgain}

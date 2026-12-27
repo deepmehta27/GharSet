@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 
 import { type Helper, hearRequest } from "@/lib/api";
 import { useMic } from "@/lib/useMic";
-import { LANGUAGES } from "@/lib/words";
+import { type Language, LANGUAGES, OWN_NAMES, REQUESTS } from "@/lib/words";
 
 import { Mic, MicNote } from "./Mic";
 
@@ -15,16 +15,21 @@ const SAMPLES = [
 
 const MAX_TEXT = 400;
 
+/** Nothing in the box is their own, so it may be replaced. */
+const isExample = (text: string) => !text.trim() || Object.values(REQUESTS).includes(text);
+
 interface Props {
   helpers: Helper[];
   busy: boolean;
-  onAsk: (text: string) => void;
+  /** With a language, the helper is called in that one. */
+  onAsk: (text: string, speaks?: Language) => void;
   /** The language they spoke, or null if we can't tell or can't speak it. */
   onHeard: (language: string | null) => void;
 }
 
 export function Ask({ helpers, busy, onAsk, onHeard }: Props) {
   const [text, setText] = useState("");
+  const [speaks, setSpeaks] = useState<Language>();
   const spoken = useRef("");
   // They see what we heard before anything happens with it. Speaking again replaces what they
   // said before, but never what they typed.
@@ -34,12 +39,18 @@ export function Ask({ helpers, busy, onAsk, onHeard }: Props) {
     spoken.current = heard;
     setText((now) => {
       const typed = now.trim();
-      return typed && typed !== before ? `${typed} ${heard}`.slice(0, MAX_TEXT) : heard;
+      return !isExample(now) && typed !== before ? `${typed} ${heard}`.slice(0, MAX_TEXT) : heard;
     });
   });
-  const ask = (request: string) => {
+  const ask = (request: string, language?: Language) => {
     mic.cancel();
-    onAsk(request);
+    onAsk(request, language);
+  };
+  /** Also shows a request in that language, but never in place of their own words. */
+  const pick = (language: Language) => {
+    const next = speaks === language ? undefined : language;
+    if (isExample(text)) setText(next ? REQUESTS[next] : "");
+    setSpeaks(next);
   };
   return (
     <>
@@ -56,15 +67,32 @@ export function Ask({ helpers, busy, onAsk, onHeard }: Props) {
         className="card ask"
         onSubmit={(event) => {
           event.preventDefault();
-          if (text.trim()) ask(text.trim());
+          if (text.trim()) ask(text.trim(), speaks);
         }}
       >
+        <p id="speaks" className="speaks">
+          Your helper speaks
+        </p>
+        <div className="chips languages" role="group" aria-labelledby="speaks">
+          {LANGUAGES.map((name) => (
+            <button
+              key={name}
+              type="button"
+              title={name}
+              aria-pressed={speaks === name}
+              disabled={busy}
+              onClick={() => pick(name)}
+            >
+              {OWN_NAMES[name]}
+            </button>
+          ))}
+        </div>
         <label htmlFor="request">Who should come, and when?</label>
         <textarea
           id="request"
           rows={2}
           maxLength={MAX_TEXT}
-          placeholder="Hindi, Marathi, English or a mix"
+          placeholder="In your language, English or a mix"
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
@@ -87,7 +115,12 @@ export function Ask({ helpers, busy, onAsk, onHeard }: Props) {
       <div className="samples">
         <p>Or try one of these</p>
         {SAMPLES.map((sample) => (
-          <button key={sample} type="button" disabled={busy} onClick={() => ask(sample)}>
+          <button
+            key={sample}
+            type="button"
+            disabled={busy}
+            onClick={() => ask(sample, speaks)}
+          >
             {sample}
           </button>
         ))}
@@ -96,7 +129,8 @@ export function Ask({ helpers, busy, onAsk, onHeard }: Props) {
         <ul className="helpers" aria-label="Helpers in this demo home">
           {helpers.map((helper) => (
             <li key={helper.id}>
-              <b>{helper.name}</b> {helper.role}, {helper.language}
+              <b>{helper.name}</b> {helper.role},{" "}
+              {helper.backup_order > 1 ? helper.language : (speaks ?? helper.language)}
               {helper.backup_order > 1 && ", backup"}
             </li>
           ))}

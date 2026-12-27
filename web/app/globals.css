@@ -45,6 +45,18 @@ button:disabled {
   opacity: 0.55;
 }
 
+/* This one is not off, it is working. */
+button[aria-busy="true"]:disabled {
+  opacity: 1;
+  animation: working 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes working {
+  to {
+    opacity: 0.6;
+  }
+}
+
 :focus-visible {
   outline: 3px solid #e08a3c;
   outline-offset: 2px;
@@ -366,6 +378,27 @@ h2 {
   gap: 12px;
 }
 
+/* Grows with a long request, where the browser can do that. */
+.ask textarea {
+  min-height: 74px;
+  field-sizing: content;
+}
+
+.ask .speaks {
+  margin: 0 0 -6px;
+  font-weight: 600;
+}
+
+.ask .languages {
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.ask .languages button {
+  min-height: 40px;
+  padding: 8px 12px 5px;
+}
+
 .samples {
   display: grid;
   justify-items: start;
@@ -578,6 +611,12 @@ h2 {
 
 .chips button:not(:disabled):hover {
   border-color: var(--green);
+}
+
+.chips [aria-pressed="true"] {
+  border-color: var(--green);
+  font-weight: 600;
+  background: var(--green-soft);
 }
 
 /* Result */

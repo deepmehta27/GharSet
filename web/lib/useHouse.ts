@@ -72,21 +72,30 @@ export function useHouse() {
   const [saved, setJobs] = useState<Job[]>([]);
   const [notes, setNotes] = useState<string[]>([]);
   const [open, setOpen] = useState<number | null>(null);
+  // The language that was picked for this request. Also for a helper we still have to ask about.
+  const [speaks, setSpeaks] = useState<string>();
 
   // The open helper's calls are in the flow. We write them down when we go back to the list.
   const jobs = saved.map((job, index) =>
     index === open && flow.task ? { ...job, task: flow.task } : job,
   );
   const isHouse = jobs.length > 1;
+  // Who is about to be called, straight from the list, until we hear back.
+  const calling = flow.busy && !flow.task && !flow.plan ? open : null;
 
-  const ask = (text: string) =>
+  /** Without `picked`, every helper is called in the language from their own details. */
+  const ask = (text: string, picked?: string) =>
     flow.ask(text, (plans) => {
-      const only = plans.jobs.length === 1;
-      setJobs(plans.jobs.map((plan) => ({ plan, task: null })));
+      const asked = plans.jobs.map((plan) =>
+        picked && plan.helper ? { ...plan, helper: { ...plan.helper, language: picked } } : plan,
+      );
+      setSpeaks(picked);
+      const only = asked.length === 1;
+      setJobs(asked.map((plan) => ({ plan, task: null })));
       setNotes(plans.notes);
       listener.typed(plans.language);
       setOpen(only ? 0 : null);
-      const [first] = plans.jobs;
+      const [first] = asked;
       if (only) flow.open({ ...first, assumptions: [...first.assumptions, ...plans.notes] });
     });
 
@@ -142,5 +151,5 @@ export function useHouse() {
     setOpen(null);
   }
 
-  return { ...flow, listener, jobs, notes, isHouse, ask, show, call, approve, back, startAgain };
+  return { ...flow, listener, jobs, notes, isHouse, calling, speaks, ask, show, call, approve, back, startAgain };
 }

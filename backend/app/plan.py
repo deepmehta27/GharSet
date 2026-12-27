@@ -251,7 +251,10 @@ def _occasion(occasion: str | None, people: int | None) -> str | None:
 
 async def make_plans(sarvam: Sarvam, text: str, helpers: list[Helper], now: datetime) -> Plans:
     names = ", ".join(f"{h.name} ({h.role})" for h in helpers)
-    raw = await sarvam.extract(
-        "helper_requests", SYSTEM, f"Helpers: {names}\n\nRequest: {text}", SCHEMA
-    )
+    for _ in range(2):  # Now and then it finds nobody in a clear request, so we ask once more.
+        raw = await sarvam.extract(
+            "helper_requests", SYSTEM, f"Helpers: {names}\n\nRequest: {text}", SCHEMA
+        )
+        if raw["jobs"]:
+            break
     return build_plans(raw, text, helpers, now)

@@ -7,6 +7,7 @@ import { sound } from "@/lib/sound";
 import { followSpeech, TICK_MS } from "@/lib/speech";
 import { useFlow } from "@/lib/useFlow";
 import { useMic, visit } from "@/lib/useMic";
+import { REQUESTS } from "@/lib/words";
 
 import { call, calling, declined, DETAILS, fakeBackend, later, problem, SUNITA, task } from "./fakes";
 
@@ -333,6 +334,30 @@ test("speaking again replaces what you said before", async () => {
     await tap("Listening. Just talk");
   }
   expect(box.value).toBe("Sunita 7 baje");
+});
+
+test("speaking replaces the request of a language button, but not once you changed it", async () => {
+  const { box, type, tap, onAsk } = askWith("Ramesh ko 7 baje bulao", "Sunita ko bulao", "aur Rekha");
+  await tap("தமிழ்");
+  expect(box.value).toBe(REQUESTS.Tamil);
+  await tap("Speak");
+  await tap("Listening. Just talk");
+  expect(box.value).toBe("Ramesh ko 7 baje bulao");
+  await tap("Make a plan");
+  expect(onAsk).toHaveBeenLastCalledWith("Ramesh ko 7 baje bulao", "Tamil");
+
+  // Also if they tap the language while the microphone is already on.
+  type("");
+  await tap("Speak");
+  await tap("తెలుగు");
+  expect(box.value).toBe(REQUESTS.Telugu);
+  await tap("Listening. Just talk");
+  expect(box.value).toBe("Sunita ko bulao");
+
+  type(`${REQUESTS.Odia} please`);
+  await tap("Speak");
+  await tap("Listening. Just talk");
+  expect(box.value).toBe(`${REQUESTS.Odia} please aur Rekha`);
 });
 
 test("picking a sample request turns the microphone off", async () => {

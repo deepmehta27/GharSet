@@ -1,10 +1,21 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { createTask, makePlans, playHelper, pressButton } from "@/lib/api";
+import {
+  createTask,
+  getHelpers,
+  makePlans,
+  playHelper,
+  pressButton,
+  readTask,
+  type Problem,
+} from "@/lib/api";
 
 import { call, DETAILS, task } from "./fakes";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 /** A connection that is lost `times` times before it works. */
 function losing(times: number) {
@@ -42,4 +53,43 @@ test("a button and a reply are only sent once, because they change the call", as
     await expect(send()).rejects.toThrow("Check your internet");
     expect(fetch).toHaveBeenCalledOnce();
   }
+});
+
+/** A server that never answers, or that starts an answer and then goes quiet. */
+function silent(halfway = false) {
+  const over = new AbortController();
+  const limits: number[] = [];
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    limits.push(ms);
+    return over.signal;
+  });
+  const fetch = vi.fn((_path: string, { signal }: RequestInit) => {
+    const never = new Promise<never>((_, reject) => {
+      if (signal?.aborted) reject(signal.reason);
+      signal?.addEventListener("abort", () => reject(signal.reason));
+    });
+    return halfway ? Promise.resolve({ ok: true, status: 200, json: () => never }) : never;
+  });
+  vi.stubGlobal("fetch", fetch);
+  return { fetch, limits, giveUp: () => over.abort() };
+}
+
+test.each([false, true])("a button never waits for an answer that isn't coming", async (halfway) => {
+  const quick = [getHelpers, () => createTask("t1", DETAILS), () => readTask("t1"), () => pressButton(task(), "call")];
+  for (const send of quick) {
+    const { limits, giveUp } = silent(halfway);
+    const answer = send().catch((problem: Problem) => problem);
+    giveUp();
+    // No status: it may have worked, so the app looks before it says anything.
+    expect(await answer).toMatchObject({ message: expect.stringContaining("too long"), status: undefined });
+    expect(limits).toEqual([15_000]);
+    vi.restoreAllMocks();
+  }
+});
+
+test("a plan and a reply may take longer, because a model has to think", async () => {
+  const { limits, fetch } = silent();
+  void makePlans("Kal Sunita");
+  void playHelper(task(), call(), {});
+  expect([fetch.mock.calls.length, limits]).toEqual([2, []]);
 });

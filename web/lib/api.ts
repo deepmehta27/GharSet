@@ -111,18 +111,32 @@ export class Problem extends Error {
  */
 const TWICE = true;
 
-async function send(path: string, body?: unknown, twice = false): Promise<Response> {
+/**
+ * For requests where the backend only has to look something up or write it down. Most take less
+ * than a second. After this we stop waiting, or a button would stay busy for minutes.
+ */
+const QUICK_MS = 15_000;
+const TOO_SLOW = "GharSet is taking too long. Please try again.";
+
+async function send(
+  path: string,
+  body?: unknown,
+  twice = false,
+  signal?: AbortSignal,
+): Promise<Response> {
   const recording = body instanceof Blob;
   const ask = () =>
     fetch(`/api${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: { "Content-Type": recording ? body.type : "application/json" },
       body: body === undefined || recording ? body : JSON.stringify(body),
+      signal,
     });
   let response: Response;
   try {
     response = await (twice ? ask().catch(ask) : ask());
   } catch {
+    if (signal?.aborted) throw new Problem(TOO_SLOW);
     throw new Problem("I can't reach GharSet. Check your internet and try again.");
   }
   if (response.ok) return response;
@@ -132,27 +146,38 @@ async function send(path: string, body?: unknown, twice = false): Promise<Respon
   throw new Problem(message, response.status);
 }
 
-async function request<T>(path: string, body?: unknown, twice = false): Promise<T> {
-  const response = await send(path, body, twice);
+async function request<T>(
+  path: string,
+  body?: unknown,
+  twice = false,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await send(path, body, twice, signal);
   try {
     return (await response.json()) as T;
   } catch {
+    // The answer started, but the rest never came.
+    if (signal?.aborted) throw new Problem(TOO_SLOW);
     throw new Problem("GharSet isn't answering right now. Please try again.", response.status);
   }
 }
 
-export const getHelpers = () => request<Helper[]>("/helpers", undefined, TWICE);
+/** The same, but it gives up in time. Both tries together get `QUICK_MS`. */
+const quick = <T>(path: string, body?: unknown, twice = false) =>
+  request<T>(path, body, twice, AbortSignal.timeout(QUICK_MS));
+
+export const getHelpers = () => quick<Helper[]>("/helpers", undefined, TWICE);
 export const makePlans = (text: string) => request<Plans>("/plans", { text }, TWICE);
 
 /** We pick the id, so sending the same plan again can never start a second task. */
 export const createTask = (id: string, details: TaskDetails) =>
-  request<Task>("/tasks", { id, ...details }, TWICE);
+  quick<Task>("/tasks", { id, ...details }, TWICE);
 
-export const readTask = (id: string) => request<Task>(`/tasks/${id}`, undefined, TWICE);
+export const readTask = (id: string) => quick<Task>(`/tasks/${id}`, undefined, TWICE);
 
 /** `version` tells the backend what we were looking at, so a double tap can't call twice. */
 export const pressButton = (task: Task, action: Action) =>
-  request<Task>(`/tasks/${task.id}/actions`, { action, version: task.version });
+  quick<Task>(`/tasks/${task.id}/actions`, { action, version: task.version });
 
 /** Without a reply, the helper says their scripted line. */
 export const playHelper = (task: Task, call: Call, answer: { reply?: string; result?: string }) =>
