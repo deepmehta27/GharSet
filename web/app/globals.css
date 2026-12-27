@@ -616,6 +616,12 @@ h2 {
   color: var(--soft);
 }
 
+/* On the dark first screen grey is hard to see, and this says why speaking did nothing. */
+.talk .mic-note {
+  color: var(--ink);
+  font-size: 1rem;
+}
+
 /* Ask */
 .ask {
   display: grid;
