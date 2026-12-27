@@ -97,6 +97,39 @@ def test_a_yes_that_may_be_late_is_never_confirmed_by_itself(said_before, hour, 
     assert verdict.checks[-1].detail == "They said “late”"
 
 
+# What Prism said about "6 nahi, 7 baje" in Hindi and in Kannada. The no is only to 6.
+IN_HINDI = {"confirmed": 0.94, "declined": 0.03, "unclear": 0.03}
+IN_KANNADA = {"confirmed": 0.62, "declined": 0.35, "unclear": 0.03}
+
+
+@pytest.mark.parametrize(
+    ("probabilities", "contradiction", "late", "settled"),
+    [
+        (IN_HINDI, 0.03, None, True),
+        (IN_KANNADA, 0.03, None, True),
+        ({"confirmed": 0.62, "declined": 0.23, "unclear": 0.15}, 0.03, None, True),
+        ({"confirmed": 0.62, "declined": 0.22, "unclear": 0.16}, 0.03, None, False),
+        ({"confirmed": 0.80, "declined": 0.02, "unclear": 0.18}, 0.03, None, False),
+        # "7 baje aaungi, thoda late hoga": the user would book 7 and never hear about the "late".
+        (IN_HINDI, 0.03, "late", False),
+    ],
+)
+def test_another_time_is_settled_if_only_the_old_time_got_a_no(
+    probabilities, contradiction, late, settled
+):
+    verdict = decide(probabilities, contradiction, 0.9, heard(hour=7), SIX_PM, TODAY, late=late)
+    assert (verdict.outcome, verdict.settled) == ("counter_offer", settled)
+    clear = next(check for check in verdict.checks if check.name == "Clear yes")
+    assert clear.passed == (settled or probabilities is IN_HINDI)
+    if probabilities is IN_KANNADA:
+        assert clear.detail == "Prism: 3% chance it's unclear"
+
+
+def test_the_time_we_asked_for_still_needs_a_clear_yes():
+    verdict = decide(IN_KANNADA, 0.03, 0.1, heard(), SIX_PM, TODAY)
+    assert (verdict.outcome, verdict.settled, verdict.can_accept) == ("unclear", False, False)
+
+
 def test_late_does_not_hide_another_time():
     """ "8 baje aaungi, thoda late hoga" is an offer for 8."""
     verdict = decide(YES, 0.1, 0.9, heard(hour=8), SIX_PM, TODAY, late="late")

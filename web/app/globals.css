@@ -169,6 +169,11 @@ button[aria-busy="true"]:disabled {
   backdrop-filter: blur(10px);
 }
 
+.top button.tag {
+  min-height: 40px;
+  padding-inline: 14px;
+}
+
 .top .sound {
   padding: 5px 10px;
 }
