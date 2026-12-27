@@ -5,7 +5,7 @@ import { useTalk } from "@/lib/talk";
 import type { Board } from "@/lib/useBoard";
 import { useMic } from "@/lib/useMic";
 import { usePhoto } from "@/lib/usePhoto";
-import { dayFromToday, type Language, LANGUAGES, OWN_NAMES, REQUESTS } from "@/lib/words";
+import { clockNow, dayFromToday, type Language, LANGUAGES, OWN_NAMES, REQUESTS } from "@/lib/words";
 
 import { Face } from "./Face";
 import list from "./list.jpg";
@@ -78,14 +78,15 @@ function Helpers({ helpers, board, busy, onPick }: Omit<Props, "onAsk" | "onHear
   );
 }
 
-/** Who comes today or tomorrow, so nobody has to look for it. */
+/** Who still comes today or tomorrow, so nobody has to look for it. */
 function Soon({ helpers, board }: Pick<Props, "helpers" | "board">) {
   const t = useTalk();
   const days = [dayFromToday(0), dayFromToday(1)];
   const coming = helpers
     .flatMap((helper) => {
       const booking = board[helper.id];
-      return booking && days.includes(booking.day) ? [{ helper, booking }] : [];
+      const over = booking?.day === days[0] && booking.time.slice(0, 5) < clockNow();
+      return booking && days.includes(booking.day) && !over ? [{ helper, booking }] : [];
     })
     .sort((a, b) =>
       `${a.booking.day} ${a.booking.time}`.localeCompare(`${b.booking.day} ${b.booking.time}`),

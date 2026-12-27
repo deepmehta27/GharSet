@@ -117,7 +117,19 @@ test("everyone of the home is one tap away, the backup last, with who already sa
   expect(pick).toHaveBeenCalledExactlyOnceWith(maid);
 });
 
+test("a visit whose time is over is not coming soon", () => {
+  vi.useFakeTimers({ now: new Date("2026-12-27T20:30:00+05:30"), toFake: ["Date"] });
+  const at = (time: string) => ({ h1: { day: "2026-12-27", time } });
+  const soon = () => screen.queryByRole("region", { name: "Coming soon" });
+  const { rerender } = render(<Ask {...first} board={at("08:00:00")} />);
+  expect(soon()).toBeNull();
+  rerender(<Ask {...first} board={at("21:00:00")} />);
+  expect(soon()).toBeTruthy();
+  vi.useRealTimers();
+});
+
 test("who comes today or tomorrow is at the top, the soonest first", () => {
+  vi.useFakeTimers({ now: new Date("2026-12-27T12:00:00+05:30"), toFake: ["Date"] });
   const board = {
     h1: { day: dayFromToday(1), time: "18:00:00" },
     h2: { day: dayFromToday(0), time: "20:00:00" },
@@ -132,6 +144,7 @@ test("who comes today or tomorrow is at the top, the soonest first", () => {
   // Further off, it is only next to their name.
   rerender(<Ask {...first} board={{ h1: { day: dayFromToday(3), time: "18:00:00" } }} />);
   expect(soon()).toBeNull();
+  vi.useRealTimers();
 });
 
 test("someone who was replaced, or said no to that time, is no longer coming", () => {
