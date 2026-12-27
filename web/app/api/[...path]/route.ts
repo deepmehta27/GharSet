@@ -9,6 +9,8 @@ const TIMEOUT_MS = 150_000;
 const MAX_BYTES = 10_000;
 // Except a recording. 15 seconds is far below this, also on phones that hardly compress.
 const MAX_RECORDING_BYTES = 1_000_000;
+// And a photo, which the app makes smaller first.
+const MAX_PHOTO_BYTES = 1_500_000;
 
 const refuse = (status: number, error: string) => Response.json({ error }, { status });
 
@@ -60,10 +62,13 @@ async function forward(request: Request): Promise<Response> {
     const from = request.headers.get("Sec-Fetch-Site");
     if (from && from !== "same-origin") return refuse(403, "Please use GharSet itself.");
     const kind = request.headers.get("Content-Type") ?? "text/plain";
-    const recording = kind.startsWith("audio/") && request.url.split("?")[0].endsWith("/listen");
-    body = await readShort(request, recording ? MAX_RECORDING_BYTES : MAX_BYTES);
+    const { pathname } = new URL(request.url);
+    const recording = kind.startsWith("audio/") && pathname.endsWith("/listen");
+    const photo = kind === "image/jpeg" && pathname === "/api/photo";
+    const most = recording ? MAX_RECORDING_BYTES : photo ? MAX_PHOTO_BYTES : MAX_BYTES;
+    body = await readShort(request, most);
     if (body === null) return refuse(413, "Too long.");
-    // Pass on what they really sent. The backend only accepts JSON and recordings.
+    // Pass on what they really sent. The backend only accepts JSON, recordings and photos.
     headers.set("Content-Type", kind);
   }
 

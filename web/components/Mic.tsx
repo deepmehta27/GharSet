@@ -32,8 +32,8 @@ export function Mic({ mic, disabled }: Props) {
   );
 }
 
-/** Under the button: what went wrong, or where your voice goes. */
-export function MicNote({ mic }: Pick<Props, "mic">) {
+/** Under the button: what went wrong, or where your voice goes. `note` says more than that. */
+export function MicNote({ mic, note }: Pick<Props, "mic"> & { note?: string }) {
   if (mic.error) {
     return (
       <p className="mic-note" role="alert">
@@ -41,8 +41,10 @@ export function MicNote({ mic }: Pick<Props, "mic">) {
       </p>
     );
   }
-  if (!mic.possible) return null;
+  if (!mic.possible && !note) return null;
   return (
-    <p className="mic-note">Your voice goes to Sarvam to be written down. We don&apos;t keep it.</p>
+    <p className="mic-note">
+      {note ?? "Your voice goes to Sarvam to be written down. We don't keep it."}
+    </p>
   );
 }

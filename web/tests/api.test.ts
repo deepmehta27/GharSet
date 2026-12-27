@@ -6,6 +6,7 @@ import {
   makePlans,
   playHelper,
   pressButton,
+  readPhoto,
   readTask,
   type Problem,
 } from "@/lib/api";
@@ -44,6 +45,12 @@ test("an answer from the backend is never asked for again", async () => {
   const fetch = vi.fn(async () => Response.json({ error: "Too fast." }, { status: 429 }));
   vi.stubGlobal("fetch", fetch);
   await expect(makePlans("Kal Sunita")).rejects.toThrow("Too fast.");
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+test("a photo is only sent once, because every page costs money", async () => {
+  const fetch = losing(9);
+  await expect(readPhoto(new Blob(["photo"]))).rejects.toThrow("Check your internet");
   expect(fetch).toHaveBeenCalledOnce();
 });
 
@@ -92,4 +99,12 @@ test("a plan and a reply may take longer, because a model has to think", async (
   void makePlans("Kal Sunita");
   void playHelper(task(), call(), {});
   expect([fetch.mock.calls.length, limits]).toEqual([2, []]);
+});
+
+test("a photo gets more time than a button, but not forever", async () => {
+  const { limits, giveUp } = silent();
+  const answer = readPhoto(new Blob(["photo"])).catch((problem: Problem) => problem);
+  giveUp();
+  expect(await answer).toMatchObject({ message: expect.stringContaining("too long") });
+  expect(limits).toEqual([30_000]);
 });

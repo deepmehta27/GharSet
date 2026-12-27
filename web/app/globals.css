@@ -378,6 +378,45 @@ h2 {
   gap: 12px;
 }
 
+.photo {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.photo img {
+  width: 38%;
+  max-height: 190px;
+  border-radius: 10px;
+  object-fit: contain;
+  object-position: top;
+}
+
+.photo > div {
+  flex: 1;
+}
+
+.photo p {
+  margin: 0 0 8px;
+}
+
+.photo .ask-you {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.samples .list {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.list img {
+  width: 64px;
+  border-radius: 6px;
+}
+
 /* Grows with a long request, where the browser can do that. */
 .ask textarea {
   min-height: 74px;
