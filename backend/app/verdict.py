@@ -10,7 +10,15 @@ from enum import StrEnum
 from pydantic import BaseModel
 
 from app.maybe import late_word, maybe_word
-from app.meanings import asks_back, may_offer, only_yes, promised_at, proposed_at, says_yes_to
+from app.meanings import (
+    asks_back,
+    may_offer,
+    only_yes,
+    promised_at,
+    proposed_at,
+    proposed_time,
+    says_yes_to,
+)
 from app.sarvam import Sarvam
 from app.when import (
     DAY_WORDS,
@@ -341,7 +349,8 @@ async def judge_reply(
     contradiction = answers["contradiction"].noul
 
     maybe = None
-    if word := maybe_word(reply):
+    word = maybe_word(reply)
+    if word:
         maybe = f"They said “{word}”"
     elif (score := max(answers["holds_back"].noul, answers["maybe"].noul)) >= MAYBE_AT:
         maybe = f"Prism: {score:.0%} chance it's only a maybe"
@@ -350,10 +359,10 @@ async def judge_reply(
     label = max(probabilities, key=probabilities.get)
     # A no can have another time in it. A plain "nahi" doesn't need a second request.
     offer_in_a_no = label == "declined" and (
-        answers["other_time"].noul >= OTHER_TIME_AT or may_offer(reply)
+        may_offer(reply) or (not maybe and answers["other_time"].noul >= OTHER_TIME_AT)
     )
     promised = proposed = False
-    if not maybe and (label == "confirmed" or offer_in_a_no):
+    if not word and (offer_in_a_no or (label == "confirmed" and not maybe)):
         raw = await sarvam.extract("agreed_time", TIME_SYSTEM, f"Reply: {reply}", TIME_SCHEMA)
         heard = keep_what_was_said(raw, reply)
         if heard["hour"] is None and says_yes_to(reply, planned.time()):
@@ -364,6 +373,12 @@ async def judge_reply(
         ]
         quotes = [quote for quote in quotes if quote]
         promised, proposed = promised_at(reply, quotes), proposed_at(reply, quotes)
+        if offer_in_a_no and not (promised or proposed) and (clock := proposed_time(reply)):
+            heard |= {"hour": clock[0], "minute": clock[1]}
+            proposed = True
+        if offer_in_a_no and proposed:
+            # Prism calls "7 vajta chalel?" a maybe. It is, but we ask them again before we book it.
+            maybe = None
     other_time_score = answers["other_time"].noul
     verdict = decide(
         probabilities,

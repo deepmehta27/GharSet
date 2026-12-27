@@ -169,6 +169,7 @@ _AN_OFFER = re.compile(
     rf"(?:^|(?<= ))(?:{_any_of(f'{_PROMISE}, {_CAN_COME}, {_PROPOSAL}')})(?= |$)"
 )
 _ENDS_IN_A_PROMISE = re.compile(rf"(?:^| )(?:{_any_of(_PROMISE + ', ' + _CAN_COME)})$")
+_ENDS_IN_A_PROPOSAL = re.compile(rf"(?:^| )(?:{_any_of(_PROPOSAL)})$")
 # Between the time and what they say about it: "8" "vajta" "nakki" "yete". Also "8 tak" and "8 la".
 _BETWEEN = f"(?:(?:{_any_of(_AT)}|{_any_of(_WITH_A_PROMISE)}|tak|तक|ko|को|la|ला|paryant|पर्यंत) )*"
 _NEXT_IS_A_PROMISE = re.compile(rf"{_BETWEEN}(?:{_any_of(_PROMISE + ', ' + _CAN_COME)})(?: |$)")
@@ -229,18 +230,21 @@ def promised_at(reply: str, words: list[str]) -> bool:
 
     So "8 vajta yete" is an offer, but "8 baje gaon jaana hai, nahi aaungi" and "8টায় আসব না" are not.
     """
-    quote, after = _around(reply, words)
-    # Sometimes the promise is part of the quote.
-    inside = _ENDS_IN_A_PROMISE.search(quote)
-    promise = re.match("", after) if inside else _NEXT_IS_A_PROMISE.match(after)
-    return bool(quote and promise) and not _NOT & set(after[promise.end() :].split())
+    return _says_at(reply, words, _ENDS_IN_A_PROMISE, _NEXT_IS_A_PROMISE)
 
 
 def proposed_at(reply: str, words: list[str]) -> bool:
     """The same for "8 baje chalega?" They would come, if the user wants it."""
+    return _says_at(reply, words, _ENDS_IN_A_PROPOSAL, _NEXT_IS_A_PROPOSAL)
+
+
+def _says_at(reply: str, words: list[str], ends: re.Pattern, follows: re.Pattern) -> bool:
     quote, after = _around(reply, words)
-    proposal = _NEXT_IS_A_PROPOSAL.match(after)
-    return bool(quote and proposal) and not _NOT & set(after[proposal.end() :].split())
+    # Sometimes the model quotes all of "8 baje chalega", and sometimes only "8 baje".
+    if inside := ends.search(quote):
+        return not _NOT & {*quote[: inside.start()].split()[-1:], *after.split()}
+    found = follows.match(after)
+    return bool(quote and found) and not _NOT & set(after[found.end() :].split())
 
 
 def _around(reply: str, words: list[str]) -> tuple[str, str]:
@@ -283,6 +287,33 @@ def says_yes_to(reply: str, asked: time) -> bool:
     before, after = plain(reply[: number.start()]), plain(reply[number.end() :])
     # "6 baje" and nothing else is not a promise.
     return bool(_BEFORE.fullmatch(before) and _AFTER.fullmatch(after) and (before or " " in after))
+
+
+_WORDS_WE_KNOW = YES_WORDS | {
+    word
+    for words in (_PROMISE, _CAN_COME, _WITH_A_PROMISE, _AT, _NOT_WORDS)
+    for word in plain(words).split()
+}
+_ONLY_A_PROPOSAL = re.compile(rf"{_BETWEEN}(?:{_any_of(_PROPOSAL)})")
+
+
+def proposed_time(reply: str) -> tuple[int, int] | None:
+    """The 7 in "6 baje nahi. 7 baje chalega?", for when sarvam-105b overlooks it.
+
+    Again only if we know every word, so never for "saadhe 7", "subah 7 baje" or "kal 7 baje".
+    """
+    numbers = list(re.finditer(r"(\d+)(?:[:.](\d\d))?", reply))
+    if not numbers or any(sign in reply for sign in "½¼¾+/"):
+        return None
+    number = numbers[-1]
+    hour, minute = int(number[1]), int(number[2] or 0)
+    # "6 baje nahi, 7" has a "no" before the 7, and "6-7 baje" doesn't.
+    since = plain(reply[numbers[-2].end() if len(numbers) > 1 else 0 : number.start()]).split()
+    if hour > 23 or minute > 59 or (len(numbers) > 1 and not _NOT & set(since)):
+        return None
+    known = set(plain(reply[: number.start()]).split()) <= _WORDS_WE_KNOW
+    alone = _ONLY_A_PROPOSAL.fullmatch(plain(reply[number.end() :]))
+    return (hour, minute) if known and alone else None
 
 
 # "6 nahi, 7 vajta yete". Mayura read this one as "6, not 7".
