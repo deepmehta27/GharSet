@@ -125,6 +125,26 @@ _COMING = (
 )
 
 
+_AT_WORDS = {plain(word) for word in _AT.split(",")}
+# After a full stop or a question mark, but not inside "6.30" or between "?!".
+_SENTENCE_END = re.compile(r"(?<=[.!?।？])(?![.!?।？\d])")
+
+
+def asks_back(reply: str) -> bool:
+    """ "Haan, 6 baje aa jaogi?" asks about the time. "Haan, kyun nahi? 6 baje aaungi" does not.
+
+    It counts if the last sentence with a time in it ends in a question mark, or if no sentence has
+    a time, the last one does.
+    """
+    sentences = [part.strip(" \"'”") for part in _SENTENCE_END.split(reply)]
+    sentences = [part for part in sentences if any(letter.isalnum() for letter in part)]
+    timed = [
+        part for part in sentences if re.search(r"\d", part) or _AT_WORDS & set(plain(part).split())
+    ]
+    last = (timed or sentences or [""])[-1]
+    return last.rstrip("!.। ").endswith(("?", "？"))
+
+
 def _one_of(words: set[str]) -> str:
     # Up to a space, because \b sees an end inside many Indian words.
     return f"(?:{'|'.join(re.escape(word) for word in sorted(words))})(?: |$)"

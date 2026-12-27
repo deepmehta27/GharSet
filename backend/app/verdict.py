@@ -10,7 +10,7 @@ from enum import StrEnum
 from pydantic import BaseModel
 
 from app.maybe import late_word, maybe_word
-from app.meanings import only_yes, says_yes_to
+from app.meanings import asks_back, only_yes, says_yes_to
 from app.sarvam import Sarvam
 from app.when import (
     DAY_WORDS,
@@ -332,7 +332,7 @@ async def judge_reply(
         bare=only_yes(reply),
         said_before=said_before,
     )
-    if "?" in reply or "？" in reply:
+    if asks_back(reply):
         not_a_question(verdict)
     verdict.asked_not_to_call = answers["no_more_calls"].noul >= NO_MORE_CALLS_AT
     return verdict

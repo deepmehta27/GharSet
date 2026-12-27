@@ -513,3 +513,22 @@ def test_an_offer_asked_as_a_question_stays_an_offer():
     verdict = decide(YES, 0.1, 0.9, heard(hour=7), SIX_PM, TODAY)
     not_a_question(verdict)
     assert verdict.outcome == "counter_offer"
+
+
+@pytest.mark.parametrize(
+    ("reply", "outcome"),
+    [
+        ("हाँ, कल शाम 6 बजे आ जाओगी?", "unclear"),
+        ("कल शाम 6 बजे आ जाओगी?!", "unclear"),
+        ("Haan, 6 baje aa jaogi?", "unclear"),
+        ("Haan. Chhe baje aa jaogi?", "unclear"),
+        ("6 baje? Haan, 6 baje aaungi.", "confirmed"),
+        ("हेलो? हां, 6 बजे आ जाऊंगी", "confirmed"),
+        ("Haan, kyun nahi? 6 baje aaungi", "confirmed"),
+        ("6 baje aa jaungi. Kitne log hain?", "confirmed"),
+    ],
+)
+async def test_only_a_question_about_the_time_is_not_a_yes(fake_sarvam, reply, outcome):
+    sarvam, _ = fake_sarvam(answer=YES, chat=read(time_words=reply))
+    verdict = await judge_reply(sarvam, "Kal 6 baje?", reply, SIX_PM, TODAY)
+    assert verdict.outcome == outcome
