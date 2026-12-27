@@ -6,7 +6,14 @@ import pytest
 
 from app.demo import SCRIPT
 from app.maybe import late_word, maybe_word
-from app.meanings import only_yes, promised_at, says_yes_to
+from app.meanings import (
+    may_offer,
+    only_yes,
+    promised_at,
+    proposed_at,
+    proposed_time,
+    says_yes_to,
+)
 from app.verdict import decide, judge_reply, not_a_question
 
 TODAY = date(2026, 12, 25)
@@ -565,6 +572,13 @@ ONLY_THE_NO = {"confirmed": 0.17, "declined": 0.80, "unclear": 0.03}
         ("6 baje nahi. 8 baje chalega?", "8 baje", 8, None, 0.1, "counter_offer", False),
         ("6 baje nahi aa paungi, 8 baje aa jaun?", "8 baje", 8, None, 0.1, "counter_offer", False),
         ("6 नाही, 8 वाजता चालेल का?", "8 वाजता", 8, None, 0.1, "counter_offer", False),
+        # The same reply went wrong whenever the model quoted all of it, or found no time.
+        ("6 baje nahi. 8 baje chalega?", "8 baje chalega", 8, None, 0.1, "counter_offer", False),
+        ("6 baje nahi. 8 baje chalega?", "8 baje chalega?", 8, None, 0.1, "counter_offer", False),
+        ("6 नाही, 8 वाजता चालेल का?", "8 वाजता चालेल का", 8, None, 0.1, "counter_offer", False),
+        ("6 baje nahi. 8 baje chalega?", None, None, None, 0.1, "counter_offer", False),
+        ("6 baje nahi. 8 baje chalega?", "6 baje", 6, None, 0.1, "counter_offer", False),
+        ("6 baje nahi. saadhe 8 baje chalega?", None, None, None, 0.1, "declined", False),
         ("6 baje nahi. 8 bhi nahi chalega", "8", 8, None, 0.1, "declined", False),
         # Another time, but no offer.
         ("Nahi aaungi, 8 baje gaon jaana hai", "8 baje", 8, None, 0.1, "declined", False),
@@ -597,6 +611,78 @@ async def test_an_offer_in_a_no_needs_the_other_checks_too(fake_sarvam):
 
 
 @pytest.mark.parametrize(
+    ("reply", "outcome"),
+    [
+        # Prism gave one like it a 73% chance of being only a maybe. We ask again anyway.
+        ("6 nahi, 8 vajta chalel?", "counter_offer"),
+        ("6 baje nahi, 8 baje chalega", "counter_offer"),
+        ("6 nahi, 8 baje aapko chalega kya, bhabhi?", "counter_offer"),
+        ("6 baje nahi ho payega, 8 baje chalega?", "counter_offer"),
+        ("6 nahi, 8 baje chalega na?", "counter_offer"),
+        # Prism is right here, there is a condition in it.
+        ("6 nahi, 8 baje chalega agar bus mili", "declined"),
+        ("6 nahi, koshish karungi, 8 baje chalega", "declined"),
+        ("6 nahi, 8 baje ke baad chalega", "declined"),
+        ("6 baje mushkil hoga, 8 baje chalega?", "declined"),
+        # Here they say so themselves.
+        ("6 nahi, 8 baje chalega shayad", "declined"),
+        ("6 nahi, dekhti hoon, 8 baje chalega?", "declined"),
+    ],
+)
+async def test_will_that_do_is_an_offer_even_if_prism_hears_a_maybe(fake_sarvam, reply, outcome):
+    quoted = "8 vajta" if "vajta" in reply else "8 baje"
+    sarvam, _ = fake_sarvam(answer=ONLY_THE_NO, chat=read(quoted, 8), other_time=0.1, maybe=0.73)
+    verdict = await judge_reply(sarvam, "Kal 6 baje?", reply, SIX_PM, TODAY)
+    assert (verdict.outcome, verdict.settled) == (outcome, False)
+
+
+@pytest.mark.parametrize(
+    ("reply", "quote", "proposed"),
+    [
+        ("6 nahi, 8 baje chalega na?", "8 baje", True),
+        ("6 nahi, 8 baje chalega na?", "8 baje chalega", True),
+        ("6 nahi, 8 baje chalega na?", "8 baje chalega na", True),
+        ("6 नहीं, 8 बजे चलेगा ना?", "8 बजे", True),
+        ("6 nahi, 8 baje chalega nahi", "8 baje chalega", False),
+        ("6 nahi, 8 baje nahi chalega na", "8 baje nahi chalega na", False),
+        ("6 nahi, 8 baje ke baad chalega", "8 baje ke baad chalega", False),
+        ("Na 6 baje, na 8 baje chalega", "8 baje", False),
+    ],
+)
+def test_na_after_will_that_do_is_not_a_no(reply, quote, proposed):
+    assert proposed_at(reply, [quote]) == proposed
+    if proposed:
+        assert may_offer(reply)
+
+
+@pytest.mark.parametrize(
+    ("reply", "clock"),
+    [
+        ("6 baje nahi. 7 baje chalega?", (7, 0)),
+        ("6 baje nahi aa paungi, 8 baje aa jaun?", (8, 0)),
+        ("6 नाही, ७ वाजता चालेल का?", (7, 0)),
+        ("6 nahi, 7:30 chalega?", (7, 30)),
+        # We don't know every word, or it isn't one clear time.
+        ("6 nahi, saadhe 7 baje chalega?", None),
+        ("6 nahi, 7½ baje chalega?", None),
+        ("6 baje nahi, subah 7 baje chalega?", None),
+        ("Aaj nahi, kal 7 baje chalega?", None),
+        ("6-7 baje chalega?", None),
+        ("6 nahi, 70 chalega?", None),
+        ("6 nahi, 7 baje bhi nahi chalega", None),
+        ("6 nahi, 7 baje chalega agar gaadi mili", None),
+        ("6 nahi, 7 baje ke baad chalega", None),
+        ("Na 6 baje, na 7 baje chalega", None),
+        ("6 baje nahi hoga, 7 baje chalega na didi?", (7, 0)),
+        ("6 nahi, 7 baje chalega na, nahi toh kal", None),
+        ("Nahi, nahi chalega", None),
+    ],
+)
+def test_we_read_the_offered_time_ourselves_only_if_we_know_every_word(reply, clock):
+    assert proposed_time(reply) == clock
+
+
+@pytest.mark.parametrize(
     ("reply", "looks"),
     [
         ("6 baje nahi, 8 baje aaungi", True),
@@ -621,6 +707,12 @@ async def test_a_plain_no_needs_no_second_request(fake_sarvam, reply, looks):
         ("8 baje aaungi nahi", ["8 baje"], False),
         ("8টায় আসব না", ["8টায়"], False),
         ("8 baje nahi aaungi", ["8 baje"], False),
+        ("6 nahi, 8 baje aaungi", ["8 baje aaungi"], True),
+        ("6 nahi, 8 baje aaungi", ["6 nahi, 8 baje aaungi"], True),
+        ("6 nahi, 8 baje bhi nahi aaungi", ["8 baje bhi nahi aaungi"], False),
+        ("6 nahi, 8 baje ke baad aaungi", ["8 baje"], False),
+        ("6 nahi, 8 baje ke baad aaungi", ["8 baje ke baad aaungi"], False),
+        ("Na 6 baje, na 8 baje aaungi", ["8 baje"], False),
         ("8 baje gaon jaana hai, shaam ko aaungi", ["8 baje"], False),
         ("Nahi aaungi", ["8 baje"], False),
     ],
