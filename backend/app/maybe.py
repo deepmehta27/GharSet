@@ -89,22 +89,55 @@ _LATE = re.compile(
     "|".join(re.escape(plain(part)) for part in _LATE_PARTS.split(","))
     + rf"|\b(?:{_LATE_IN_ENGLISH_LETTERS})"
 )
-# "6 baje ke baad aaungi" is a real yes, but not to 6. It has to stand right after the time, so
-# "6 baje aaungi, uske baad bazaar jaungi" is not one. No native speaker has checked these yet.
-_AFTER_WORDS = (
-    "बाद, नंतर, baad, nantar, nanter, ನಂತರ, ಆದ್ಮೇಲೆ, ಆದ ಮೇಲೆ, naantara, admele, aadmele, "
-    "அப்புறம், பிறகு, appuram, apram, piragu, తర్వాత, తరువాత, tarvata, tharvatha, taruvata, "
-    "পরে, পর, pore, પછી, pachi, pachhi, കഴിഞ്ഞ്, ശേഷം, kazhinju, kazhinj, shesham, "
-    "ਬਾਅਦ, ପରେ, pare"
+# "6 baje ke baad aaungi" is a real yes, but not to 6. It has to stand right after the time, in the
+# same sentence: "6 baje aaungi, uske baad bazaar jaungi" and "Theek hai, 6 baje. Baad mein baat
+# karti hoon" are a yes to 6. No native speaker has checked these words yet.
+_AFTER_WORDS = (  # The whole word, because "পরোটা" starts like "পরে".
+    "बाद, baad, baadh, bad, badh, পরে, পর, পরেই, pore, por, બાદ, ਬਾਅਦ, ਬਾਦ, ਮਗਰੋਂ, magron, "
+    "ପରେ, ପର, pare, பின், onwards"
 )
+_AFTER_PARTS = (  # These can go on: "அப்புறம்" and "அப்புறமா", "नंतर" and "नंतरच".
+    "नंतर, nantar, nanter, naantar, ನಂತರ, ಮೇಲ, ಆದ್ಮೇಲ, ಆದಮೇಲ, ಆದ ಮೇಲ, அப்புற, அப்பற, அப்ற, பிறகு, பின்ன, மேல, "
+    "తర్వాత, తరువాత, తరవాత, దాటాక, దాటిన, అయ్యాక, પછી, കഴിഞ്ഞ, ശേഷ"
+)
+_AFTER_IN_ENGLISH_LETTERS = (
+    r"aa?da? ?mele|ap+[ua]?r[ao]m|pira[gkh]u|th?ar[au]?[vw]a+th?a|da+ta+ka|ay+a+ka"
+    r"|pac+h+i|ka(?:zh|y)in[jy]|sh?esham"
+)
+# The rest of a word, up to a space or the end of the sentence.
+_REST = r"[^\s\d.,;:!?।？…-]*"
 _OCLOCK = (
-    r"(?:\b(?:baje|bje|vajta|vajlya|vage|vaje|gante|mani|gantala|vagya)|बजे|वाजता|वाजल्या|ಗಂಟೆ|மணி|"
-    r"గంటల|વાગ્યા|વાગે|മണി|ਵਜੇ|ଟା)\S*"
+    r"(?:\b(?:baje|bje|bajne|vajt|vajl|vaje|vag[ey]|gant|mani)|बजे|बजने|वाज|ಗಂಟೆ|மணி|గంట|টার|વાગ|മണി|ਵਜੇ|ଟା)"
+    + _REST
 )
+# With a number in front, these are clear too.
+_AFTER_A_NUMBER = rf"(?:{_OCLOCK}|ta(?: ?r)?\b|টা{_REST}|[ap]m\b|[ap]\.m\.(?= ke ))"
+_IN_WORDS = (
+    "chhe, chheh, cheh, che, saat, aath, nau, das, paanch, panch, "
+    "छह, छः, छे, सात, आठ, नौ, दस, पांच, पाँच"
+)
+# "6 baje KE THODA baad".
+_BEFORE_AFTER = (
+    "ke, k, के, thoda, thode, thodi, थोड़ा, थोड़े, थोड़ी, just, hi, ही, च्या, chya, ton, to, ਤੋਂ, de, ਦੇ, "
+    "একটু, ektu, ku"
+)
+
+
+def _words(words: str) -> str:
+    return "|".join(
+        re.escape(unicodedata.normalize("NFC", word).casefold()) for word in words.split(", ")
+    )
+
+
 _AFTER = re.compile(
-    rf"(?:\d\S*(?: {_OCLOCK})?|{_OCLOCK})(?: (?:ke|k|के|ton|to|ਤੋਂ))? ?"
-    rf"(?:{'|'.join(re.escape(word) for word in _AFTER_WORDS.split(', '))})(?![\w\u0900-\u0dff])"
-    r"|\b(?:after|past) (?:\d\S*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b"
+    rf"(?:\d(?:[\d:.]*\d)?{_REST}(?: ?{_AFTER_A_NUMBER})?|{_OCLOCK}|(?<!\S)(?:{_words(_IN_WORDS)})(?= (?:ke|k|के) ))"
+    rf"(?: (?:{_words(_BEFORE_AFTER)})(?= )){{0,2}} ?"
+    rf"(?:(?:{_words(_AFTER_WORDS)})(?![\w\u0900-\u0dff])"
+    rf"|(?:{_words(_AFTER_PARTS)}|{_AFTER_IN_ENGLISH_LETTERS}){_REST})"
+    # "Mela" is "after" in Tamil, but a fair in Hindi: "6 baje mela hai".
+    r"|\d ?(?:gant|mani)\w* mel[ae]?\b"
+    r"|\b(?:after|(?<!half )(?<!quarter )past)(?: (?:about|around))?"
+    r" (?:\d\S*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b"
 )
 # In Malayalam "evening" starts like "late".
 _EVENING = re.compile(r"വൈകുന്നേര|വൈക[ിീ]ട്ട|\bvaik(?:u|oo)n+er|\bvaik(?:i|ee)t")
@@ -124,8 +157,9 @@ def late_word(reply: str) -> str | None:
     found = _LATE.search(_EVENING.sub(lambda evening: "-" * len(evening[0]), text))
     if found:
         return _whole_word(text, found)
-    # Here the number counts, so not in the plain text.
-    after = _AFTER.search(" ".join(unicodedata.normalize("NFC", reply).casefold().split()))
+    # Here the number and the end of a sentence count, so not in the plain text.
+    said = unicodedata.normalize("NFC", re.sub("[\u200c\u200d]", "", reply)).casefold()
+    after = _AFTER.search(" ".join(said.split()))
     return after[0] if after else None
 
 

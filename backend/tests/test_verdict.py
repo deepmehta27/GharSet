@@ -13,6 +13,7 @@ from app.meanings import (
     proposed_at,
     proposed_time,
     says_yes_to,
+    waits_for_an_answer,
 )
 from app.verdict import decide, judge_reply, not_a_question
 
@@ -609,6 +610,9 @@ async def test_a_no_with_another_time_in_it_is_an_offer(
         ("6 nahi, 8 vajta chalel?", (0.17, 0.36, 0.47), 0.1, "counter_offer", False),
         ("6 nahi, 8 vajta chalel?", (0.26, 0.38, 0.36), 0.7, "counter_offer", False),
         ("6 nahi, 8 vajta chalel?", (0.51, 0.45, 0.04), 0.1, "counter_offer", False),
+        # Yes first, and a maybe as well.
+        ("6 nahi, 8 vajta chalel?", (0.51, 0.45, 0.04), 0.7, "counter_offer", False),
+        ("6 nahi, 8 baje aaungi", (0.51, 0.45, 0.04), 0.7, "unclear", False),
         ("6 नाही 8 वाजता येते।", (0.51, 0.45, 0.04), 0.1, "counter_offer", True),
         ("6 नाही 8 वाजता येते।", (0.17, 0.36, 0.47), 0.1, "counter_offer", False),
         # An unclear reply with anything else in it stays unclear.
@@ -639,7 +643,12 @@ async def test_an_offer_we_can_read_ourselves_never_depends_on_the_models(
         ("हो, ६ वाजल्यानंतर येते", "६"),
         ("Yes, I will come after 6", "6"),
         ("சரி, 6 மணிக்கு அப்புறம் வரேன்", "6 மணிக்கு"),
+        ("சரி, 6 மணிக்கு அப்புறமா வரேன்", "6 மணிக்கு"),
+        ("ಹೂಂ, 6 ಗಂಟೆ ಆದಮೇಲೆ ಬರ್ತೀನಿ", "6 ಗಂಟೆ"),
         ("হ্যাঁ, 6টার পরে আসব", "6টার"),
+        ("হ্যাঁ, 6 টার পরে আসব", "6 টার"),
+        ("Haan, 6 ke bad aaungi", "6"),
+        ("Haan, chhe ke baad aaungi", "chhe"),
     ],
 )
 async def test_after_six_is_not_a_yes_to_six(fake_sarvam, reply, quoted):
@@ -647,6 +656,26 @@ async def test_after_six_is_not_a_yes_to_six(fake_sarvam, reply, quoted):
     sarvam, _ = fake_sarvam(answer=YES, chat=read(quoted, 6), other_time=0.1)
     verdict = await judge_reply(sarvam, "Kal 6 baje?", reply, SIX_PM, TODAY)
     assert (verdict.outcome, verdict.shaky, verdict.settled) == ("unclear", True, False)
+
+
+# No native speaker has checked these. A miss books someone for a time they never agreed to.
+@pytest.mark.parametrize(
+    "reply",
+    """6 baje ke bad aaungi | 6 baje ke thoda baad aaungi | 6 p.m. ke baad aaungi | 6.30 ke baad aaungi
+    chhe baje ke baad aaungi | छह के बाद आऊंगी | 6 बजे के थोड़ा बाद आऊंगी
+    6 च्या नंतर येते | 6 वाजेनंतर येते | 6 vajtachya nantar yete
+    6 ಗಂಟೆ ಆದ ಮೇಲೆ ಬರ್ತೀನಿ | 6 ಗಂಟೆ ಆದ್\u200cಮೇಲೆ ಬರ್ತೀನಿ | 6 ಗಂಟೆಯ ನಂತರ ಬರ್ತೀನಿ | 6 gante mele bartini
+    6 மணிக்கு அப்பறமா வரேன் | 6 மணிக்கு மேல வரேன் | 6 manikku appuramaa varen | 6 manikku mela varen
+    6 గంటల తర్వాత వస్తాను | 6 గంటలు దాటాక వస్తాను | 6 gantala tarvatha vastanu
+    6 টার একটু পরে আসব | ছটার পরে আসব | 6 tar pore asbo | 6 વાગ્યા બાદ આવીશ | 6 vagya pachhi aavish
+    6 മണി കഴിഞ്ഞിട്ട് വരാം | 6 മണിക്ക് ശേഷം വരാം | 6 mani kazhinju varam
+    6 ਵਜੇ ਦੇ ਬਾਅਦ ਆਵਾਂਗੀ | 6 vaje ton baad aavangi | 6 ଟା ପରେ ଆସିବି | 6 ta pare asibi
+    I'll come sometime after around 6 | I'll come past six | I'll come 6 onwards""".replace(
+        "\n", "|"
+    ).split("|"),
+)
+def test_after_six_in_many_wordings(reply):
+    assert late_word(reply)
 
 
 async def test_after_eight_is_an_offer_that_we_settle_in_another_call(fake_sarvam):
@@ -662,6 +691,18 @@ async def test_after_eight_is_an_offer_that_we_settle_in_another_call(fake_sarva
     [
         "Haan, 6 baje aaungi, uske baad bazaar jaungi",
         "6 baje aa jaungi. Baad mein baat karte hain",
+        # The next sentence starts with "later".
+        "Theek hai 6 baje. Baad mein baat karti hoon",
+        "Theek hai 6 baje, baad mein baat karti hoon",
+        "Haan 6. Baad mein baat karti hoon",
+        "ठीक है 6 बजे। बाद में बात करती हूं",
+        "சரி 6 மணிக்கு. அப்புறம் பேசலாம்",
+        "হ্যাঁ, 6টায়। পরে কথা হবে",
+        "సరే 6 గంటలకు. తర్వాత మాట్లాడతా",
+        "હા 6 વાગ્યે. પછી વાત કરું",
+        "OK, 6 o'clock. After that I have to leave",
+        "I'll come at half past 6",
+        "6 baje badam lekar aaungi",
         "I'll come at 6, after lunch",
         "6 baje se pehle aa jaungi",
         "6টায় পরোটা বানাব",
@@ -670,6 +711,58 @@ async def test_after_eight_is_an_offer_that_we_settle_in_another_call(fake_sarva
 )
 def test_after_something_else_is_not_late(reply):
     assert late_word(reply) is None
+
+
+async def test_later_in_the_next_sentence_does_not_hold_a_clear_yes_back(fake_sarvam):
+    reply = "Theek hai 6 baje. Baad mein baat karti hoon"
+    sarvam, _ = fake_sarvam(answer=YES, chat=read("6 baje", 6), other_time=0.1)
+    verdict = await judge_reply(sarvam, "Kal 6 baje?", reply, SIX_PM, TODAY)
+    assert verdict.outcome == "confirmed"
+
+
+@pytest.mark.parametrize(
+    ("reply", "quoted", "settled"),
+    [
+        ("8 baje chalega?", "8 baje", False),
+        # Speech to text can lose the question mark.
+        ("8 baje chalega", "8 baje", False),
+        ("Kal subah nahi, shaam 8 baje chalega bhabhi", "8 baje", False),
+        ("8 baje aa jaun?", "8 baje", False),
+        ("Can I come at 8?", "8", False),
+        ("8 மணிக்கு வரட்டுமா?", "8 மணிக்கு", False),
+        ("Kya main 8 baje aa sakti hoon", "8 baje", False),
+        ("8 baje aaungi, theek hai?", "8 baje", False),
+        ("8 baje aaungi. Chalega?", "8 baje", False),
+        # They promise it, and ask about something else or about nothing.
+        ("8 baje aaungi", "8 baje", True),
+        ("8 baje aaungi. Kitne log hain?", "8 baje", True),
+        ("8 baje aaungi. Khane mein kya banau?", "8 baje", True),
+        ("6 baje? Nahi, 8 baje aaungi.", "8 baje", True),
+        ("6 baje nahi chalega. 8 baje aaungi.", "8 baje", True),
+    ],
+)
+@pytest.mark.parametrize("answer", [YES, ONLY_THE_NO])
+async def test_a_question_about_another_time_always_needs_another_call(
+    fake_sarvam, reply, quoted, settled, answer
+):
+    # The helper never hears the user's OK. So for "will 8 do?" we have to call and tell them.
+    sarvam, _ = fake_sarvam(answer=answer, chat=read(quoted, 8), other_time=0.9)
+    verdict = await judge_reply(sarvam, "Kal 6 baje?", reply, SIX_PM, TODAY)
+    assert (verdict.outcome, verdict.offered_time) == ("counter_offer", time(20))
+    assert (verdict.settled, verdict.checks[0].passed) == (settled, settled)
+    if not settled:
+        assert verdict.checks[0].detail == "They asked if another time is OK"
+
+
+def test_what_does_not_suit_them_is_not_a_question():
+    assert not waits_for_an_answer("8 baje aaungi, 6 baje nahi chalega")
+    assert waits_for_an_answer("6 baje nahi, 8 baje aaungi, chalega")
+
+
+async def test_the_checks_never_claim_a_no_that_was_not_said(fake_sarvam):
+    sarvam, _ = fake_sarvam(answer=ONLY_THE_NO, chat=read("8 baje", 8), other_time=0.9)
+    verdict = await judge_reply(sarvam, "Kal 6 baje?", "8 baje aaungi", SIX_PM, TODAY)
+    assert verdict.checks[0].detail == "They offered another time, not ours"
 
 
 async def test_an_offer_in_a_no_needs_the_other_checks_too(fake_sarvam):
