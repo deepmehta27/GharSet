@@ -157,6 +157,11 @@ _MARATHI_YES = re.compile(
     r"(?:(?P<works>jamel|जमेल)(?: mala| मला)?|(?P<if>jamla tar |जमलं तर )?(?:yete|yeto|yein|येते|येतो|येईन))"
     r"[.!]?"
 )
+# "हाँ भाभी, मुझे 7 बजे चलेगा". Mayura read it as "I will leave at 7".
+_HINDI_WORKS = re.compile(
+    rf"(?:(?:haan|ji|bhabhi|didi|हाँ|हां|जी|भाभी|दीदी|ये|है)[,।]? +)*(?:(?:mujhe|मुझे) )?"
+    rf"{_CLOCK} ?(?:baje|बजे) (?:chalega|chalegi|चलेगा|चलेगी)[।.!]?"
+)
 
 
 def our_meaning(reply: str) -> str | None:
@@ -167,4 +172,6 @@ def our_meaning(reply: str) -> str | None:
         if yes["works"]:
             return f"Yes, {clock} works for me."
         return f"Yes, I'll come at {clock}{' if I can manage' if yes['if'] else ''}."
+    if works := _HINDI_WORKS.fullmatch(reply.strip().casefold()):
+        return f"{works[1]} works for me."
     return _KNOWN.get(plain(reply))
