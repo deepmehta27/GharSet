@@ -143,7 +143,7 @@ PHRASES = {
         periods=("ସକାଳ", "ଦିନ", "ସନ୍ଧ୍ୟା", "ରାତି"),
     ),
     "English": Phrases(
-        again="{name}, {owner}'s AI assistant again. Can you surely come {when}? Please say the time.",
+        again="{name}, {owner}'s AI assistant again. Can you definitely come {when}? Please say the time.",
         ask=(
             "Hello {name}. I'm {owner}'s AI assistant. "
             "Can you come {when}? Please say the time in your answer."
