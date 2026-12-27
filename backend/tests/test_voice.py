@@ -478,3 +478,18 @@ def test_a_slow_translation_does_not_hold_up_the_verdict(client, live, monkeypat
 )
 def test_a_time_that_works_is_not_read_as_leaving(reply, meaning):
     assert our_meaning(reply) == meaning
+
+
+def test_the_second_call_is_shorter_but_still_says_it_is_an_ai(client, fake_sarvam):
+    unsure = {"confirmed": 0.1, "declined": 0.1, "unclear": 0.8}
+    sarvam, _ = fake_sarvam(answer=unsure, chat=SIX)
+    app.dependency_overrides[get_sarvam] = lambda: sarvam
+    url = call(client)
+    task = client.post(f"{url}/simulate", json={"reply": "हो, बघते"}).json()
+    first = task["calls"][0]["question"]
+    step = {"action": "call_again", "version": task["version"]}
+    again = client.post(f"/api/tasks/{task['id']}/actions", json=step).json()["calls"][-1]
+    assert first.startswith("नमस्कार Sunita")
+    assert not again["question"].startswith("नमस्कार")
+    assert len(again["question"]) < len(first)
+    assert "AI" in again["question"] and "AI" in again["question_en"]

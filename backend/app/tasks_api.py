@@ -128,8 +128,15 @@ async def press_button(task_id: str, body: ActionRequest, store: StoreDep, now: 
         task.says = results_of(task, helpers, now.date())
         if call:
             helper, planned, today = call.helper, call.planned_for, now.date()
-            call.question = opening_line(helper.language, helper.name, DEMO_OWNER, planned, today)
-            call.question_en = opening_line("English", helper.name, DEMO_OWNER, planned, today)
+            # Only if they heard us before. A call nobody picked up starts from the beginning.
+            again = any(
+                other.helper.id == helper.id and other.result == CallResult.CONNECTED
+                for other in task.calls
+                if other is not call
+            )
+            for language, field in [(helper.language, "question"), ("English", "question_en")]:
+                line = opening_line(language, helper.name, DEMO_OWNER, planned, today, again)
+                setattr(call, field, line)
     return task
 
 

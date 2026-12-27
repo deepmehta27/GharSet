@@ -159,7 +159,8 @@ It says **confirmed** only when all three checks pass:
 | At least 85% sure it is a clear yes, with no "I'll see", "maybe" or "if" | Sarvam Prism and a word list | Walls |
 | They said the time back, or offered it themselves in the call before, and it is the right day and time | Sarvam 105B reads it, plain code compares it, Prism has to agree | Roof |
 
-So a bare "haan haan" stays unclear, because no time was said back.
+So a bare "haan haan" stays unclear, because no time was said back. A reply that is a question,
+like "6 baje aa jaogi?", is never a yes either.
 
 If only the time is missing, you decide: "Sunita said yes, but didn't say the time." You can press
 **OK, 6 PM** or call once more. GharSet never accepts such a yes by itself, and an "I'll see" doesn't

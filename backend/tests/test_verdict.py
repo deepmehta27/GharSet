@@ -7,7 +7,7 @@ import pytest
 from app.demo import SCRIPT
 from app.maybe import late_word, maybe_word
 from app.meanings import only_yes, says_yes_to
-from app.verdict import decide, judge_reply
+from app.verdict import decide, judge_reply, not_a_question
 
 TODAY = date(2026, 12, 25)
 SIX_PM = datetime(2026, 12, 26, 18)
@@ -498,3 +498,18 @@ def test_no_practice_reply_that_is_not_a_yes_gets_through():
     read_by_us = [reply for reply in replies if says_yes_to(reply["reply"], time(18))]
     assert len(read_by_us) > 20
     assert {reply["expected"] for reply in read_by_us} == {"confirmed"}
+
+
+@pytest.mark.parametrize("can_accept", [False, True])
+def test_a_question_is_never_a_yes(can_accept):
+    """ "हाँ, कल शाम 6 बजे आ जाओगी?" was booked as a real yes."""
+    verdict = decide(YES, 0.1, 0.1, None if can_accept else heard(), SIX_PM, TODAY)
+    assert verdict.outcome == ("unclear" if can_accept else "confirmed")
+    not_a_question(verdict)
+    assert (verdict.outcome, verdict.firm, verdict.can_accept) == ("unclear", False, False)
+
+
+def test_an_offer_asked_as_a_question_stays_an_offer():
+    verdict = decide(YES, 0.1, 0.9, heard(hour=7), SIX_PM, TODAY)
+    not_a_question(verdict)
+    assert verdict.outcome == "counter_offer"

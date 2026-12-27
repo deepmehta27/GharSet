@@ -280,6 +280,19 @@ def decide(
     return verdict(Outcome.CONFIRMED, f"They will come at {say_time(planned_time)}.", **offer)
 
 
+def not_a_question(verdict: Verdict) -> None:
+    """ "Haan, 6 baje aa jaogi?" asks something back. It is never a yes, and gets no OK button.
+
+    Both models once took exactly that for a yes. An offer like "7 baje aaun?" stays an offer.
+    """
+    if verdict.outcome != Outcome.CONFIRMED and not verdict.can_accept:
+        return
+    verdict.outcome = Outcome.UNCLEAR
+    verdict.reason = "They asked a question, so it isn't a yes yet."
+    verdict.firm = verdict.can_accept = verdict.shaky = False
+    verdict.checks[0] = Check(name="Clear yes", passed=False, detail="It was a question")
+
+
 async def judge_reply(
     sarvam: Sarvam,
     question: str,
@@ -319,5 +332,7 @@ async def judge_reply(
         bare=only_yes(reply),
         said_before=said_before,
     )
+    if "?" in reply or "？" in reply:
+        not_a_question(verdict)
     verdict.asked_not_to_call = answers["no_more_calls"].noul >= NO_MORE_CALLS_AT
     return verdict

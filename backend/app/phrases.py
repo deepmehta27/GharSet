@@ -8,6 +8,8 @@ from datetime import date, datetime
 @dataclass(frozen=True)
 class Phrases:
     ask: str
+    # The second call to the same helper. Shorter, and it still says it is an AI.
+    again: str
     # The day, the part of the day and the time, in the order this language says them.
     when: str
     near_days: tuple[str, str, str]
@@ -18,6 +20,7 @@ class Phrases:
 
 PHRASES = {
     "Hindi": Phrases(
+        again="{name} जी, {owner} जी की AI असिस्टेंट फिर से। {when} पक्का आना हो पाएगा? समय भी बता दीजिए।",
         ask=(
             "नमस्ते {name} जी। मैं {owner} जी की AI असिस्टेंट हूं। "
             "क्या {when} आपका आना हो पाएगा? जवाब में समय भी बता दीजिए।"
@@ -28,6 +31,7 @@ PHRASES = {
         periods=("सुबह", "दोपहर", "शाम", "रात"),
     ),
     "Marathi": Phrases(
+        again="{name}, {owner} यांची AI असिस्टंट पुन्हा. {when} नक्की जमेल का? वेळही सांगा.",
         ask=(
             "नमस्कार {name}. मी {owner} यांची AI असिस्टंट बोलतेय. "
             "तुम्हाला {when} यायला जमेल का? उत्तरात वेळही सांगा."
@@ -38,6 +42,7 @@ PHRASES = {
         periods=("सकाळी", "दुपारी", "संध्याकाळी", "रात्री"),
     ),
     "Kannada": Phrases(
+        again="{name}, {owner} ಅವರ AI ಅಸಿಸ್ಟೆಂಟ್ ಮತ್ತೆ. {when} ಖಂಡಿತ ಬರೋಕೆ ಆಗುತ್ತಾ? ಸಮಯವನ್ನೂ ಹೇಳಿ.",
         ask=(
             "ನಮಸ್ಕಾರ {name}. ನಾನು {owner} ಅವರ AI ಅಸಿಸ್ಟೆಂಟ್. ನಿಮಗೆ {when} ಬರೋಕೆ ಆಗುತ್ತಾ? ಉತ್ತರದಲ್ಲಿ ಸಮಯವನ್ನೂ ಹೇಳಿ."
         ),
@@ -47,6 +52,7 @@ PHRASES = {
         periods=("ಬೆಳಿಗ್ಗೆ", "ಮಧ್ಯಾಹ್ನ", "ಸಂಜೆ", "ರಾತ್ರಿ"),
     ),
     "Tamil": Phrases(
+        again="{name}, {owner} AI அசிஸ்டென்ட் மறுபடியும். {when} கண்டிப்பா வர முடியுமா? நேரத்தையும் சொல்லுங்க.",
         ask=(
             "வணக்கம் {name}. நான் {owner} அவங்களோட AI அசிஸ்டென்ட். "
             "{when} உங்களால வர முடியுமா? பதில்ல நேரத்தையும் சொல்லுங்க."
@@ -65,6 +71,7 @@ PHRASES = {
         periods=("காலையில", "மதியம்", "சாயங்காலம்", "ராத்திரி"),
     ),
     "Telugu": Phrases(
+        again="{name} గారు, {owner} గారి AI అసిస్టెంట్ మళ్ళీ. {when} తప్పకుండా రాగలరా? టైమ్ కూడా చెప్పండి.",
         ask=("నమస్కారం {name} గారు. నేను {owner} గారి AI అసిస్టెంట్ ని. {when} మీరు రాగలరా? జవాబులో టైమ్ కూడా చెప్పండి."),
         when="{day} {period} {time} గంటలకు",
         near_days=("ఈరోజు", "రేపు", "ఎల్లుండి"),
@@ -80,6 +87,7 @@ PHRASES = {
         periods=("ఉదయం", "మధ్యాహ్నం", "సాయంత్రం", "రాత్రి"),
     ),
     "Bengali": Phrases(
+        again="{name}, {owner}-র AI অ্যাসিস্ট্যান্ট আবার। {when} ঠিক আসতে পারবেন? সময়টাও বলবেন।",
         ask=(
             "নমস্কার {name}। আমি {owner}-র AI অ্যাসিস্ট্যান্ট। "
             "আপনি কি {when} আসতে পারবেন? উত্তরে সময়টাও বলে দেবেন।"
@@ -90,6 +98,7 @@ PHRASES = {
         periods=("সকাল", "দুপুর", "বিকেল", "রাত"),
     ),
     "Gujarati": Phrases(
+        again="{name}, {owner} ની AI આસિસ્ટન્ટ ફરીથી. {when} પાકું આવી શકશો? સમય પણ કહેજો.",
         ask=("નમસ્તે {name}. હું {owner} ની AI આસિસ્ટન્ટ છું. {when} તમે આવી શકશો? જવાબમાં સમય પણ કહેજો."),
         when="{day} {period} {time} વાગ્યે",
         near_days=("આજે", "કાલે", "પરમદિવસે"),
@@ -97,6 +106,7 @@ PHRASES = {
         periods=("સવારે", "બપોરે", "સાંજે", "રાત્રે"),
     ),
     "Malayalam": Phrases(
+        again="{name}, {owner} യുടെ AI അസിസ്റ്റന്റ് വീണ്ടും. {when} ഉറപ്പായും വരാൻ പറ്റുമോ? സമയവും പറയണേ.",
         ask=(
             "നമസ്കാരം {name}. ഞാൻ {owner} യുടെ AI അസിസ്റ്റന്റ് ആണ്. {when} വരാൻ പറ്റുമോ? മറുപടിയിൽ സമയവും പറയണേ."
         ),
@@ -114,6 +124,7 @@ PHRASES = {
         periods=("രാവിലെ", "ഉച്ചയ്ക്ക്", "വൈകുന്നേരം", "രാത്രി"),
     ),
     "Punjabi": Phrases(
+        again="{name} ਜੀ, {owner} ਜੀ ਦਾ AI ਅਸਿਸਟੈਂਟ ਫਿਰ ਤੋਂ। {when} ਪੱਕਾ ਆ ਸਕੋਗੇ? ਸਮਾਂ ਵੀ ਦੱਸ ਦਿਓ।",
         ask=(
             "ਸਤ ਸ੍ਰੀ ਅਕਾਲ {name} ਜੀ। ਮੈਂ {owner} ਜੀ ਦਾ AI ਅਸਿਸਟੈਂਟ ਹਾਂ। "
             "ਕੀ ਤੁਸੀਂ {when} ਆ ਸਕੋਗੇ? ਜਵਾਬ ਵਿੱਚ ਸਮਾਂ ਵੀ ਦੱਸ ਦਿਓ।"
@@ -124,6 +135,7 @@ PHRASES = {
         periods=("ਸਵੇਰੇ", "ਦੁਪਹਿਰ", "ਸ਼ਾਮ", "ਰਾਤ"),
     ),
     "Odia": Phrases(
+        again="{name}, {owner} ଙ୍କ AI ଆସିଷ୍ଟାଣ୍ଟ ପୁଣି। {when} ନିଶ୍ଚୟ ଆସିପାରିବେ କି? ସମୟ ବି କହିବେ।",
         ask=("ନମସ୍କାର {name}। ମୁଁ {owner} ଙ୍କ AI ଆସିଷ୍ଟାଣ୍ଟ। ଆପଣ {when} ଆସିପାରିବେ କି? ଉତ୍ତରରେ ସମୟ ବି କହିଦେବେ।"),
         when="{day} {period} {time}ଟାରେ",
         near_days=("ଆଜି", "କାଲି", "ପଅରଦିନ"),
@@ -131,6 +143,7 @@ PHRASES = {
         periods=("ସକାଳ", "ଦିନ", "ସନ୍ଧ୍ୟା", "ରାତି"),
     ),
     "English": Phrases(
+        again="{name}, {owner}'s AI assistant again. Can you surely come {when}? Please say the time.",
         ask=(
             "Hello {name}. I'm {owner}'s AI assistant. "
             "Can you come {when}? Please say the time in your answer."
@@ -177,6 +190,9 @@ def say_when(language: str, when: datetime, today: date) -> str:
     )
 
 
-def opening_line(language: str, name: str, owner: str, when: datetime, today: date) -> str:
-    ask = PHRASES[language].ask
+def opening_line(
+    language: str, name: str, owner: str, when: datetime, today: date, again: bool = False
+) -> str:
+    words = PHRASES[language]
+    ask = words.again if again else words.ask
     return ask.format(name=name, owner=owner, when=say_when(language, when, today))
