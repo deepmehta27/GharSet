@@ -1,4 +1,5 @@
 import json
+import unicodedata
 from datetime import date, datetime, time
 
 import pytest
@@ -7,7 +8,7 @@ from app.demo import HOUSE_REQUEST, SAVED_JOBS
 from app.household import DEMO_HELPERS
 from app.plan import build_plans, make_plans
 from app.sarvam import SarvamError
-from app.when import IST
+from app.when import IST, PART_OF_AN_HOUR, SHARP
 
 NOW = datetime(2026, 12, 25, 17, 0, tzinfo=IST)
 TEXT = "Kal 4 log dinner pe hain, Sunita ko bol do 6 baje aaye"
@@ -251,6 +252,59 @@ async def test_an_answer_we_cannot_read_is_asked_for_only_once_more(fake_sarvam)
     with pytest.raises(SarvamError, match="could not read"):
         await make_plans(sarvam, TEXT, DEMO_HELPERS, NOW)
     assert len(client.chat_requests) == 2
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "शाम 6 बजे",
+        "संध्याकाळी 6 वाजता",
+        "ಸಂಜೆ 6 ಗಂಟೆಗೆ",
+        "சாயங்காலம் 6 மணிக்கு",
+        "సాయంత్రం 6 గంటలకు",
+        "সন্ধ্যা 6টায়",
+        "સાંજે 6 વાગ્યે",
+        "വൈകിട്ട് 6 മണിക്ക്",
+        "ਸ਼ਾਮ 6 ਵਜੇ",
+        "ସନ୍ଧ୍ୟା 6ଟାରେ",
+    ],
+)
+def test_made_up_minutes_are_dropped_in_every_language(words):
+    """The model once read "சாயங்காலம் 6 மணிக்கு" as 6:30."""
+    at = {"day_words": "Kal", "time_words": words, "minute": 30}
+    assert plan_for(f"Kal Sunita {words}", **at).arrive_at == time(18)
+
+
+@pytest.mark.parametrize(
+    ("text", "words"),
+    [
+        ("সাড়ে 6টায়", "6টায়"),
+        ("સાડા 6 વાગ્યે", "6 વાગ્યે"),
+        ("ਸਾਢੇ 6 ਵਜੇ", "6 ਵਜੇ"),
+        ("ସାଢ଼େ 6ଟାରେ", "6ଟାରେ"),
+        ("6ವರೆ ಗಂಟೆಗೆ", "6ವರೆ ಗಂಟೆಗೆ"),
+        ("6 அரை மணிக்கு", "6 அரை மணிக்கு"),
+        ("6న్నర గంటలకు", "6న్నర గంటలకు"),
+        ("6 അര മണിക്ക്", "6 അര മണിക്ക്"),
+    ],
+)
+def test_half_past_is_kept_in_every_language(text, words):
+    at = {"day_words": "Kal", "time_words": words, "minute": 30}
+    assert plan_for(f"Kal Sunita {text}", **at).arrive_at == time(18, 30)
+
+
+def test_our_own_words_are_written_like_the_text_we_compare_them_with():
+    """Some Bengali, Punjabi and Odia letters can be written in two ways. See _plain."""
+    for pattern in (SHARP, PART_OF_AN_HOUR):
+        assert unicodedata.is_normalized("NFC", pattern.pattern)
+
+
+async def test_an_empty_plan_is_asked_for_only_once_more(fake_sarvam):
+    """The model once found nobody in a clear request, and got it right the next time."""
+    sarvam, client = fake_sarvam(chat='{"jobs": []}')
+    plans = await make_plans(sarvam, TEXT, DEMO_HELPERS, NOW)
+    assert len(client.chat_requests) == 2
+    assert plans.jobs[0].questions == ["Which day should they come?", "What time should they come?"]
 
 
 @pytest.mark.parametrize("wrong", ["helper_name", "null", None, "Ramesh"])

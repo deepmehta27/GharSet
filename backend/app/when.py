@@ -5,6 +5,8 @@ import unicodedata
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from app.phrases import PHRASES
+
 IST = ZoneInfo("Asia/Kolkata")
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 DAY_WORDS = ["aaj", "kal", "parso", *WEEKDAYS, "not_stated"]
@@ -92,12 +94,17 @@ def keep_what_was_said(raw: dict, text: str) -> dict:
     return kept
 
 
-# "9 baje" and nothing else, so it is 9 sharp.
+PARTS_OF_THE_DAY = "|".join(part for words in PHRASES.values() for part in words.periods)
+O_CLOCK = "baje|bje|vajta|am|pm|o'?clock|बजे|वाजता|ಗಂಟೆಗೆ|மணிக்கு|గంటలకు|টায়|વાગ્યે|മണിക്ക്|ਵਜੇ|ଟାରେ"
+# "9 baje" or "संध्याकाळी 6 वाजता" and nothing else, so it is sharp.
 SHARP = re.compile(
-    r"\s*(at\s+)?\d{1,2}\s*(baje|bje|बजे|वाजता|vajta|am|pm|o'?clock)?\s*", re.IGNORECASE
+    rf"((at|{PARTS_OF_THE_DAY}|വൈകിട്ട്|সন্ধ্যা) )?\d{{1,2}} ?({O_CLOCK})?", re.IGNORECASE
 )
+# "Saadhe 6" is half past 6. Kannada, Tamil, Telugu and Malayalam say it after the 6, and then it
+# isn't SHARP any more.
 PART_OF_AN_HOUR = re.compile(
-    r"sa+dh?e|sa+va|sawa|pa+u?ne|pavne|साढ़?े|साडे|सव्वा|सवा|पौने|पावणे|half|quarter|past|minute|मिनट",
+    "sa+dh?e|sa+va|sawa|pa+u?ne|pavne|साढ़?े|साडे|सव्वा|सवा|पौने|पावणे|half|quarter|past|minute|मिनट|"
+    "সাড়ে|সওয়া|সোয়া|পৌনে|સાડા|સવા|પોણા|ਸਾਢੇ|ਸਵਾ|ਪੌਣੇ|ସାଢ଼?େ|ସୱା|ପଉଣେ|ପୌଣେ",
     re.IGNORECASE,
 )
 
