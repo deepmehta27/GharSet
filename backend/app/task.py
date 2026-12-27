@@ -22,7 +22,7 @@ from app.when import IST, say_time
 
 MAX_ATTEMPTS = 2
 CALLS_FROM = time(8)
-CALLS_UNTIL = time(21)
+CALLS_UNTIL = time(22)
 DAYS_AHEAD = 7
 
 
@@ -315,7 +315,7 @@ def _place_call(task: Task, helper: Helper, now: datetime) -> Call:
         raise TaskError(f"I already called {helper.name} {MAX_ATTEMPTS} times.")
     # A simulated call rings no one, so judges can try the demo at night.
     if not task.simulated and not CALLS_FROM <= now.time() < CALLS_UNTIL:
-        raise TaskError("I only call people between 8 AM and 9 PM.")
+        raise TaskError("I only call people between 8 AM and 10 PM.")
 
     call = Call(
         helper=helper,

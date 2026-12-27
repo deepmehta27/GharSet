@@ -275,15 +275,15 @@ def test_a_backup_without_consent_is_skipped():
 
 @pytest.mark.parametrize(
     ("clock", "allowed"),
-    [("07:59", False), ("08:00", True), ("20:59", True), ("21:00", False), ("02:00", False)],
+    [("07:59", False), ("08:00", True), ("21:59", True), ("22:00", False), ("02:00", False)],
 )
-def test_real_calls_only_ring_between_8_and_9(clock, allowed):
+def test_real_calls_only_ring_between_8_and_10(clock, allowed):
     now = datetime.combine(NOW.date(), time.fromisoformat(clock), tzinfo=IST)
     task = make_task(simulated=False)
     if allowed:
         assert press(task, "call", now=now)
     else:
-        with pytest.raises(TaskError, match="between 8 AM and 9 PM"):
+        with pytest.raises(TaskError, match="between 8 AM and 10 PM"):
             press(task, "call", now=now)
 
 

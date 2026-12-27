@@ -267,7 +267,7 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 - You approve every call. A backup is never called on its own.
 - Only helpers who agreed to calls are called. If one asks us to stop, we stop.
 - At most 2 calls per helper for one task.
-- Real calls only between 8 AM and 9 PM, Indian time.
+- Real calls only between 8 AM and 10 PM, Indian time.
 - The caller says it is an AI and who it is calling for.
 - A double tap, a lost connection or a repeated result never places a second call.
 

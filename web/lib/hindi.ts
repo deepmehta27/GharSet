@@ -143,7 +143,7 @@ export const MESSAGES: Record<string, string> = {
   "That helper is not in your list.": "ये आपकी लिस्ट में नहीं हैं।",
   "I can plan up to {count} days ahead.": "मैं {count} दिन आगे तक ही बुला सकती हूं।",
   "I already called {name} {count} times.": "{name} को {count} बार फोन कर चुकी हूं।",
-  "I only call people between 8 AM and 9 PM.": "मैं सुबह 8 से रात 9 बजे के बीच ही फोन करती हूं।",
+  "I only call people between 8 AM and 10 PM.": "मैं सुबह 8 से रात 10 बजे के बीच ही फोन करती हूं।",
   "{name} has not agreed to these calls.": "{name} ने ऐसे फोन के लिए हां नहीं कहा है।",
   "That time has already passed.": "वह समय निकल चुका है।",
   "This call is already over.": "यह फोन कट चुका है।",
