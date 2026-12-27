@@ -602,6 +602,76 @@ async def test_a_no_with_another_time_in_it_is_an_offer(
         assert verdict.offered_time == time(20)
 
 
+# What Prism really gave these on 27 Dec 2026. The same reply got another first place in every run.
+@pytest.mark.parametrize(
+    ("reply", "answer", "maybe", "outcome", "settled"),
+    [
+        ("6 nahi, 8 vajta chalel?", (0.17, 0.36, 0.47), 0.1, "counter_offer", False),
+        ("6 nahi, 8 vajta chalel?", (0.26, 0.38, 0.36), 0.7, "counter_offer", False),
+        ("6 nahi, 8 vajta chalel?", (0.51, 0.45, 0.04), 0.1, "counter_offer", False),
+        ("6 नाही 8 वाजता येते।", (0.51, 0.45, 0.04), 0.1, "counter_offer", True),
+        ("6 नाही 8 वाजता येते।", (0.17, 0.36, 0.47), 0.1, "counter_offer", False),
+        # An unclear reply with anything else in it stays unclear.
+        ("6 nahi, 8 baje chalega agar bus mili", (0.03, 0.04, 0.93), 0.1, "unclear", False),
+        ("8 baje bata dungi", (0.03, 0.04, 0.93), 0.1, "unclear", False),
+        ("6 nahi, 8 baje aaungi", (0.03, 0.04, 0.93), 0.7, "unclear", False),
+    ],
+)
+@pytest.mark.parametrize("found", [True, False])
+async def test_an_offer_we_can_read_ourselves_never_depends_on_the_models(
+    fake_sarvam, reply, answer, maybe, outcome, settled, found
+):
+    quoted = "8 वाजता" if "वाजता" in reply else "8 vajta" if "vajta" in reply else "8 baje"
+    chat = read(quoted, 8) if found else read(None, None)
+    probabilities = dict(zip(("confirmed", "declined", "unclear"), answer))
+    sarvam, _ = fake_sarvam(answer=probabilities, chat=chat, other_time=0.1, maybe=maybe)
+    verdict = await judge_reply(sarvam, "Kal 6 baje?", reply, SIX_PM, TODAY)
+    assert (verdict.outcome, verdict.settled) == (outcome, settled)
+    if outcome == "counter_offer":
+        assert verdict.offered_time == time(20)
+
+
+@pytest.mark.parametrize(
+    ("reply", "quoted"),
+    [
+        ("Haan, 6 baje ke baad aaungi", "6 baje"),
+        ("हाँ, 6 बजे के बाद आ जाऊँगी", "6 बजे"),
+        ("हो, ६ वाजल्यानंतर येते", "६"),
+        ("Yes, I will come after 6", "6"),
+        ("சரி, 6 மணிக்கு அப்புறம் வரேன்", "6 மணிக்கு"),
+        ("হ্যাঁ, 6টার পরে আসব", "6টার"),
+    ],
+)
+async def test_after_six_is_not_a_yes_to_six(fake_sarvam, reply, quoted):
+    # The live site booked the first two for 6 PM on 27 Dec 2026.
+    sarvam, _ = fake_sarvam(answer=YES, chat=read(quoted, 6), other_time=0.1)
+    verdict = await judge_reply(sarvam, "Kal 6 baje?", reply, SIX_PM, TODAY)
+    assert (verdict.outcome, verdict.shaky, verdict.settled) == ("unclear", True, False)
+
+
+async def test_after_eight_is_an_offer_that_we_settle_in_another_call(fake_sarvam):
+    answer = {"confirmed": 0.64, "declined": 0.31, "unclear": 0.05}
+    sarvam, _ = fake_sarvam(answer=answer, chat=read("8 baje", 8), other_time=0.9)
+    reply = "6 nahi, 8 baje ke baad aaungi"
+    verdict = await judge_reply(sarvam, "Kal 6 baje?", reply, SIX_PM, TODAY)
+    assert (verdict.outcome, verdict.settled) == ("counter_offer", False)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Haan, 6 baje aaungi, uske baad bazaar jaungi",
+        "6 baje aa jaungi. Baad mein baat karte hain",
+        "I'll come at 6, after lunch",
+        "6 baje se pehle aa jaungi",
+        "6টায় পরোটা বানাব",
+        "6 baje mela hai",
+    ],
+)
+def test_after_something_else_is_not_late(reply):
+    assert late_word(reply) is None
+
+
 async def test_an_offer_in_a_no_needs_the_other_checks_too(fake_sarvam):
     reply, chat = "6 nahi, 8 baje aaungi", read("8 baje", 8)
     for changes in ({"contradiction": 0.9}, {"maybe": 0.9}):
@@ -685,7 +755,7 @@ def test_we_read_the_offered_time_ourselves_only_if_we_know_every_word(reply, cl
 @pytest.mark.parametrize(
     ("reply", "looks"),
     [
-        ("6 baje nahi, 8 baje aaungi", True),
+        ("6 baje nahi, bachche ko chhodke 8 baje aaungi", True),
         ("Kal nahi, parso aa sakti hoon", True),
         ("Nahi, mujhe gaon jaana hai", False),
         ("नहीं जी, मैं नहीं आ पाऊंगी", False),

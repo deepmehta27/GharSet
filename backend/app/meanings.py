@@ -317,12 +317,24 @@ _ONLY_A_PROPOSAL = re.compile(
 )
 
 
+_ONLY_A_PROMISE = re.compile(rf"{_BETWEEN}(?:{_any_of(_PROMISE + ', ' + _CAN_COME)}){_ADDRESS}")
+
+
 def proposed_time(reply: str) -> tuple[int, int] | None:
     """The 7 in "6 baje nahi. 7 baje chalega?", if there is nothing else in the reply.
 
     Again only if we know every word, so never for "saadhe 7", "subah 7 baje", "7 baje ke baad" or
     "7 baje chalega agar bus mili".
     """
+    return _last_time(reply, _ONLY_A_PROPOSAL)
+
+
+def promised_time(reply: str) -> tuple[int, int] | None:
+    """The same for the 8 in "6 nahi, 8 baje aaungi"."""
+    return _last_time(reply, _ONLY_A_PROMISE)
+
+
+def _last_time(reply: str, follows: re.Pattern) -> tuple[int, int] | None:
     numbers = list(re.finditer(r"(\d+)(?:[:.](\d\d))?", reply))
     if not numbers or any(sign in reply for sign in "½¼¾+/") or _NEITHER.search(plain(reply)):
         return None
@@ -333,7 +345,7 @@ def proposed_time(reply: str) -> tuple[int, int] | None:
     if hour > 23 or minute > 59 or (len(numbers) > 1 and not _NOT & set(since)):
         return None
     known = set(plain(reply[: number.start()]).split()) <= _WORDS_WE_KNOW
-    alone = _ONLY_A_PROPOSAL.fullmatch(plain(reply[number.end() :]))
+    alone = follows.fullmatch(plain(reply[number.end() :]))
     return (hour, minute) if known and alone else None
 
 

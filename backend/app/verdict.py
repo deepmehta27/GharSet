@@ -15,6 +15,7 @@ from app.meanings import (
     may_offer,
     only_yes,
     promised_at,
+    promised_time,
     proposed_at,
     proposed_time,
     says_yes_to,
@@ -205,13 +206,15 @@ def decide(
     said_before: bool = False,
     promised: bool = False,
     proposed: bool = False,
+    known: bool = False,
 ) -> Verdict:
     """The rules. `heard` is the day and time we heard, or None if we never had to look.
     `maybe` says why it is no promise, whatever else they said. `late` is a word like "late" in
     the reply. `bare` is a yes and nothing else.
     `said_before` means that this day and time was their own offer in the call before.
     `promised` means that "I'll come" stands right after the day or time we heard,
-    and `proposed` the same for "will that do?"."""
+    and `proposed` the same for "will that do?".
+    `known` means that our own code read the time, and knows every word of the reply."""
     label = max(probabilities, key=probabilities.get)
     score = probabilities[label]
     clear_yes = label == "confirmed" and score >= CONFIRM_AT and not maybe
@@ -242,8 +245,10 @@ def decide(
     # "7 nahi, 8 vajta yete" is a no to 7 and an offer for 8. Prism often only hears the no. We pass
     # the offer on if Prism or our own code sees it too, and it books nothing by itself.
     offered = _offered(heard, planned, today)
-    sees_offer = promised or proposed or other_time_score >= OTHER_TIME_AT
-    if label == "declined" and offered and sees_offer and consistent and not maybe:
+    sees_offer = known or promised or proposed or other_time_score >= OTHER_TIME_AT
+    # Between a no to 6 and "will 7 do?" Prism sometimes can't choose, and calls it unclear.
+    partly_no = label == "declined" or (label == "unclear" and known)
+    if partly_no and offered and sees_offer and consistent and not maybe:
         day, clock = offered
         other_day = day != planned.date()
         unclear = 1 - probabilities["confirmed"] - probabilities["declined"]
@@ -276,7 +281,8 @@ def decide(
     other_day = offered_day != planned.date()
     other_time = offered_time not in (None, planned_time)
 
-    if not clear_yes and not (score >= OFFER_AT and (other_day or other_time)):
+    # And "6 nahi, 8 vajta yete" is as much a yes as a no, so neither gets a high score.
+    if not clear_yes and not ((known or score >= OFFER_AT) and (other_day or other_time)):
         return verdict(Outcome.UNCLEAR, "It sounded like a yes, but not a sure one.")
     if late and not (other_day or other_time):
         # Also if they said the time: "7 baje aaungi, thoda late hoga" is not a yes to 7.
@@ -284,7 +290,7 @@ def decide(
         checks.append(Check(name="Same day and time", passed=False, detail=detail))
         reason = "They said yes, but they may be late."
         return verdict(Outcome.UNCLEAR, reason, can_accept=True, shaky=True)
-    if (other_day or other_time) != (other_time_score >= OTHER_TIME_AT):
+    if (other_day or other_time) != (known or other_time_score >= OTHER_TIME_AT):
         # sarvam-105b and Prism heard different things, so we don't trust either.
         checks.append(
             Check(name="Same day and time", passed=False, detail="Our two checks disagree")
@@ -294,7 +300,8 @@ def decide(
         # "Not at 6, at 7" is partly a no, but only to the time we asked for. So here it counts how
         # much of the answer is unclear. And if they may be late, 7 isn't settled either.
         unclear = 1 - probabilities["confirmed"] - probabilities.get("declined", 0)
-        offer["firm"] = unclear <= 1 - CONFIRM_AT and not late
+        weak = known and proposed and score < OFFER_AT
+        offer["firm"] = unclear <= 1 - CONFIRM_AT and not late and not weak
         if offer["firm"] and not clear_yes:
             detail = f"Prism: {unclear:.0%} chance it's unclear"
             checks[0] = Check(name="Clear yes", passed=True, detail=detail)
@@ -362,7 +369,13 @@ async def judge_reply(
         may_offer(reply) or (not maybe and answers["other_time"].noul >= OTHER_TIME_AT)
     )
     promised = proposed = False
-    if not word and (offer_in_a_no or (label == "confirmed" and not maybe)):
+    # Another time that we can read ourselves. For the time we asked for, the models have to agree.
+    ours = None if word else promised_time(reply) or proposed_time(reply)
+    if ours and closest_time(*ours, "not_stated", planned.time()) == planned.time():
+        ours = None
+    if not word and (
+        offer_in_a_no or (label == "confirmed" and not maybe) or (label == "unclear" and ours)
+    ):
         raw = await sarvam.extract("agreed_time", TIME_SYSTEM, f"Reply: {reply}", TIME_SCHEMA)
         heard = keep_what_was_said(raw, reply)
         if heard["hour"] is None and says_yes_to(reply, planned.time()):
@@ -373,13 +386,15 @@ async def judge_reply(
         ]
         quotes = [quote for quote in quotes if quote]
         promised, proposed = promised_at(reply, quotes), proposed_at(reply, quotes)
-        if offer_in_a_no and (clock := proposed_time(reply)):
-            if not (promised or proposed):
-                heard |= {"hour": clock[0], "minute": clock[1]}
-                proposed = True
+        if ours:
+            heard |= {"hour": ours[0], "minute": ours[1], "period": "not_stated"}
+            heard["day"] = "not_stated"
+            promised = ours == promised_time(reply)
+            proposed = not promised
             # Prism calls "7 vajta chalel?" a maybe. It is, but we ask them again before we book it.
             # Here we know every word, so there is no "if I get the bus" for Prism to have heard.
-            maybe = None
+            if proposed and label != "confirmed":
+                maybe = None
     other_time_score = answers["other_time"].noul
     verdict = decide(
         probabilities,
@@ -394,6 +409,7 @@ async def judge_reply(
         said_before=said_before,
         promised=promised,
         proposed=proposed,
+        known=ours is not None,
     )
     if asks_back(reply):
         not_a_question(verdict)
