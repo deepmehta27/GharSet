@@ -51,6 +51,32 @@ test("helpers are loaded again if the backend was not up when the page opened", 
   expect(flow().plan).toEqual(PLAN);
 });
 
+test("helpers show up by themselves once the server is awake", async () => {
+  const { backend, flow } = await start({ "/helpers": problem(502, "down") });
+  await pass(3000);
+  expect([flow().helpers, flow().error]).toEqual([[], ""]);
+  backend.routes["/helpers"] = [SUNITA];
+  await pass(3000);
+  expect(flow().helpers).toEqual([SUNITA]);
+  // Nobody asks again after that.
+  const asked = backend.sent.length;
+  await pass(60_000);
+  expect(backend.sent).toHaveLength(asked);
+});
+
+test("we don't ask a server forever that stays down", async () => {
+  const { backend } = await start({ "/helpers": problem(502, "down") });
+  await pass(300_000);
+  expect(backend.sent.filter((name) => name === "/helpers")).toHaveLength(10);
+});
+
+test("after leaving the page nobody asks for the helpers", async () => {
+  const { backend } = await start({ "/helpers": problem(502, "down") });
+  cleanup();
+  await pass(60_000);
+  expect(backend.sent).toHaveLength(1);
+});
+
 test("if the helpers still can't be loaded, we say so and don't show an empty list", async () => {
   const { flow } = await start({ "/helpers": problem(502, "Not answering"), "/plans": { jobs: [PLAN], notes: [] } });
   await act(() => flow().ask("Sunita ko bulao"));

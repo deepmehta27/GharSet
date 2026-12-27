@@ -3,6 +3,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   createTask,
   getHelpers,
+  hearAnswer,
+  hearReply,
+  hearRequest,
   makePlans,
   playHelper,
   pressButton,
@@ -117,4 +120,64 @@ test("a photo gets more time than a button, but not forever", async () => {
   giveUp();
   expect(await answer).toMatchObject({ message: expect.stringContaining("too long") });
   expect(limits).toEqual([30_000]);
+});
+
+const SPOKEN = new Blob(["haan, chalega"], { type: "audio/webm" });
+const LISTENERS = [
+  () => hearAnswer(task(), SPOKEN),
+  () => hearReply(task(), call(), SPOKEN),
+  () => hearRequest(SPOKEN),
+];
+
+/** Each request gets its own limit here, because the second one must not use up the first one's. */
+function stuck(times: number) {
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    const over = new AbortController();
+    setTimeout(() => over.abort(), ms);
+    return over.signal;
+  });
+  const fetch = vi.fn((_path: string, { signal }: RequestInit) =>
+    times-- > 0
+      ? new Promise<Response>((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)))
+      : Promise.resolve(Response.json({ text: "haan, chalega", yes: true, language: "Hindi" })),
+  );
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}
+
+test("a recording that gets stuck is sent once more", async () => {
+  for (const listen of LISTENERS) {
+    const fetch = stuck(1);
+    const heard = listen();
+    await vi.advanceTimersByTimeAsync(9900);
+    expect(fetch).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(JSON.stringify(await heard)).toContain("haan, chalega");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[1][0]).toBe(fetch.mock.calls[0][0]);
+    expect(fetch.mock.calls[1][1].body).toBe(SPOKEN);
+    vi.restoreAllMocks();
+  }
+});
+
+test("nobody waits longer than two tries for a recording", async () => {
+  const fetch = stuck(9);
+  const answer = hearRequest(SPOKEN).catch((problem: Problem) => problem);
+  await vi.advanceTimersByTimeAsync(21_100);
+  expect(await answer).toMatchObject({ message: expect.stringContaining("too long") });
+  await vi.runAllTimersAsync();
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test("a recording that got lost is sent once more, but never after an answer", async () => {
+  const lost = losing(1);
+  const heard = hearRequest(SPOKEN);
+  await vi.runAllTimersAsync();
+  await heard;
+  expect(lost).toHaveBeenCalledTimes(2);
+
+  const fetch = vi.fn(async () => Response.json({ error: "I didn't hear anything." }, { status: 409 }));
+  vi.stubGlobal("fetch", fetch);
+  await expect(hearRequest(SPOKEN)).rejects.toThrow("I didn't hear anything.");
+  expect(fetch).toHaveBeenCalledOnce();
 });
