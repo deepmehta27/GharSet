@@ -34,11 +34,13 @@ language of every call before you approve it. A backup is called in their own.
 ## A photo of the list on your fridge
 
 Many homes already have a handwritten list. Tap **Photo**, and GharSet writes it into the request box,
-next to your photo, for you to check. Nothing is planned or called from a photo until you say so.
+next to your photo, for you to check and change. Nothing is planned or called from a photo until you
+say so.
 
 A 4 that is read as a 5 sends the cook at the wrong hour, and nobody would notice. So two models that
 work in different ways read every photo: Document AI, and Gemma 4 on Sarvam's Token Factory. Plain
-code compares all the numbers, and where they differ GharSet asks you:
+code compares every word, because an overlooked "साढ़े" (half past) or a "parso" for a "kal" is just as
+wrong. Where they differ, GharSet asks you:
 
 > "लक्ष्मी - 4 बजे, सफाई": is that 4 or 5?
 
@@ -221,7 +223,9 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 - No native speaker has checked our lines in any of the 10 languages yet, for the calls or for the
   results. If something sounds odd in yours, please open an issue.
 - Photos were only tried on four lists that we made with handwriting fonts, not on real handwriting
-  yet. If both models misread a number in the same way, GharSet can't notice, so please check the text.
+  yet. If both models misread something in the same way, GharSet can't notice, so please check the text.
+- A correction that you say below a list doesn't change the list. You get a plan for both times, or
+  only for the old one. It is safer to change it in the box.
 - Bengali, Gujarati and Punjabi have few voices, so there the caller is a man.
 
 ## Connect a database

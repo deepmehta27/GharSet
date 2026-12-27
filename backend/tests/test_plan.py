@@ -135,6 +135,17 @@ def said(plans):
     return [(plan.helper.name, plan.arrive_at.hour) for plan in plans.jobs if plan.helper]
 
 
+def test_someone_who_is_planned_twice_is_pointed_out():
+    """Really happened with "Lakshmi 4 baje" said below a list that had her at 5."""
+    text = "Kal Sunita 6 baje. Lakshmi 5 baje. Lakshmi 4 baje"
+    jobs = [job("Sunita", "6 baje", 6), job("Lakshmi", "5 baje", 5), job("Lakshmi", "4 baje", 4)]
+    plans = plans_for(text, *jobs)
+    assert said(plans) == [("Sunita", 18), ("Lakshmi", 17), ("Lakshmi", 16)]
+    twice = "I have 2 plans for Lakshmi. If one of them is wrong, don't call for it."
+    assert plans.notes == [twice]
+    assert plans_for(text, *jobs[:2]).notes == []
+
+
 def test_one_sentence_for_the_whole_house():
     plans = plans_for(HOUSE_REQUEST, SUNITA, LAKSHMI, RAMESH)
     assert said(plans) == [("Sunita", 18), ("Lakshmi", 16), ("Ramesh", 19)]

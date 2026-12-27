@@ -164,7 +164,8 @@ def build_plans(raw: dict, text: str, helpers: list[Helper], now: datetime) -> P
     for helper in named:
         if helper.id not in planned:
             notes.append(f"You also said {helper.name}, but I have no plan for them.")
-    return Plans(jobs=jobs, notes=notes + _shared_times(found[:MOST_JOBS], jobs, text))
+    notes += _planned_twice(jobs) + _shared_times(found[:MOST_JOBS], jobs, text)
+    return Plans(jobs=jobs, notes=notes)
 
 
 def _checked(job: dict, text: str, helpers: list[Helper]) -> dict:
@@ -179,6 +180,17 @@ def _checked(job: dict, text: str, helpers: list[Helper]) -> dict:
     if job["minute"] and no_minutes_said(job["time_words"], text):
         job["minute"] = 0
     return job
+
+
+def _planned_twice(jobs: list[Plan]) -> list[str]:
+    """Morning and evening are fine. But "Lakshmi 5 baje. Lakshmi 4 baje" can also be a correction,
+    and then we have the old time and the new one."""
+    names = [job.helper.name for job in jobs if job.helper]
+    return [
+        f"I have {names.count(name)} plans for {name}. If one of them is wrong, don't call for it."
+        for name in dict.fromkeys(names)
+        if names.count(name) > 1
+    ]
 
 
 def _shared_times(found: list[dict], jobs: list[Plan], text: str) -> list[str]:
