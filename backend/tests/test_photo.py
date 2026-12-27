@@ -1,4 +1,5 @@
 import asyncio
+from itertools import combinations
 
 import pytest
 from fastapi.testclient import TestClient
@@ -6,7 +7,8 @@ from fastapi.testclient import TestClient
 from app import main, photo
 from app.config import get_settings
 from app.main import app
-from app.photo import ONE_READER, OTHER_NUMBERS, TOO_LONG, VERY_DIFFERENT, compare, read_list, tidy
+from app.photo import ONE_READER, TOO_LONG, VERY_DIFFERENT, compare, read_list, tidy
+from app.phrases import PHRASES
 from app.sarvam import Sarvam, SarvamError, get_sarvam
 from app.task import TaskError
 
@@ -52,23 +54,92 @@ async def test_another_number_is_asked_about(fake_sarvam):
 
 
 @pytest.mark.parametrize(
+    ("page", "copy"),
+    [
+        ("Ramesh 7:30", "Ramesh 7.30"),
+        ("रमेश ७:३० बजे", "रमेश 7:30 बजे"),
+        ("Sunita 06:00", "sunita - 6"),
+        ("SUNITA 6 P.M.", "sunita 6 pm"),
+        ("Kal Sunita\n6 baje", "Kal\nSunita\n6 baje"),
+        ("Sunita 6baje, station drop", "Sunita 6 baje stationdrop"),
+        ("1. Sunita 6 baje\n2) Ramesh 7 baje", "Sunita 6 baje\nRamesh 7 baje"),
+        # Another way to write the same letters, with and without the dot or an invisible joiner.
+        ("साढ़े 6 बजे", "साढे 6 बजे"),
+        ("तिसऱ्या दिवशी", "तिसर्या दिवशी"),
+        ("रात्रि 9", "रात्\u200dरि 9"),
+        ("Sunita 6 baje", "Sunitha 6 baje"),
+    ],
+)
+def test_another_way_to_write_it_is_no_question(page, copy):
+    assert compare(tidy(page), tidy(copy)) == []
+
+
+@pytest.mark.parametrize(
     ("page", "copy", "doubts"),
     [
-        ("Ramesh 7:30", "Ramesh 7.30", []),
-        ("रमेश ७:३० बजे", "रमेश 7:30 बजे", []),
-        ("Sunita 06:00", "sunita - 06.00", []),
-        ("SUNITA 6 BAJE", "sunita 6 baje", []),
         ("Ramesh 7:30", "Ramesh 7:50", ["“Ramesh 7:30”: is that 7:30 or 7:50?"]),
-        ("Sunita 6 baje 4 log", "Sunita 8 baje 9 log", 2),
-        ("Sunita 6 baje", "Sunita baje", ["Please check the numbers in “Sunita 6 baje”."]),
-        ("Kal Sunita\n6 baje", "Kal\nSunita\n6 baje", []),
-        ("Kal Sunita\n6 baje", "Kal\nSunita\n8 baje", [OTHER_NUMBERS]),
+        ("Ramesh 7:30", "Ramesh 7", ["“Ramesh 7:30”: is that 7:30 or 7?"]),
+        (
+            "Sunita 6 baje 4 log",
+            "Sunita 8 baje 9 log",
+            [
+                "“Sunita 6 baje 4 log”: is that 6 or 8?",
+                "“Sunita 6 baje 4 log”: is that 4 or 9?",
+            ],
+        ),
+        ("Sunita 6 baje", "Sunita baje", ["“Sunita 6 baje”: does it say “6”?"]),
+        ("Kal Sunita\n6 baje", "Kal\nSunita\n8 baje", ["“6 baje”: is that 6 or 8?"]),
+        (
+            "Call 9999900000",
+            "Call 9999900001",
+            ["“Call 9999900000”: is that 9999900000 or 9999900001?"],
+        ),
+        # Half an hour, also if only the second reader saw it.
+        ("सुनीता साढ़े 6 बजे", "सुनीता 6 बजे", ["“सुनीता साढ़े 6 बजे”: does it say “साढ़े”?"]),
+        (
+            "Sunita 6 baje",
+            "Sunita saadhe 6 baje",
+            ["“Sunita saadhe 6 baje”: does it say “saadhe”?"],
+        ),
+        ("Sunita 6½ baje", "Sunita 6 baje", ["“Sunita 6½ baje”: does it say “½”?"]),
+        # This is no numbering, and no other space.
+        ("6. Sunita", "8. Sunita", ["“6. Sunita”: is that 6 or 8?"]),
+        (
+            "Sunita 1 1",
+            "Sunita 11",
+            ["“Sunita 1 1”: does it say “1 1”?", "“Sunita 11”: does it say “11”?"],
+        ),
+        (
+            "Sunita saathbaje",
+            "Sunita aathbaje",
+            ["“Sunita saathbaje”: is that saathbaje or aathbaje?"],
+        ),
+        ("साडेसहा वाजता", "साडेसात वाजता", ["“साडेसहा वाजता”: is that साडेसहा or साडेसात?"]),
+        # Another day, another part of the day, and a time in words.
+        (
+            "Sunita kal 6 baje",
+            "Sunita parso 6 baje",
+            ["“Sunita kal 6 baje”: is that kal or parso?"],
+        ),
+        ("காலை 6 மணி", "மாலை 6 மணி", ["“காலை 6 மணி”: is that காலை or மாலை?"]),
+        ("Sunita saat baje", "Sunita aath baje", ["“Sunita saat baje”: is that saat or aath?"]),
+        ("Kal Sunita 6\nRamesh 7", "Kal Sunita 6", ["“Ramesh 7”: does it say “Ramesh 7”?"]),
+        ("Kal 4 aur 4", "Kal aur", ["“Kal 4 aur 4”: does it say “4”?"]),
         ("Sunita 6 baje", "A cat on a red sofa", [VERY_DIFFERENT]),
+        # Five questions are too many.
+        ("kal 1 a 2 b 3 c 4 d 5 baje", "kal 6 a 7 b 8 c 9 d 0 baje", [VERY_DIFFERENT]),
     ],
 )
 def test_what_the_user_is_asked_to_check(page, copy, doubts):
-    found = compare(tidy(page), tidy(copy))
-    assert len(found) == doubts if isinstance(doubts, int) else found == doubts
+    assert compare(tidy(page), tidy(copy)) == doubts
+
+
+@pytest.mark.parametrize("language", PHRASES)
+def test_two_days_or_parts_of_the_day_are_never_the_same(language):
+    words = PHRASES[language]
+    for group in (words.near_days, words.weekdays, words.periods):
+        for one, other in combinations(sorted(set(group)), 2):
+            assert compare([f"Sunita {one} 6"], [f"Sunita {other} 6"]), (one, other)
 
 
 @pytest.mark.parametrize(
@@ -97,6 +168,25 @@ async def test_a_slow_reader_does_not_hold_up_the_other(fake_sarvam, monkeypatch
     assert (await read_list(sarvam, JPEG)).doubts == [ONE_READER]
     monkeypatch.setattr(sarvam, "copy_photo", slow)
     with pytest.raises(SarvamError, match="too long"):
+        await read_list(sarvam, JPEG)
+
+
+async def test_an_unexpected_answer_does_not_stop_the_other_reader(
+    fake_sarvam, monkeypatch, caplog
+):
+    sarvam, _ = fake_sarvam(page=[("paragraph", LIST)], copy=LIST)
+
+    async def broken(_):
+        raise IndexError("their list")
+
+    monkeypatch.setattr(sarvam, "copy_photo", broken)
+    read = await read_list(sarvam, JPEG)
+    assert (read.text, read.doubts) == (LIST, [ONE_READER])
+    # We see that it happened, but nothing of what was on the photo.
+    assert "IndexError" in caplog.text
+    assert "their list" not in caplog.text
+    monkeypatch.setattr(sarvam, "read_page", broken)
+    with pytest.raises(SarvamError, match="could not read"):
         await read_list(sarvam, JPEG)
 
 
