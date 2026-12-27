@@ -116,6 +116,20 @@ def no_minutes_said(time_words: str, text: str) -> bool:
     return bool(SHARP.fullmatch(_plain(time_words))) and not PART_OF_AN_HOUR.search(plain)
 
 
+# In all our languages, and as people type it in English letters.
+_MORNING = re.compile(
+    "|".join(words.periods[0] for words in PHRASES.values())
+    + r"|morning|सवेरे|सबेरे|सकाळ|ಬೆಳಗ್ಗೆ|காலை|పొద్దున|સવાર|ਸਵੇਰ|\d ?a\.?m\b"
+    + r"|subah|sav[ea]re|sabere|sakali|sakaali|belagg?e|belig+e|kaa?lai|udayam|poddun|sh?okal|raa?vile",
+    re.IGNORECASE,
+)
+
+
+def morning_said(text: str) -> bool:
+    """Anywhere in the request, for anyone. Taking one too many for a morning only means we ask."""
+    return bool(_MORNING.search(_plain(text)))
+
+
 def is_quote(words: str | None, text: str) -> bool:
     return bool(words and words.strip()) and _plain(words) in _plain(text)
 

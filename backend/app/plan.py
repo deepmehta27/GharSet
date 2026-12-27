@@ -13,6 +13,7 @@ from app.when import (
     how_often,
     is_quote,
     keep_what_was_said,
+    morning_said,
     no_minutes_said,
     resolve_day,
     say_time,
@@ -65,6 +66,11 @@ FOR_HOW_MANY = re.compile(rf"\s+for\s+(\d+|{NUMBERS})(\s+(people|guests|persons)
 
 # What people do mean in the morning without saying it.
 EARLY = re.compile(r"breakfast|tiffin", re.IGNORECASE)
+# And in the evening. With another meal next to it, the cook may have to come in the morning.
+DINNER = re.compile(r"dinner|supper", re.IGNORECASE)
+OTHER_MEAL = re.compile(r"breakfast|tiffin|brunch|lunch", re.IGNORECASE)
+# "9 baje" can be early, to prepare a big dinner.
+LAST_DINNER_HOUR = 8
 
 JOB = {
     "type": "object",
@@ -182,7 +188,18 @@ def _checked(job: dict, text: str, helpers: list[Helper]) -> dict:
     job = keep_what_was_said(job, text)
     if job["minute"] and no_minutes_said(job["time_words"], text):
         job["minute"] = 0
+    if _is_for_dinner(job, helpers) and job["period_basis"] != "said" and not morning_said(text):
+        job |= {"period": "evening", "period_basis": "from_context"}
     return job
+
+
+def _is_for_dinner(job: dict, helpers: list[Helper]) -> bool:
+    occasion = job["occasion"] or ""
+    if not DINNER.search(occasion) or OTHER_MEAL.search(occasion):
+        return False
+    # The maid may well clean in the morning, for a dinner in the evening.
+    helper = find_helper(helpers, job["helper_name"], job["role"])
+    return 1 <= (job["hour"] or 0) <= LAST_DINNER_HOUR and not (helper and helper.role == "maid")
 
 
 def _planned_twice(jobs: list[Plan]) -> list[str]:
