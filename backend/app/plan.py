@@ -10,11 +10,13 @@ from app.sarvam import Sarvam
 from app.when import (
     DAY_WORDS,
     PERIODS,
+    any_of,
     how_often,
     is_quote,
     keep_what_was_said,
     morning_said,
     no_minutes_said,
+    one_spelling,
     resolve_day,
     say_time,
     to_time,
@@ -66,9 +68,23 @@ FOR_HOW_MANY = re.compile(rf"\s+for\s+(\d+|{NUMBERS})(\s+(people|guests|persons)
 
 # What people do mean in the morning without saying it.
 EARLY = re.compile(r"breakfast|tiffin", re.IGNORECASE)
-# And in the evening. With another meal next to it, the cook may have to come in the morning.
+# And in the evening.
 DINNER = re.compile(r"dinner|supper", re.IGNORECASE)
-OTHER_MEAL = re.compile(r"breakfast|tiffin|brunch|lunch", re.IGNORECASE)
+# With one of these next to it, the cook may have to come in the morning. Many say "the afternoon's
+# food" for lunch.
+OTHER_MEAL = any_of(
+    "breakfast, tiffin, tifin, brunch, lunch, nasht, naasht, nasta, naasta, nasto, "
+    "ब्रेकफास्ट, टिफिन, टिफ़िन, डब्बा, लंच, नाश्त, नाष्ट, न्याहारी, दोपहर, दुपार, "
+    "dopahar, dopeher, dopahr, dupahar, dupar, dupaar, "
+    "ಲಂಚ್, ತಿಂಡಿ, ಮಧ್ಯಾಹ್ನ, tindi, thindi, madhyahna, madhyana, "
+    "லஞ்ச், டிபன், மதிய, mathiya, madhiya, "
+    "లంచ్, టిఫిన్, మధ్యాహ్న, madhyanam, madhyahnam, "
+    "লাঞ্চ, নাস্তা, জলখাবার, দুপুর, dupur, jolkhabar, jalkhabar, "
+    "લંચ, નાસ્ત, બપોર, bapor, "
+    "ലഞ്ച്, പ്രാതൽ, ഉച്ച, prathal, ucha, uchcha, "
+    "ਲੰਚ, ਨਾਸ਼ਤ, ਦੁਪਹਿਰ, dupehar, "
+    "ଲଞ୍ଚ, ଜଳଖିଆ, ମଧ୍ୟାହ୍ନ, jalakhia"
+)
 # "9 baje" can be early, to prepare a big dinner.
 LAST_DINNER_HOUR = 8
 
@@ -159,11 +175,12 @@ def build_plans(raw: dict, text: str, helpers: list[Helper], now: datetime) -> P
         # A job for someone it made up is empty. If there is something in it, it may be real.
         lost = [job for job in raw["jobs"] if job not in found]
         missed = any(is_quote(job["time_words"], text) or job["occasion"] for job in lost)
-    found = [_checked(job, text, helpers) for job in found] or [NOTHING_SAID.copy()]
+    found = found or [NOTHING_SAID]
     named = [h for h in helpers if is_named(h, text)]
     # The model sometimes misses a name that is right there in the text.
     if len(found) == len(named) == 1:
-        found[0]["helper_name"] = named[0].name
+        found = [found[0] | {"helper_name": named[0].name}]
+    found = [_checked(job, text, helpers) for job in found]
 
     jobs = [build_plan(job, helpers, now) for job in found[:MOST_JOBS]]
     notes = ["I may have missed someone. Please check."] if missed else []
@@ -188,18 +205,22 @@ def _checked(job: dict, text: str, helpers: list[Helper]) -> dict:
     job = keep_what_was_said(job, text)
     if job["minute"] and no_minutes_said(job["time_words"], text):
         job["minute"] = 0
-    if _is_for_dinner(job, helpers) and job["period_basis"] != "said" and not morning_said(text):
+    if job["period_basis"] != "said" and _is_dinner_only(job, text, helpers):
         job |= {"period": "evening", "period_basis": "from_context"}
     return job
 
 
-def _is_for_dinner(job: dict, helpers: list[Helper]) -> bool:
+def _is_dinner_only(job: dict, text: str, helpers: list[Helper]) -> bool:
+    """If anything speaks against the evening, we ask. The model can miss a word that was said, so
+    we look in the whole request and not only in its answer."""
     occasion = job["occasion"] or ""
-    if not DINNER.search(occasion) or OTHER_MEAL.search(occasion):
+    if not DINNER.search(occasion) or not 1 <= (job["hour"] or 0) <= LAST_DINNER_HOUR:
+        return False
+    if morning_said(text) or OTHER_MEAL.search(one_spelling(f"{occasion} {text}")):
         return False
     # The maid may well clean in the morning, for a dinner in the evening.
     helper = find_helper(helpers, job["helper_name"], job["role"])
-    return 1 <= (job["hour"] or 0) <= LAST_DINNER_HOUR and not (helper and helper.role == "maid")
+    return helper is not None and "maid" not in (helper.role, job["role"])
 
 
 def _planned_twice(jobs: list[Plan]) -> list[str]:

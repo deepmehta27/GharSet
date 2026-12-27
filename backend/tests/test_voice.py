@@ -348,6 +348,9 @@ def test_an_offer_of_another_time_keeps_its_times_in_order():
         # Really happened, on a phone. Mayura made it "Sure, I'll go at 6".
         ("हो, मला 6 वाजता चालेल।", "Yes, 6 works for me."),
         ("Ho madam, mala 6 vajta chalel", "Yes, 6 works for me."),
+        ("होय, मला 6 वाजता चालेल", "Yes, 6 works for me."),
+        ("हो दीदी, 6 वाजता चालेल", "Yes, 6 works for me."),
+        ("Hoy tai, 6 vajta yete", "Yes, I'll come at 6."),
         ("हो मॅडम, ६ वाजता येते।", "Yes, I'll come at 6."),
         ("Ho, 6 vajta chalel ka?", None),
         ("6 vajta nahi chalel", None),
@@ -421,6 +424,7 @@ def test_a_slow_translation_does_not_hold_up_the_verdict(client, live, monkeypat
         ("हाँ भाभी, ये है ये भाभी, मुझे 7 बजे चलेगा।", "7 works for me."),
         ("Haan, mujhe 7:30 baje chalega", "7:30 works for me."),
         ("जी मैडम, मुझे 6 बजे चलेगा।", "6 works for me."),
+        ("Ji sir, 6 baje chalega", "6 works for me."),
         ("7 baje chalega?", None),
         ("7 baje nahi chalega", None),
         ("nahi, 7 baje chalega", None),

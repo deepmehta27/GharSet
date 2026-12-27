@@ -390,18 +390,83 @@ def test_a_big_dinner_can_start_early(hour, asked):
     assert asked or plan.arrive_at == time(hour + 12)
 
 
-def test_the_maid_can_clean_in_the_morning_for_a_dinner():
+MAID = {"who_words": "Lakshmi", "helper_name": "Lakshmi", "role": "maid"}
+NOBODY = {"who_words": None, "helper_name": None, "role": "not_stated"}
+
+
+@pytest.mark.parametrize(
+    "who",
+    [
+        MAID,
+        # The model sometimes misses the name or the work, or gets the work wrong.
+        NOBODY,
+        NOBODY | {"role": "maid"},
+        NOBODY | {"role": "cook"},
+        MAID | {"role": "not_stated"},
+        MAID | {"helper_name": None, "role": "cook"},
+    ],
+)
+def test_the_maid_can_clean_in_the_morning_for_a_dinner(who):
     text = "Kal dinner hai, Lakshmi 8 baje safai kare"
-    maid = {"who_words": "Lakshmi", "helper_name": "Lakshmi", "role": "maid", "hour": 8}
-    plan = plan_for(
-        text, **maid, time_words="8 baje", occasion="cleaning for dinner", period="morning"
-    )
+    job = who | {"time_words": "8 baje", "hour": 8, "occasion": "cleaning for dinner"}
+    plan = plan_for(text, **job, period="morning")
+    assert plan.helper.name == "Lakshmi"
     assert plan.questions == ["Is 8 in the morning or the evening?"]
 
 
+def test_a_maids_job_with_the_cooks_name_is_asked_about():
+    plan = plan_for(role="maid", occasion="cleaning for dinner", period="morning")
+    assert plan.helper.name == "Sunita"
+    assert plan.questions == ["Is 6 in the morning or the evening?"]
+
+
+def test_without_a_helper_a_dinner_is_not_enough():
+    text = "Kal dinner hai, 6 baje kisi ko bulao"
+    plan = plan_for(text, **NOBODY, period="morning")
+    assert plan.questions == ["Who should I call?", "Is 6 in the morning or the evening?"]
+
+
+@pytest.mark.parametrize(
+    "meal",
+    [
+        *(
+            "lunch",
+            "Lunch",
+            "breakfast",
+            "brunch",
+            "nashta",
+            "naashte",
+            "tiffin",
+            "dopahar ka khana",
+        ),
+        *("लंच", "नाश्ता", "दोपहर का खाना", "दुपारचं जेवण", "ಮಧ್ಯಾಹ್ನದ ಊಟ", "மதிய சாப்பாடு", "మధ్యాహ్న భోజనం"),
+        *("দুপুরের খাবার", "બપોરનું જમવાનું", "ഉച്ചയൂണ്", "ਨਾਸ਼ਤਾ", "ମଧ୍ୟାହ୍ନ ଭୋଜନ"),
+    ],
+)
+def test_another_meal_in_the_request_counts_too(meal):
+    """The model may only write "dinner", and then 8 can still be the time to start on lunch."""
+    text = f"Kal {meal} aur dinner hai, Sunita 8 baje aaye"
+    job = {"who_words": "Sunita", "time_words": "8 baje", "hour": 8, "occasion": "dinner"}
+    assert plan_for(text, **job, period="morning").questions == [
+        "Is 8 in the morning or the evening?"
+    ]
+
+
 MORNINGS = [words.periods[0] for words in PHRASES.values()] + [
-    *("Subah", "savere", "सवेरे", "sakali", "સવારના", "belagge", "kaalai", "podduna", "shokale"),
-    *("raavile", "6 am,", "6 a.m."),
+    *("Subah", "subha", "savere", "sawere", "sabere", "swere", "tadke", "bhor", "6 am,", "6 a.m."),
+    *(
+        "सवेरे",
+        "तड़के",
+        "तड़के".replace("ड़", "\u095c"),
+        "भोर",
+        "सकाळ",
+        "पहाटे",
+        "sakal",
+        "sakali",
+        "pahate",
+    ),
+    *("ಬೆಳಗ್ಗೆ", "ಮುಂಜಾನೆ", "belagge", "beligge", "காலைல", "kaalai", "పొద్దున", "తెల్లవారుజామున", "podduna"),
+    *("ভোরে", "shokale", "સવારના", "વહેલી", "savare", "പുലർച്ചെ", "raavile", "ਤੜਕੇ", "ଭୋରରୁ"),
 ]
 
 
@@ -413,3 +478,9 @@ def test_a_morning_that_is_said_is_never_made_an_evening(morning):
     assert kept.arrive_at == time(6)
     asked = plan_for(text, who_words="Sunita", period="morning")
     assert asked.questions == ["Is 6 in the morning or the evening?"]
+
+
+def test_our_own_samples_have_no_morning_and_no_other_meal():
+    """Or the first sentence that people try would get a question."""
+    plans = plans_for(HOUSE_REQUEST, DINNER | {"who_words": "Sunita", "period": "morning"})
+    assert plans.jobs[0].arrive_at == time(18)

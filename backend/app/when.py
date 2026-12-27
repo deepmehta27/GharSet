@@ -112,34 +112,55 @@ PART_OF_AN_HOUR = re.compile(
 def no_minutes_said(time_words: str, text: str) -> bool:
     """The model once read "9 बजे" as 9:30. If "saadhe" or the like is anywhere in the request, we
     leave its minutes alone."""
-    plain = _plain(text)
-    return bool(SHARP.fullmatch(_plain(time_words))) and not PART_OF_AN_HOUR.search(plain)
+    plain = one_spelling(text)
+    return bool(SHARP.fullmatch(one_spelling(time_words))) and not PART_OF_AN_HOUR.search(plain)
+
+
+def one_spelling(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", text).casefold().split())
+
+
+def any_of(words: str) -> re.Pattern[str]:
+    """Finds words that start like one of these. Use it on text that went through `one_spelling`."""
+    return re.compile(
+        "|".join(
+            # \b sees an end inside many Indian words, so there we look everywhere.
+            rf"\b{re.escape(word)}" if word.isascii() else re.escape(one_spelling(word))
+            for word in words.split(", ")
+        )
+    )
 
 
 # In all our languages, and as people type it in English letters.
-_MORNING = re.compile(
-    "|".join(words.periods[0] for words in PHRASES.values())
-    + r"|morning|सवेरे|सबेरे|सकाळ|ಬೆಳಗ್ಗೆ|காலை|పొద్దున|સવાર|ਸਵੇਰ|\d ?a\.?m\b"
-    + r"|subah|sav[ea]re|sabere|sakali|sakaali|belagg?e|belig+e|kaa?lai|udayam|poddun|sh?okal|raa?vile",
-    re.IGNORECASE,
+_MORNING = any_of(
+    ", ".join(words.periods[0] for words in PHRASES.values()) + ", "
+    "morning, "
+    "सवेर, सबेर, तड़के, तडके, भोर, प्रातः, subah, subha, subeh, savere, savera, sawere, sawera, "
+    "saware, sabere, sabera, swere, sver, tadke, tarke, bhor, "
+    "सकाळ, पहाट, sakal, sakaal, sakkal, pahat, pahaat, "
+    "ಬೆಳಗ, ಬೆಳಿಗ್ಗ, ಮುಂಜಾನೆ, belag, belig, bellig, munjane, munjaane, "
+    "காலை, விடிய, kalai, kaalai, vidiya, "
+    "పొద్దు, ఉదయ, తెల్లవారు, poddu, poddhu, udaya, udhaya, tellavar, "
+    "ভোর, প্রভাত, sokal, shokal, shokaal, "
+    "સવાર, વહેલ, પરોઢ, savar, savaar, vahel, "
+    "പുലർ, കാലത്ത്, ravile, raavile, pular, "
+    "ਸਵੇਰ, ਤੜਕ, ସକାଳ, ଭୋର"
 )
+_AM = re.compile(r"\d ?a\.?m\b")
 
 
 def morning_said(text: str) -> bool:
     """Anywhere in the request, for anyone. Taking one too many for a morning only means we ask."""
-    return bool(_MORNING.search(_plain(text)))
+    text = one_spelling(text)
+    return bool(_MORNING.search(text) or _AM.search(text))
 
 
 def is_quote(words: str | None, text: str) -> bool:
-    return bool(words and words.strip()) and _plain(words) in _plain(text)
+    return bool(words and words.strip()) and one_spelling(words) in one_spelling(text)
 
 
 def how_often(words: str, text: str) -> int:
-    return _plain(text).count(_plain(words))
-
-
-def _plain(text: str) -> str:
-    return " ".join(unicodedata.normalize("NFC", text).casefold().split())
+    return one_spelling(text).count(one_spelling(words))
 
 
 def now_ist() -> datetime:

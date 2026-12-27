@@ -153,13 +153,13 @@ _OFFER = re.compile(
 # "Ho, 6 vajta jamel". Mayura read it as "Got on at 6 AM", and "yete" as "it will arrive". In "jamla
 # tar yete" it lost the "if", right next to our "it was only a maybe". And "chalel" was "I'll go".
 _MARATHI_YES = re.compile(
-    rf"(?:(?:ho|हो|madam|tai|मॅडम|मैडम|ताई),? )*(?:(?:mala|मला) )?{_CLOCK} ?(?:vajta|vage|vaje|वाजता) (?:nakki |नक्की )?"
+    rf"(?:(?:ho|hoy|हो|होय|madam|sir|tai|didi|मॅडम|मैडम|सर|ताई|दीदी),? )*(?:(?:mala|मला) )?{_CLOCK} ?(?:vajta|vage|vaje|वाजता) (?:nakki |नक्की )?"
     r"(?:(?P<works>jamel|chalel|जमेल|चालेल)(?: mala| मला)?|(?P<if>jamla tar |जमलं तर )?(?:yete|yeto|yein|येते|येतो|येईन))"
     r"[।.!]?"
 )
 # "हाँ भाभी, मुझे 7 बजे चलेगा". Mayura read it as "I will leave at 7".
 _HINDI_WORKS = re.compile(
-    rf"(?:(?:haan|ji|bhabhi|didi|madam|हाँ|हां|जी|भाभी|दीदी|मैडम|ये|है)[,।]? +)*(?:(?:mujhe|मुझे) )?"
+    rf"(?:(?:haan|ji|bhabhi|didi|madam|sir|हाँ|हां|जी|भाभी|दीदी|मैडम|सर|ये|है)[,।]? +)*(?:(?:mujhe|मुझे) )?"
     rf"{_CLOCK} ?(?:baje|बजे) (?:chalega|chalegi|चलेगा|चलेगी)[।.!]?"
 )
 
