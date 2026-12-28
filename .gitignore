@@ -18,6 +18,7 @@ next-env.d.ts
 *.tsbuildinfo
 
 # Local files
+backend/dubbed/
 .DS_Store
 *.log
 *.sqlite3
