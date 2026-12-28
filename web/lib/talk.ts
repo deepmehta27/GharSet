@@ -70,6 +70,16 @@ const ENGLISH = {
     languages: "In 10 languages",
     list: "A photo of a handwritten list",
   },
+  askFirst: {
+    title: "Before the first real call, ask them",
+    why: "Send your helper this voice message. It is not the call. They give their answer to you.",
+    play: "Play",
+    stop: "Stop",
+    send: "Send",
+    means:
+      "“Hello. I'm an AI assistant, not a person. May I phone you to ask when you'll come to work? The call is recorded and written down. It's fine to say no. Give your answer to the person who sent you this.”",
+    made: "Dubbed with Sarvam. Not checked by native speakers yet.",
+  },
   box: {
     label: "Who should come, and when?",
     placeholder: "In your language, English or a mix",
@@ -235,6 +245,16 @@ const HINDI: Talk = {
     samples: "या इनमें से एक आज़माइए",
     languages: "10 भाषाओं में",
     list: "हाथ से लिखी लिस्ट की फोटो",
+  },
+  askFirst: {
+    title: "असली फोन से पहले, उनसे पूछ लीजिए",
+    why: "यह आवाज़ उन्हें भेज दीजिए। यह फोन नहीं है। जवाब वे आपको ही देंगे।",
+    play: "सुनें",
+    stop: "रोकें",
+    send: "भेजें",
+    means:
+      "“नमस्ते। मैं एक AI असिस्टेंट हूं, इंसान नहीं। क्या मैं आपको फोन करके पूछ सकती हूं कि आप काम पर कब आएंगे? फोन की बातचीत रिकॉर्ड होगी और लिखी जाएगी। मना करना भी ठीक है। अपना जवाब उन्हें दीजिए, जिन्होंने यह भेजा है।”",
+    made: "Sarvam से डब किया गया। इन भाषाओं के जानकारों ने अभी नहीं जांचा।",
   },
   box: {
     label: "किसे बुलाना है, और कब?",
