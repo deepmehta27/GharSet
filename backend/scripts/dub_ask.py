@@ -4,10 +4,12 @@
 
 Bulbul speaks the Hindi one, and the Dubbing API of Content Studio keeps that voice in the others.
 It shows the price and only goes on after a "yes". A job that was started is never paid for twice:
-if this stops halfway, run it again and it waits for the same job.
+if this stops halfway, run it again and it waits for the same job. Every text has its own folder, so
+a changed one never gets the old recordings.
 """
 
 import base64
+import hashlib
 import io
 import math
 import time
@@ -23,10 +25,11 @@ from app.config import BACKEND_DIR, get_settings
 from app.sarvam import SPEAKING_MODEL
 from app.voice import CALLER, CODES
 
-# To agree, they have to know that it is a machine, that it writes things down, and that no is fine.
+# To agree, they have to know that it is a machine, that the call is recorded and written
+# down, and that no is fine.
 ASK = (
     "नमस्ते। मैं एक AI असिस्टेंट हूं, इंसान नहीं। क्या मैं आपको फोन करके पूछ सकती हूं कि आप काम पर कब आएंगे? "
-    "फोन की बातें लिखी जाएंगी। मना करना भी ठीक है। अपना जवाब उन्हें दीजिए, जिन्होंने यह भेजा है।"
+    "फोन की बातचीत रिकॉर्ड होगी और लिखी जाएगी। मना करना भी ठीक है। अपना जवाब उन्हें दीजिए, जिन्होंने यह भेजा है।"
 )
 INTO = ["Marathi", "Kannada"]
 RUPEES_PER_MINUTE = 40  # For each language
@@ -36,6 +39,11 @@ OUT = BACKEND_DIR / "dubbed"
 LOOK_AGAIN_SECONDS = 10
 LONGEST_WAIT_SECONDS = 30 * 60
 JOBS = f"{SarvamAIEnvironment.PRODUCTION.creative}/jobs"
+
+
+def folder_of(text: str) -> Path:
+    """Named after the exact words."""
+    return OUT / hashlib.sha256(text.encode()).hexdigest()[:8]
 
 
 def seconds_of(recording: bytes) -> int:
@@ -159,6 +167,6 @@ def run(client: SarvamAI, key: str, out: Path, answer=input) -> None:
 if __name__ == "__main__":
     key = get_settings().sarvam_api_key.get_secret_value()
     if key:
-        run(SarvamAI(api_subscription_key=key), key, OUT)
+        run(SarvamAI(api_subscription_key=key), key, folder_of(ASK))
     else:
         print("Set SARVAM_API_KEY in backend/.env first.")

@@ -15,7 +15,8 @@ const nameOf = (language: Asked) => `gharset-${language.toLowerCase()}.m4a`;
 async function share(language: Asked): Promise<boolean> {
   try {
     const recording = await (await fetch(fileOf(language))).blob();
-    const file = new File([recording], nameOf(language), { type: "audio/mp4" });
+    // Chrome refuses to share audio/mp4, which is what the server calls it.
+    const file = new File([recording], nameOf(language), { type: "audio/x-m4a" });
     if (!navigator.canShare?.({ files: [file] })) return false;
     await navigator.share({ files: [file] });
     return true;
@@ -33,7 +34,7 @@ function save(language: Asked) {
 }
 
 interface Props {
-  /** The microphone is open, so nothing may play. */
+  /** The microphone is open, so nothing may play: we would hear it as their request. */
   listening: boolean;
 }
 
@@ -80,6 +81,7 @@ export function AskFirst({ listening }: Props) {
             <button
               type="button"
               className="second"
+              disabled={listening}
               aria-pressed={playing === language}
               aria-label={`${playing === language ? t.askFirst.stop : t.askFirst.play} ${OWN_NAMES[language]}`}
               onClick={() => play(language)}

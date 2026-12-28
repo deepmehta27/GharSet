@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -73,7 +73,8 @@ test("it stops when the microphone opens and when they leave", async () => {
   await tap("Play मराठी");
   rerender(card(true));
   expect(on()).toEqual([]);
-  screen.getByRole("button", { name: "Play मराठी" });
+  await tap("Play मराठी");
+  expect(on()).toEqual([]);
   rerender(card());
   await tap("Play मराठी");
   unmount();
@@ -88,10 +89,14 @@ test("if it can't play, the button doesn't pretend", async () => {
 });
 
 test("a phone can send it, and closing the list of apps saves nothing", async () => {
-  const share = vi.fn(async (_: ShareData) => {});
+  // Chrome only says no in `share`. These are the sounds on its list.
+  const share = vi.fn(async ({ files }: ShareData) => {
+    if (!/^audio\/(flac|mp3|mpeg|ogg|wav|webm|x-m4a)$/.test(files![0].type)) throw new Error("NotAllowedError");
+  });
   Object.assign(navigator, { canShare: () => true, share });
   render(card());
   await tap("Send मराठी");
+  expect(saved).toEqual([]);
   expect(share.mock.calls[0][0].files![0].name).toBe("gharset-marathi.m4a");
   share.mockRejectedValueOnce(Object.assign(new Error(), { name: "AbortError" }));
   await tap("Send मराठी");
@@ -104,4 +109,11 @@ test("a browser that can't send it saves it", async () => {
   Object.assign(navigator, { canShare: () => true, share: vi.fn().mockRejectedValue(new Error("no")) });
   await tap("Send मराठी");
   expect(saved).toEqual(["/ask/kannada.m4a gharset-kannada.m4a", "/ask/marathi.m4a gharset-marathi.m4a"]);
+});
+
+test("the screen shows every word they hear", () => {
+  const script = readFileSync("../backend/scripts/dub_ask.py", "utf8");
+  const heard = [...script.match(/ASK = \(([^)]*)\)/)![1].matchAll(/"([^"]*)"/g)].map((part) => part[1]).join("");
+  expect(TALK.Hindi.askFirst.means).toBe(`“${heard}”`);
+  expect(TALK.English.askFirst.means).toMatch(/recorded and written down/);
 });

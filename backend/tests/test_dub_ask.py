@@ -10,7 +10,7 @@ import pytest
 from sarvamai.types.dubbing_start_data import DubbingStartData
 
 from scripts import dub_ask
-from scripts.dub_ask import price_of, run, seconds_of
+from scripts.dub_ask import ASK, folder_of, price_of, run, seconds_of
 
 
 def recording(seconds: float) -> bytes:
@@ -96,6 +96,17 @@ def yes(_):
 
 def never(_):
     raise AssertionError("It asked, although there is nothing to decide")
+
+
+def test_a_changed_text_never_gets_the_old_recordings():
+    assert folder_of(ASK) == folder_of(ASK)
+    assert folder_of(ASK) != folder_of(ASK.replace("रिकॉर्ड", ""))
+    assert folder_of(ASK).parent == dub_ask.OUT  # Ignored by git
+
+
+def test_they_hear_what_they_agree_to():
+    for word in ("AI", "रिकॉर्ड", "लिखी", "मना करना भी ठीक है"):
+        assert word in ASK
 
 
 def test_the_price_is_the_one_on_the_bill():

@@ -288,7 +288,7 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
   app for a while, that happens when it next wakes up. Without a database, they are gone after a
   restart.
 - For a real call, your helper's phone number goes to Sarvam. We don't save it with the task or write it
-  to a log. Sarvam keeps the words of the call, and can keep a recording.
+  to a log. Sarvam records the call and keeps its words.
 - Only our own scripts run in the page, and other websites can't frame it or send requests to it.
 - Voice and translation have their own daily limit in rupees, and photos have one too. After that you
   can still type.
@@ -373,9 +373,9 @@ asks our question and listens. If that was a real yes is decided by the same che
 It works on your own computer only. On Vercel the backend refuses to start with a phone number in its
 settings, or with demo mode off.
 
-1. Ask your helper if an AI may call them for you, and tell them that the call is written down. The
-   first page has a voice message for this, in Hindi, Marathi and Kannada. Send it, and wait for their
-   yes. GharSet never sends it by itself.
+1. Ask your helper if an AI may call them for you, and tell them that Sarvam records it and
+   writes it down. The first page has a voice message for this, in Hindi, Marathi and Kannada. Send
+   it, and wait for their yes. GharSet never sends it by itself.
 2. In the Voice Agents dashboard, rent a number and make an agent that speaks your helper's language.
    Tell it to listen to the answer, promise nothing, say thank you and end the call. GharSet sends the
    first line itself. Commit a version.
@@ -394,8 +394,8 @@ settings, or with demo mode off.
 6. Run `docker compose up --build`. The top of the page now says "Real phone calls".
 
 The voice messages are already in [web/public/ask](web/public/ask). To make them again, run
-`uv run python -m scripts.dub_ask` in `backend`. It costs about ₹19, and asks you first. Then turn the
-three files in `backend/dubbed` into `.m4a` files.
+`uv run python -m scripts.dub_ask` in `backend`. It costs about ₹20, and asks you first. It tells you
+where the three files are. Turn them into `.m4a` files.
 
 Try it with your own phone number first. If 4 calls a day are too few for that, raise `CALLS_PER_DAY`.
 A call costs about ₹4 for every minute that starts, plus GST. The number has its own monthly price. To

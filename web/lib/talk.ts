@@ -77,7 +77,7 @@ const ENGLISH = {
     stop: "Stop",
     send: "Send",
     means:
-      "“Hello. I'm an AI assistant, not a person. May I phone you to ask when you'll come to work? What we say on the phone is written down. It's fine to say no.”",
+      "“Hello. I'm an AI assistant, not a person. May I phone you to ask when you'll come to work? The call is recorded and written down. It's fine to say no. Give your answer to the person who sent you this.”",
     made: "Dubbed with Sarvam. Not checked by native speakers yet.",
   },
   box: {
@@ -253,7 +253,7 @@ const HINDI: Talk = {
     stop: "रोकें",
     send: "भेजें",
     means:
-      "“नमस्ते। मैं एक AI असिस्टेंट हूं, इंसान नहीं। क्या मैं आपको फोन करके पूछ सकती हूं कि आप काम पर कब आएंगे? फोन की बातें लिखी जाएंगी। मना करना भी ठीक है।”",
+      "“नमस्ते। मैं एक AI असिस्टेंट हूं, इंसान नहीं। क्या मैं आपको फोन करके पूछ सकती हूं कि आप काम पर कब आएंगे? फोन की बातचीत रिकॉर्ड होगी और लिखी जाएगी। मना करना भी ठीक है। अपना जवाब उन्हें दीजिए, जिन्होंने यह भेजा है।”",
     made: "Sarvam से डब किया गया। इन भाषाओं के जानकारों ने अभी नहीं जांचा।",
   },
   box: {
