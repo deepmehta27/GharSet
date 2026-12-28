@@ -1456,6 +1456,11 @@ blockquote {
 
 /* The logo stays next to the buttons, also if they need two lines. */
 @media (width < 420px) {
+  /* Here the top row has two lines. */
+  html {
+    scroll-padding-top: 140px;
+  }
+
   .top {
     align-items: flex-start;
   }

@@ -247,8 +247,8 @@ flowchart LR
 
 **How fast it is.** Measured on the live site on 28 Dec: the verdict is there 0.6 to 0.9 seconds after
 the reply. What they said, in English or Hindi, follows 2 to 3 seconds later, because the verdict
-doesn't wait for the translation. Every voice speaks 10% faster than normal. If a tap gets lost on a
-weak connection, the app sends it once more by itself. That can never call anyone twice, because each
+doesn't wait for the translation. Every voice speaks 10% faster than normal. If a tap on the result
+screen gets lost on a weak connection, the app sends it once more by itself. That can never call anyone twice, because each
 tap carries the version of the task.
 
 | Where | What |

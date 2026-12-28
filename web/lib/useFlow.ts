@@ -429,6 +429,8 @@ export function useFlow() {
           // The tap carries the version, so if the first one did arrive this one changes nothing.
           again = true;
           await wait(TAP_AGAIN_MS);
+          // They may have left in the meantime. Then nobody may be called.
+          if (gone()) throw problem;
           return pressButton(task, action);
         });
         if (gone()) return abandon(next);

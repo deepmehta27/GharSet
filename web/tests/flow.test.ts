@@ -523,3 +523,19 @@ test("only a tap that never got an answer is sent again", async () => {
   expect(flow().error).toBe("The Sarvam credits have run out.");
   expect(backend.sent.filter((name) => name === BACKUP)).toHaveLength(1);
 });
+
+test("after start over, a lost tap is not sent again", async () => {
+  const { backend, flow } = await start({
+    [`${TASK}/actions call`]: declined(),
+    [BACKUP]: lostOnce(rekhaCalled()),
+    [TASK]: declined(),
+    [`${TASK}/actions stop`]: stopped(),
+  });
+  await act(() => flow().approve(DETAILS));
+  act(() => void flow().press("call_backup"));
+  await pass(500);
+  await act(() => flow().startAgain());
+  await pass(2000);
+  expect(flow().task).toBeNull();
+  expect(backend.sent.filter((name) => name === BACKUP)).toHaveLength(1);
+});
