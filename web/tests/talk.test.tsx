@@ -169,7 +169,7 @@ test.each(Object.keys(SCREENS) as (keyof typeof SCREENS)[])("no English is left 
     item.getAttribute("aria-label") ?? "",
     item.getAttribute("placeholder") ?? "",
   ]);
-  const text = [page.textContent, ...labels].join(" ").replace(/Sarvam|Mayura/g, "");
+  const text = [page.textContent, ...labels].join(" ").replace(/Sarvam|Mayura|\bAI\b/g, "");
   expect(text.match(/[A-Za-z]{2,}/g) ?? []).toEqual([]);
   expect(text).toMatch(/[\u0900-\u097f]{3}/);
 });

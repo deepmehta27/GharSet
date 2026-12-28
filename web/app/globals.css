@@ -951,6 +951,54 @@ input:placeholder-shown {
   font-size: 1.15rem;
 }
 
+.ask-first h2 {
+  margin: 0 0 4px;
+  font-size: 1.15rem;
+}
+
+.ask-first p {
+  margin: 0;
+}
+
+.ask-first ul {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ask-first li {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.ask-first .second {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 150px;
+  min-height: 46px;
+  padding: 9px 18px 7px 14px;
+}
+
+.ask-first svg {
+  width: 20px;
+  margin-top: -3px;
+  fill: currentcolor;
+}
+
+.ask-first .means,
+.ask-first small {
+  color: var(--grey);
+}
+
+.ask-first small {
+  display: block;
+  margin-top: 8px;
+}
+
 .people {
   margin: 0;
   padding: 4px 20px;

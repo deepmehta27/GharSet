@@ -243,12 +243,14 @@ flowchart LR
 | Read the day and time in the reply | `sarvam-105b` |
 | Show what the reply means, in English or Hindi | Mayura, `mayura:v1` |
 | Call a real phone, only from your own computer | Voice Agents |
+| Ask a helper, before the first real call, if an AI may phone them. Spoken once in Hindi, then dubbed into Marathi and Kannada | Bulbul, and Dubbing in Content Studio |
 
 | Where | What |
 | --- | --- |
 | [backend/app/task.py](backend/app/task.py) | The call flow and the rules about calling people. No model or network code, so every path is tested |
 | [backend/app/verdict.py](backend/app/verdict.py) | Is it really a yes? |
 | [backend/app/phone.py](backend/app/phone.py) | Real calls, with Sarvam Voice Agents |
+| [backend/scripts/dub_ask.py](backend/scripts/dub_ask.py) | Makes the voice message for helpers |
 | [backend/app/plan.py](backend/app/plan.py) | One sentence to a plan for each helper |
 | [backend/app/photo.py](backend/app/photo.py) | A photo of a list to text, and what you should check |
 | [backend/app/results.py](backend/app/results.py) | What you hear after a call, in every language |
@@ -306,6 +308,8 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 
 - The site has one made-up home with four made-up helpers. A real call works for one helper, and only
   from your own computer. So far it has only called our own phone, not a real helper.
+- The voice messages in Marathi and Kannada are dubbed by a model. No native speaker has checked them
+  yet.
 - GharSet can't hang up a real call. If you stop, it tells you to let your helper know yourself. It
   still listens for the answer, so a yes is shown and "don't call me again" counts.
 - If GharSet itself is restarted during a real call, it only finds the answer once you open the page
@@ -369,7 +373,9 @@ asks our question and listens. If that was a real yes is decided by the same che
 It works on your own computer only. On Vercel the backend refuses to start with a phone number in its
 settings, or with demo mode off.
 
-1. Ask your helper if an AI may call them for you, and tell them that the call is written down.
+1. Ask your helper if an AI may call them for you, and tell them that the call is written down. The
+   first page has a voice message for this, in Hindi, Marathi and Kannada. Send it, and wait for their
+   yes. GharSet never sends it by itself.
 2. In the Voice Agents dashboard, rent a number and make an agent that speaks your helper's language.
    Tell it to listen to the answer, promise nothing, say thank you and end the call. GharSet sends the
    first line itself. Commit a version.
@@ -386,6 +392,10 @@ settings, or with demo mode off.
    ```
 
 6. Run `docker compose up --build`. The top of the page now says "Real phone calls".
+
+The voice messages are already in [web/public/ask](web/public/ask). To make them again, run
+`uv run python -m scripts.dub_ask` in `backend`. It costs about ₹19, and asks you first. Then turn the
+three files in `backend/dubbed` into `.m4a` files.
 
 Try it with your own phone number first. If 4 calls a day are too few for that, raise `CALLS_PER_DAY`.
 A call costs about ₹4 for every minute that starts, plus GST. The number has its own monthly price. To

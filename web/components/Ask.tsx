@@ -7,6 +7,7 @@ import { useMic } from "@/lib/useMic";
 import { usePhoto } from "@/lib/usePhoto";
 import { clockNow, dayFromToday, type Language, LANGUAGES, OWN_NAMES, REQUESTS } from "@/lib/words";
 
+import { AskFirst } from "./AskFirst";
 import { Face } from "./Face";
 import list from "./list.jpg";
 import { BigMic, Mic, MicNote } from "./Mic";
@@ -274,6 +275,7 @@ export function Ask({ helpers, board, busy, onAsk, onPick, onHeard }: Props) {
           </div>
         </section>
       )}
+      {helpers.length > 0 && <AskFirst listening={busy || mic.state !== "off"} />}
       <p className="mic-note">{t.box.privacy}</p>
     </>
   );
