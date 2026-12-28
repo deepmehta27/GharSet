@@ -9,7 +9,7 @@ from datetime import date, datetime
 
 from app.household import DEMO_HELPERS, IN_DEVANAGARI, LISTENERS, Helper
 from app.phrases import say_day, say_when
-from app.task import Action, Status, Task, next_backup, said_stop
+from app.task import Action, CallResult, Status, Task, next_backup, said_stop
 from app.verdict import Outcome
 
 
@@ -200,13 +200,22 @@ def results_of(task: Task, helpers: list[Helper], today: date) -> dict[str, str]
         return {}
     if task.status in (Status.CALLING, Status.CANCELLED):
         return {}
+    if task.calls[-1].result == CallResult.UNKNOWN:
+        return {}  # Only on the screen. It must not sound like a result.
+    if task.calls[-1].verdict and task.calls[-1].verdict.unchecked:
+        return {}  # We don't know if they agreed, so we don't say that they didn't.
     return {language: _result(task, language, helpers, today) for language in LISTENERS}
 
 
+def _name(helper: Helper, language: str) -> str:
+    """In the letters of the language, if it is one of our made-up helpers."""
+    return NAMES[language].get(helper.id, helper.name)
+
+
 def _result(task: Task, language: str, helpers: list[Helper], today: date) -> str:
-    lines, names = RESULTS[language], NAMES[language]
+    lines = RESULTS[language]
     call = task.calls[-1]
-    name, verdict = names[call.helper.id], call.verdict
+    name, verdict = _name(call.helper, language), call.verdict
     if task.status == Status.CONFIRMED:
         return lines.confirmed.format(name=name, when=say_when(language, task.planned_for, today))
 
@@ -231,7 +240,8 @@ def _result(task: Task, language: str, helpers: list[Helper], today: date) -> st
 
     offers = action == Action.ACCEPT_OFFER
     if action == Action.CALL_BACKUP:
-        said.append(lines.call_backup.format(backup=names[next_backup(task, helpers).id]))
+        backup = _name(next_backup(task, helpers), language)
+        said.append(lines.call_backup.format(backup=backup))
     elif action == Action.CALL_AGAIN or (offers and not verdict.settled):
         said.append(lines.call_again)
     elif offers or action == Action.ACCEPT_YES:

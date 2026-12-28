@@ -88,6 +88,15 @@ export const calling = (changes: Partial<Call> = {}) =>
     calls: [call(changes)],
   });
 
+export const ASHA: Helper = { ...SUNITA, id: "real-asha", name: "Asha", language: "Hindi", real: true };
+
+/** A real phone is ringing. */
+export const realCall = (changes: Partial<Call> = {}) => ({
+  ...calling({ helper: ASHA, simulated: false, ...changes }),
+  simulated: false,
+  helper: ASHA,
+});
+
 export const declined = () =>
   task({
     version: 3,

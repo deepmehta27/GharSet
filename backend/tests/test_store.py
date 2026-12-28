@@ -82,8 +82,9 @@ async def test_do_not_call_is_kept_per_home(store):
     assert await store.not_to_call("another home") == set()
 
 
-async def test_postgres_keeps_tasks_and_forgets_old_demos(app_url, owner_db):
-    task, old = a_task(), a_task()
+@pytest.mark.parametrize("simulated", [True, False])
+async def test_postgres_keeps_tasks_and_forgets_old_ones(app_url, owner_db, simulated):
+    task, old = a_task(), a_task().model_copy(update={"simulated": simulated})
     async with open_store(app_url) as store:
         await store.add(task)
         await store.add(old)

@@ -47,6 +47,7 @@ const ENGLISH = {
   headline: (task: Task) => words.keepTimes(task.headline),
 
   demo: "Demo. No phone rings.",
+  real: "Real phone calls",
   sound: { on: "Sound on", off: "Sound off" },
   ok: "OK",
   startOver: "Start over",
@@ -55,7 +56,7 @@ const ENGLISH = {
   home: {
     title: "Who should come tomorrow?",
     lead: "Tell me, not your cook. I call them in their own language, and tell you who really said yes.",
-    example: "“Sunita should come at 6 tomorrow”",
+    example: (name: string) => `“${name} should come at 6 tomorrow”`,
     type: "Type",
     you: "You said",
     helpers: "Your helpers",
@@ -114,6 +115,7 @@ const ENGLISH = {
       optional: "Optional",
     },
     back: "Back to everyone",
+    rings: (name: string) => `This is a real call. ${name}'s phone will ring.`,
   },
   house: {
     title: "Is this right?",
@@ -135,7 +137,9 @@ const ENGLISH = {
   },
   call: {
     simulated: "Simulated call",
-    real: "Phone call",
+    real: "Real phone call",
+    waiting: "Waiting for the answer. It can take half a minute after the call ends",
+    stopWaiting: "Stop waiting",
     calling: (name: string) => `Calling ${name}`,
     language: (name: string) => `In ${name}`,
     stop: "Stop the call",
@@ -172,8 +176,10 @@ const ENGLISH = {
       counter_offer: "Yes, but not then",
       busy: "The line was busy",
       failed: "The call didn't go through",
+      unknown: "I don't know how it went",
       silent: "No one picked up",
       stopped: "Call stopped",
+      stillOn: "The call may still be going on",
     },
     why: "How I checked",
     checks: {
@@ -207,6 +213,7 @@ const HINDI: Talk = {
   headline: (task) => words.keepTimes(task.says.Hindi ?? hindi.inHindi(task.headline)),
 
   demo: "डेमो। फोन नहीं बजता।",
+  real: "असली फोन",
   sound: { on: "आवाज़ चालू", off: "आवाज़ बंद" },
   ok: "ठीक है",
   startOver: "फिर से शुरू करें",
@@ -215,7 +222,7 @@ const HINDI: Talk = {
   home: {
     title: "कल किसे बुलाना है?",
     lead: "मुझे बताइए, कुक को नहीं। मैं सबको उनकी भाषा में फोन करूंगी, और बताऊंगी किसने पक्की हां कही।",
-    example: "“सुनीता कल शाम 6 बजे आए”",
+    example: (name) => `“${hindi.name(name)} कल शाम 6 बजे आए”`,
     type: "लिखें",
     you: "आपने कहा",
     helpers: "आपके घर के लोग",
@@ -274,6 +281,7 @@ const HINDI: Talk = {
       optional: "ज़रूरी नहीं",
     },
     back: "सब पर वापस",
+    rings: (name) => `यह असली फोन है। ${hindi.name(name)} का फोन सच में बजेगा।`,
   },
   house: {
     title: "क्या यह ठीक है?",
@@ -294,7 +302,9 @@ const HINDI: Talk = {
   },
   call: {
     simulated: "नकली फोन",
-    real: "फोन",
+    real: "असली फोन",
+    waiting: "जवाब का इंतज़ार है। फोन कटने के बाद आधा मिनट लग सकता है",
+    stopWaiting: "इंतज़ार न करें",
     calling: (name) => `${hindi.name(name)} को फोन लग रहा है`,
     language: (name) => `${hindi.language(name)} में`,
     stop: "फोन काटें",
@@ -333,8 +343,10 @@ const HINDI: Talk = {
       counter_offer: "हां, पर दूसरे समय",
       busy: "फोन व्यस्त था",
       failed: "फोन नहीं लगा",
+      unknown: "पता नहीं चला क्या हुआ",
       silent: "फोन नहीं उठाया",
       stopped: "फोन काट दिया",
+      stillOn: "फोन शायद अब भी चल रहा है",
     },
     why: "मैंने कैसे जांचा",
     checks: {
@@ -359,6 +371,7 @@ export const useTalk = () => useContext(TalkContext);
 export function callTitle(call: Task["calls"][number], t: Talk): string {
   const { titles } = t.result;
   if (call.verdict) return titles[call.verdict.outcome];
-  if (call.result === "busy" || call.result === "failed") return titles[call.result];
-  return call.result ? titles.silent : titles.stopped;
+  // We can't hang up a real phone.
+  if (!call.result) return call.simulated ? titles.stopped : titles.stillOn;
+  return call.result in titles ? titles[call.result as keyof typeof titles] : titles.silent;
 }

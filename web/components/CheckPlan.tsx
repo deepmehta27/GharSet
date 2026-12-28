@@ -238,7 +238,7 @@ export function CheckPlan(props: Props) {
             {busy ? t.plan.calling(helper.name) : t.plan.call(helper.name)}
           </button>
         )}
-        <p className="promise">{t.plan.promise}</p>
+        <p className="promise">{helper?.real ? t.plan.rings(helper.name) : t.plan.promise}</p>
       </form>
       {plan.assumptions.length > 0 && (
         <ul className="notes">

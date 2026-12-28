@@ -216,9 +216,12 @@ def test_half_an_emoji_does_no_harm(client):
 
 def test_real_mode_does_not_pretend(client, settings):
     settings.demo_mode = False
+    settings.helper_name = "Asha"
+    # The made-up helpers are gone. Nobody can call Sunita as if she were real.
+    assert [helper["name"] for helper in client.get("/api/helpers").json()] == ["Asha"]
     response = client.post("/api/tasks", json=PLAN)
     assert response.status_code == 409
-    assert "not connected yet" in response.json()["error"]
+    assert response.json()["error"] == "That helper is not in your list."
 
 
 def test_unknown_task(client):

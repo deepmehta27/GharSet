@@ -26,9 +26,9 @@ log = logging.getLogger("gharset.store")
 
 # Often enough to keep our promise, rare enough to let a sleeping database sleep.
 FORGET_EVERY_SECONDS = 6 * 60 * 60
-# People type real things into a demo. Don't keep them.
+# People type real things into a demo, and in a real call a real person said them. Don't keep them.
 FORGET = """
-DELETE FROM tasks WHERE (data->>'simulated')::boolean AND updated_at < now() - interval '7 days';
+DELETE FROM tasks WHERE updated_at < now() - interval '7 days';
 DELETE FROM uses WHERE until < now();
 """
 

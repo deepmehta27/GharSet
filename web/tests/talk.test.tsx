@@ -7,6 +7,7 @@ import { App } from "@/components/App";
 import { Ask } from "@/components/Ask";
 import { CheckPlan } from "@/components/CheckPlan";
 import { House } from "@/components/House";
+import { RealCall } from "@/components/RealCall";
 import { OnCall } from "@/components/OnCall";
 import { Result } from "@/components/Result";
 import { firstScreen } from "@/lib/firstScreen";
@@ -17,7 +18,7 @@ import { useBoard } from "@/lib/useBoard";
 import { useScreen } from "@/lib/useScreen";
 import { dayFromToday } from "@/lib/words";
 
-import { call, calling, PLAN, SUNITA, task, verdict } from "./fakes";
+import { ASHA, call, calling, PLAN, realCall, SUNITA, task, verdict } from "./fakes";
 
 const asked = vi.hoisted(() => ({ cookie: "", language: "" }));
 vi.mock("next/headers", () => ({
@@ -50,8 +51,13 @@ afterEach(() => {
 
 const plain = (text: string) => text.replace(/\u00a0/g, " ");
 
+test("the example names the helper who is there", () => {
+  expect(TALK.English.home.example("Asha")).toBe("“Asha should come at 6 tomorrow”");
+  expect(TALK.Hindi.home.example("Sunita")).toBe("“सुनीता कल शाम 6 बजे आए”");
+});
+
 test("every message we translate is one that the code really sends", () => {
-  const files = ["plan", "photo", "task", "limits", "sarvam", "voice_api"].map((name) =>
+  const files = ["plan", "photo", "task", "limits", "sarvam", "voice_api", "tasks_api"].map((name) =>
     readFileSync(`../backend/app/${name}.py`, "utf8"),
   );
   const ours = ["api.ts", "useFlow.ts", "useHouse.ts", "useMic.ts", "photo.ts"].map((name) =>
@@ -61,7 +67,7 @@ test("every message we translate is one that the code really sends", () => {
   const code = [...files, ...ours].join("\n").replace(/"\s*\n\s*f?"/g, "");
   const unknown = Object.keys(hindi.MESSAGES).filter((message) => {
     // The limits have their second sentence in a gap of their own.
-    const parts = message.split(/\{\w+\}|(?<=today\.) |(?<=OK, )/).map((part) => part.trim());
+    const parts = message.split(/\{\w+\}|(?<=today\.) |(?<=ask them\.) |(?<=it yourself\.) |(?<=OK, )/).map((part) => part.trim());
     return !parts.every((part) => code.includes(part));
   });
   expect(unknown).toEqual([]);
@@ -134,11 +140,22 @@ const jobs = [
 const SCREENS = {
   home: <Ask helpers={[SUNITA]} board={{ h1: { day: dayFromToday(1), time: "18:00" } }} busy={false} onAsk={nothing} onPick={nothing} onHeard={nothing} />,
   plan: <CheckPlan {...plan} plan={PLAN} onBack={nothing} />,
+  "plan for a real call": <CheckPlan {...plan} helpers={[{ ...ASHA, name: "Sunita" }]} plan={{ ...PLAN, helper: { ...ASHA, name: "Sunita" } }} />,
   "plan, still open": <CheckPlan {...plan} plan={{ ...PLAN, ...missing }} />,
   list: <House jobs={jobs} notes={["I may have missed someone. Please check."]} busy={false} calling={null} onCall={nothing} onOpen={nothing} onStartAgain={nothing} />,
   ringing: <OnCall {...onCall} task={calling()} moment="ringing" busy={false} />,
   call: <OnCall {...onCall} task={calling()} moment="talking" busy={false} />,
   thinking: <OnCall {...onCall} task={calling()} moment="thinking" busy />,
+  "real call": <RealCall task={realCall({ helper: SUNITA })} onStop={nothing} />,
+  "real call, judging": <RealCall task={realCall({ helper: SUNITA, reply: "हां" })} onStop={nothing} />,
+  "real call, no idea": (
+    <Result
+      {...result}
+      task={task({ status: "failed", options: [], headline: "I don't know how the call to Sunita went. Please ask them. There is no one else to call.", calls: [call({ simulated: false, ended_at: "x", result: "unknown" })] })}
+      language="Hindi"
+      busy={false}
+    />
+  ),
   answer: <Result {...result} task={offered} language="Hindi" busy={false} />,
   sure: <Result {...result} task={{ ...offered, status: "confirmed", options: [], says: {}, headline: "Stopped. No one is booked." }} language="Hindi" busy={false} />,
 };

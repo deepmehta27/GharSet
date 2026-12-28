@@ -22,7 +22,7 @@ from app.when import IST, say_time
 
 MAX_ATTEMPTS = 2
 CALLS_FROM = time(8)
-CALLS_UNTIL = time(21)
+CALLS_UNTIL = time(22)
 DAYS_AHEAD = 7
 
 
@@ -55,12 +55,15 @@ class CallResult(StrEnum):
     NO_ANSWER = "no_answer"
     BUSY = "busy"
     FAILED = "failed"
+    # Only for a real call. It may have rung, but we never heard how it went.
+    UNKNOWN = "unknown"
 
 
 NOT_REACHED = {
     CallResult.NO_ANSWER: "{name} didn't pick up.",
     CallResult.BUSY: "{name}'s phone was busy.",
     CallResult.FAILED: "The call to {name} didn't go through.",
+    CallResult.UNKNOWN: "I don't know how the call to {name} went. Please ask them.",
 }
 
 
@@ -79,10 +82,14 @@ class Call(BaseModel):
     planned_for: datetime
     started_at: datetime
     ended_at: datetime | None = None
+    # Sarvam's name for a real call, to ask how it went.
+    attempt_id: str | None = None
     question: str = ""
     question_en: str = ""
     reply: str | None = None
     replied_at: datetime | None = None
+    # How often we asked the models about the reply in a real call. That has to end at some point.
+    tries: int = 0
     reply_en: str | None = None
     # True if Sarvam translated `reply_en`. The scripted lines have a meaning written by us.
     translated: bool = False
@@ -170,7 +177,12 @@ def act(
         raise TaskError("That is not possible right now.")
 
     if action == Action.STOP:
-        task._move(Status.CANCELLED, "Stopped. No one is booked.")
+        headline = "Stopped. No one is booked."
+        # Once we have their words, they have hung up.
+        if task.status == Status.CALLING and not task.simulated and not task.calls[-1].reply:
+            name = task.helper.name
+            headline = f"Stopped, but I can't hang up a real call. Please tell {name} yourself."
+        task._move(Status.CANCELLED, headline)
         return None
     if action == Action.ACCEPT_OFFER:
         verdict = task.calls[-1].verdict
@@ -278,6 +290,8 @@ def _next_step(task: Task, call: Call, helpers: list[Helper], now: datetime) -> 
                 options.append(Option(action=Action.ACCEPT_OFFER, label=label))
     elif outcome == Outcome.UNCLEAR:
         headline = f"No clear answer from {name}."
+        if verdict.unchecked:
+            headline = f"I couldn't check what {name} said. Please read it yourself."
         if accept and not verdict.shaky:
             headline = f"{name} said yes, but didn't say the time."
             options += accept
@@ -311,14 +325,15 @@ def _next_step(task: Task, call: Call, helpers: list[Helper], now: datetime) -> 
 
 
 def _place_call(task: Task, helper: Helper, now: datetime) -> Call:
-    """The last gate before a phone rings. Every rule about calling people is checked here."""
+    """The last gate before a phone rings. Every rule about calling people is checked here,
+    except how many calls a day are enough. That needs the counters, see tasks_api.py."""
     _check_consent(task, helper)
     _check_time(task.planned_for, now)
     if _attempts(task, helper) >= MAX_ATTEMPTS:
         raise TaskError(f"I already called {helper.name} {MAX_ATTEMPTS} times.")
     # A simulated call rings no one, so judges can try the demo at night.
     if not task.simulated and not CALLS_FROM <= now.time() < CALLS_UNTIL:
-        raise TaskError("I only call people between 8 AM and 9 PM.")
+        raise TaskError("I only call people between 8 AM and 10 PM.")
 
     call = Call(
         helper=helper,

@@ -38,6 +38,10 @@ class Limits:
         self._minute, self._today = f"{now:%Y-%m-%d %H:%M}", f"{now:%Y-%m-%d}"
         self._until = now + timedelta(days=1)
 
+    def at(self, now: datetime) -> "Limits":
+        """The same visitor, a while later."""
+        return Limits(self._store, self._settings, self._visitor, now)
+
     async def one_change(self) -> None:
         """Before anything is written."""
         name = f"change {self._minute} {self._visitor}"

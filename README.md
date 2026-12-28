@@ -18,9 +18,9 @@ Lakshmi, then Ramesh. _House ready. 3 of 3 confirmed._
 Built for the Sarvam Year-End Hackathon, Stop Procrastinating track.
 
 > [!NOTE]
-> Calls are **simulated** for now. No phone rings. You hear the call in your browser and play the
-> helper, by speaking or typing. Live Sarvam models read your request and judge the reply. Real
-> phone calls come next.
+> On the site, calls are **simulated**. No phone rings. You hear the call in your browser and play the
+> helper, by speaking or typing. Live Sarvam models read your request and judge the reply.
+> [Real calls](#a-real-call) only work from your own computer, so a visitor can never ring anyone.
 
 **Try it now: https://gharset.vercel.app** (turn your sound on)
 
@@ -222,7 +222,7 @@ have not checked them. See the [replies](backend/evals/replies_test.json),
 ```mermaid
 flowchart LR
     you([You]) -- "one sentence" --> plan["A plan for each helper<br/>sarvam-105b"]
-    plan -- "you approve one call" --> phone["Call the helper<br/>simulated for now"]
+    plan -- "you approve one call" --> phone["Call the helper<br/>simulated on the site"]
     phone -- "their reply" --> judge{"Really a yes?<br/>sarvam-prism + sarvam-105b"}
     judge -- "yes" --> done([Sorted])
     judge -- "no" --> ask["Call the backup?"]
@@ -242,12 +242,13 @@ flowchart LR
 | Judge if they really agreed | `sarvam-prism` |
 | Read the day and time in the reply | `sarvam-105b` |
 | Show what the reply means, in English or Hindi | Mayura, `mayura:v1` |
-| Real phone calls | Voice Agents, not built yet |
+| Call a real phone, only from your own computer | Voice Agents |
 
 | Where | What |
 | --- | --- |
-| [backend/app/task.py](backend/app/task.py) | The call flow and every rule about calling people. No model or network code, so every path is tested |
+| [backend/app/task.py](backend/app/task.py) | The call flow and the rules about calling people. No model or network code, so every path is tested |
 | [backend/app/verdict.py](backend/app/verdict.py) | Is it really a yes? |
+| [backend/app/phone.py](backend/app/phone.py) | Real calls, with Sarvam Voice Agents |
 | [backend/app/plan.py](backend/app/plan.py) | One sentence to a plan for each helper |
 | [backend/app/photo.py](backend/app/photo.py) | A photo of a list to text, and what you should check |
 | [backend/app/results.py](backend/app/results.py) | What you hear after a call, in every language |
@@ -266,8 +267,8 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 
 - You approve every call. A backup is never called on its own.
 - Only helpers who agreed to calls are called. If one asks us to stop, we stop.
-- At most 2 calls per helper for one task.
-- Real calls only between 8 AM and 9 PM, Indian time.
+- At most 2 calls per helper for one task, and at most 4 real calls to one helper in a day.
+- Real calls only between 8 AM and 10 PM, Indian time.
 - The caller says it is an AI and who it is calling for.
 - A double tap, a lost connection or a repeated result never places a second call.
 
@@ -278,10 +279,14 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
   again" list. The owner's login is only used for setup, and the app refuses to start with it.
 - Live requests are limited per visitor and per day. If we can't count, we don't ask Sarvam.
 - We don't store visitor addresses, only a keyed code for each one.
-- Who comes when on the first screen is only kept in your browser, until the day is over. If you pick
+- Who comes when on the first screen is only kept in your browser, until the day is over. During a real
+  call it also remembers which one that is, so you find it again after a reload. If you pick
   a language for the screens, a cookie remembers it. We set no other cookie.
-- With a database, simulated tasks are deleted after 7 days. If nobody has used the app for a while,
-  that happens when it next wakes up. Without a database, they are gone after a restart.
+- With a database, tasks are deleted after 7 days, also those with real calls. If nobody has used the
+  app for a while, that happens when it next wakes up. Without a database, they are gone after a
+  restart.
+- For a real call, your helper's phone number goes to Sarvam. We don't save it with the task or write it
+  to a log. Sarvam keeps the words of the call, and can keep a recording.
 - Only our own scripts run in the page, and other websites can't frame it or send requests to it.
 - Voice and translation have their own daily limit in rupees, and photos have one too. After that you
   can still type.
@@ -299,7 +304,12 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 
 ## Limits
 
-- No real phone calls yet, and one made-up home with four made-up helpers.
+- The site has one made-up home with four made-up helpers. A real call works for one helper, and only
+  from your own computer. So far it has only called our own phone, not a real helper.
+- GharSet can't hang up a real call. If you stop, it tells you to let your helper know yourself. It
+  still listens for the answer, so a yes is shown and "don't call me again" counts.
+- If GharSet itself is restarted during a real call, it only finds the answer once you open the page
+  again, in the same browser.
 - The [accuracy numbers](#how-accurate-is-it) come from only 30 made-up replies. The prompts were
   tuned on [18 replies](backend/evals/replies_dev.json) and
   [104 more in 10 languages](backend/evals/replies_languages.json).
@@ -319,9 +329,8 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 
 None of this is built yet.
 
-1. **Real phone calls** with Sarvam Voice Agents, under the same rules for calling people.
-2. **Your own helpers.** You add them, and each one agrees to calls before the first one.
-3. **The morning of the visit.** A reminder of who is coming, and if someone drops out, GharSet
+1. **Your own helpers on the site.** You add them, and each one agrees to calls before the first one.
+2. **The morning of the visit.** A reminder of who is coming, and if someone drops out, GharSet
    asks whether to call the backup.
 
 ## Connect a database
@@ -351,6 +360,36 @@ To use a Postgres on your own computer instead, with nothing to set up:
 ```bash
 docker compose -f compose.yaml -f compose.local-db.yaml up --build
 ```
+
+## A real call
+
+GharSet can call one real helper, with [Sarvam Voice Agents](https://docs.sarvam.ai). The agent only
+asks our question and listens. If that was a real yes is decided by the same checks as on the site.
+
+It works on your own computer only. On Vercel the backend refuses to start with a phone number in its
+settings, or with demo mode off.
+
+1. Ask your helper if an AI may call them for you, and tell them that the call is written down.
+2. In the Voice Agents dashboard, rent a number and make an agent that speaks your helper's language.
+   Tell it to listen to the answer, promise nothing, say thank you and end the call. GharSet sends the
+   first line itself. Commit a version.
+3. [Connect a database](#connect-a-database). Without one, "don't call me again" would be forgotten
+   after a restart, so GharSet refuses to make real calls.
+4. Fill in the lines under "Real calls" in `backend/.env`. [The example](backend/.env.example) has all
+   of them. The organisation and the workspace are in the address of the dashboard, the agent's id is in
+   its "..." menu, and the key is under Settings, API Key. The connection id is under Deploy, Phone
+   Numbers.
+5. Check them. This is free and rings nobody:
+
+   ```bash
+   cd backend && uv run python -m scripts.check_phone
+   ```
+
+6. Run `docker compose up --build`. The top of the page now says "Real phone calls".
+
+Try it with your own phone number first. If 4 calls a day are too few for that, raise `CALLS_PER_DAY`.
+A call costs about ₹4 for every minute that starts, plus GST. The number has its own monthly price. To
+go back, set `DEMO_MODE=true`.
 
 ## Put it online
 
