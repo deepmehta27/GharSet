@@ -12,6 +12,7 @@ import {
   loadMeaning,
   loadVoice,
   makePlans,
+  OFFLINE,
   type Plan,
   type Plans,
   playHelper,
@@ -72,6 +73,8 @@ const isMissing = (problem: unknown) => problem instanceof Problem && problem.st
 /** The request may have worked, but the answer never came back. */
 const isLost = (problem: unknown) =>
   problem instanceof Problem && (!problem.status || problem.status >= 502);
+/** Phones drop a connection for a moment, for example when you switch apps. By then it is back. */
+const TAP_AGAIN_MS = 1000;
 
 /** Stop a task, even if it moved on since we last looked. */
 async function stopTask(task: Task): Promise<Task> {
@@ -419,8 +422,17 @@ export function useFlow() {
     run(async (gone) => {
       if (!task) return;
       sound.hush();
+      let again = false;
       try {
-        const next = await pressButton(task, action);
+        const next = await pressButton(task, action).catch(async (problem) => {
+          if ((problem as Problem).message !== OFFLINE || gone()) throw problem;
+          // The tap carries the version, so if the first one did arrive this one changes nothing.
+          again = true;
+          await wait(TAP_AGAIN_MS);
+          // They may have left in the meantime. Then nobody may be called.
+          if (gone()) throw problem;
+          return pressButton(task, action);
+        });
         if (gone()) return abandon(next);
         show(next);
       } catch (problem) {
@@ -428,8 +440,8 @@ export function useFlow() {
         const now = await readTask(task.id);
         if (gone()) return abandon(now);
         show(now);
-        // It did work, only the answer got lost.
-        if (isLost(problem) && now.version > task.version) return;
+        // It did work, only the answer got lost, or our second tap found the first one done.
+        if ((isLost(problem) || again) && now.version > task.version) return;
         throw problem;
       }
     });

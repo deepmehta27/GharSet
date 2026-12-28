@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { OFFLINE } from "@/lib/api";
 import { useHouse } from "@/lib/useHouse";
 
 import {
@@ -459,4 +460,82 @@ test("a translation that comes after they left doesn't bring the task back", asy
   await act(async () => slow.finish(translated()));
   await pass(1000);
   expect(flow().task).toBeNull();
+});
+
+/** Lost on the way the first time, then this. */
+const lostOnce = (then: unknown) => {
+  let tries = 0;
+  return () => (tries++ ? (typeof then === "function" ? then() : then) : offline());
+};
+const BACKUP = `${TASK}/actions call_backup`;
+const rekhaCalled = () => ({ ...calling(), version: 4 });
+
+test("a tap that got lost on the way is sent once more, and nobody sees an error", async () => {
+  const { backend, flow } = await start({
+    [`${TASK}/actions call`]: declined(),
+    [BACKUP]: lostOnce(rekhaCalled()),
+  });
+  await act(() => flow().approve(DETAILS));
+  act(() => void flow().press("call_backup"));
+  await pass(500);
+  expect([flow().busy, flow().error]).toEqual([true, ""]);
+  await pass(600);
+  expect([flow().task?.version, flow().busy, flow().error]).toEqual([4, false, ""]);
+  expect(backend.sent.filter((name) => name === BACKUP)).toHaveLength(2);
+});
+
+test("if the first tap did arrive, the second changes nothing and we show what happened", async () => {
+  const { backend, flow } = await start({
+    [`${TASK}/actions call`]: declined(),
+    // The backend placed the call, but the answer got lost. The second tap is too late.
+    [BACKUP]: lostOnce(problem(409, "This changed in the meantime.")),
+    [TASK]: rekhaCalled(),
+  });
+  await act(() => flow().approve(DETAILS));
+  act(() => void flow().press("call_backup"));
+  await pass(1100);
+  expect([flow().task?.version, flow().error]).toEqual([4, ""]);
+  expect(backend.sent.filter((name) => name === BACKUP)).toHaveLength(2);
+});
+
+test("if the connection stays lost, we say so after the second try", async () => {
+  const { backend, flow } = await start({
+    [`${TASK}/actions call`]: declined(),
+    [BACKUP]: offline,
+    [TASK]: declined(),
+  });
+  await act(() => flow().approve(DETAILS));
+  act(() => void flow().press("call_backup"));
+  await pass(1100);
+  expect([flow().task?.version, flow().busy, flow().error]).toEqual([3, false, OFFLINE]);
+  expect(backend.sent.filter((name) => name === BACKUP)).toHaveLength(2);
+});
+
+test("only a tap that never got an answer is sent again", async () => {
+  const { backend, flow } = await start({
+    [`${TASK}/actions call`]: declined(),
+    [BACKUP]: problem(503, "The Sarvam credits have run out."),
+    [TASK]: declined(),
+  });
+  await act(() => flow().approve(DETAILS));
+  await act(() => flow().press("call_backup"));
+  await pass(2000);
+  expect(flow().error).toBe("The Sarvam credits have run out.");
+  expect(backend.sent.filter((name) => name === BACKUP)).toHaveLength(1);
+});
+
+test("after start over, a lost tap is not sent again", async () => {
+  const { backend, flow } = await start({
+    [`${TASK}/actions call`]: declined(),
+    [BACKUP]: lostOnce(rekhaCalled()),
+    [TASK]: declined(),
+    [`${TASK}/actions stop`]: stopped(),
+  });
+  await act(() => flow().approve(DETAILS));
+  act(() => void flow().press("call_backup"));
+  await pass(500);
+  await act(() => flow().startAgain());
+  await pass(2000);
+  expect(flow().task).toBeNull();
+  expect(backend.sent.filter((name) => name === BACKUP)).toHaveLength(1);
 });
