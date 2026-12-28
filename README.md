@@ -335,6 +335,18 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
   only for the old one. It is safer to change it in the box.
 - Bengali, Gujarati and Punjabi have few voices, so there the caller is a man.
 
+## Changed after people tried it
+
+Other builders in the hackathon tried GharSet and told us what got in their way.
+
+- **"It's slow after the ringing."** The verdict waited for the translation of the reply, which takes
+  2 to 3 seconds. Now the verdict comes first, in under a second, and the translation follows. The
+  phone rings for a shorter time, and the voices speak a bit faster.
+- **"Let me hear the counter-offer in my own language."** That was already possible, but the choice
+  was at the bottom of the page. It is now right below the buttons, as "Hear this in".
+- **On a phone,** a tap could get lost on a weak connection, and the language button scrolled away.
+  A lost tap is now sent once more, and the top row stays in sight.
+
 ## What's next
 
 None of this is built yet.
