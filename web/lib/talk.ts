@@ -100,7 +100,7 @@ const ENGLISH = {
     day: (name?: string) => `Which day should ${name ?? "they"} come?`,
     time: (name?: string) => `What time should ${name ?? "they"} come?`,
     ready: (name: string) => `Shall I call ${name}?`,
-    promise: "I only call after you tap.",
+    promise: "I only call with your OK.",
     call: (name: string) => `Yes, call ${name}`,
     calling: (name: string) => `Calling ${name}`,
     change: "Change",
@@ -119,7 +119,7 @@ const ENGLISH = {
   },
   house: {
     title: "Is this right?",
-    lead: (calls: number) => `${calls} calls, one at a time. I only call after you tap.`,
+    lead: (calls: number) => `${calls} calls, one at a time. I only call with your OK.`,
     count: (done: number, all: number) => `${done} of ${all} confirmed`,
     ready: (all: number) => `House ready. ${all}\u00a0of\u00a0${all} confirmed.`,
     open: (names: string[]) =>
@@ -163,8 +163,8 @@ const ENGLISH = {
     no: "No, leave it",
     calling: (label: string) => label.replace(/^Call /, "Calling "),
     speak: "You can also just say yes. Your voice goes to Sarvam to be written down. We don't keep it.",
-    heard: (text: string) =>
-      `I heard “${text}”, so I didn't book anything. Tap what you want, or say yes.`,
+    heard: (text: string, calls = false) =>
+      `I heard “${text}”, so I didn't ${calls ? "call anyone" : "book anything"}. Tap what you want, or say yes.`,
     tellMe: "Tell me in",
     savedCall: "saved answer",
     translated: "Translated by Sarvam Mayura",
@@ -265,7 +265,7 @@ const HINDI: Talk = {
     day: (name) => (name ? `${hindi.name(name)} को किस दिन बुलाना है?` : "किस दिन बुलाना है?"),
     time: (name) => (name ? `${hindi.name(name)} को कितने बजे बुलाना है?` : "कितने बजे बुलाना है?"),
     ready: (name) => `${hindi.name(name)} को फोन करूं?`,
-    promise: "आपके दबाने के बाद ही फोन करूंगी।",
+    promise: "आपकी हां के बाद ही फोन करूंगी।",
     call: (name) => `हां, ${hindi.name(name)} को फोन करें`,
     calling: (name) => `${hindi.name(name)} को फोन लग रहा है`,
     change: "बदलें",
@@ -284,7 +284,7 @@ const HINDI: Talk = {
   },
   house: {
     title: "क्या यह ठीक है?",
-    lead: (calls) => `${calls} फोन, एक-एक करके। आपके दबाने के बाद ही।`,
+    lead: (calls) => `${calls} फोन, एक-एक करके। आपकी हां के बाद ही।`,
     count: (done, all) => `${all} में से ${done} पक्के`,
     ready: (all) => `घर तैयार है। ${all}\u00a0में\u00a0से\u00a0${all} पक्के।`,
     open: (names) => `${list(names.map(hindi.name), "और")} बाकी हैं।`,
@@ -329,8 +329,8 @@ const HINDI: Talk = {
     no: "नहीं, रहने दें",
     calling: (label) => label.replace("फोन करें", "फोन लग रहा है"),
     speak: "बोलकर भी हां कह सकते हैं। आपकी आवाज़ लिखने के लिए Sarvam को जाती है। हम उसे नहीं रखते।",
-    heard: (text) =>
-      `मैंने “${text}” सुना, इसलिए कुछ पक्का नहीं किया। जो चाहिए वह दबाइए, या हां बोलिए।`,
+    heard: (text, calls) =>
+      `मैंने “${text}” सुना, इसलिए ${calls ? "किसी को फोन" : "कुछ पक्का"} नहीं किया। जो चाहिए वह दबाइए, या हां बोलिए।`,
     tellMe: "किस भाषा में बताऊं",
     savedCall: "सेव किया हुआ जवाब",
     translated: "अनुवाद: Sarvam Mayura",

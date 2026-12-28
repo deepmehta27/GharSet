@@ -87,8 +87,10 @@ export interface Task {
     | "cancelled";
   headline: string;
   options: { action: Action; label: string }[];
-  /** The first button books someone who already agreed, so a spoken yes is enough. */
+  /** We asked them something, and a spoken yes presses the first button. */
   can_say_yes: boolean;
+  /** That yes calls someone, and doesn't book them. Never for a real phone call. */
+  yes_calls?: boolean;
   calls: Call[];
   /** How the last call went, in every language the user may speak. Empty during a call. */
   says: Record<string, string>;

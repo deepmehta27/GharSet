@@ -160,7 +160,7 @@ test("the whole house, with a no and the backup in the middle", async () => {
   expect([house().isHouse, house().plan, far(house)]).toEqual([
     true,
     null,
-    "Is this right? 3 calls, one at a time. I only call after you tap.",
+    "Is this right? 3 calls, one at a time. I only call with your OK.",
   ]);
   expect(world.placed).toEqual([]);
 

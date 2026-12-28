@@ -23,8 +23,7 @@ class Results:
     offered: str
     not_reached: str
     no_more_calls: str
-    # What we can do next. Always a question. Only the answer to `accept` can also be spoken, because
-    # every call needs a tap.
+    # What we can do next. Always a question, and a plain yes to it can also be spoken.
     call_again: str
     call_backup: str
     accept: str
@@ -237,13 +236,14 @@ def _result(task: Task, language: str, helpers: list[Helper], today: date) -> st
     if said_stop(task, call.helper):
         said.append(lines.no_more_calls)
 
+    offers = action == Action.ACCEPT_OFFER
     if action == Action.CALL_BACKUP:
         backup = _name(next_backup(task, helpers), language)
         said.append(lines.call_backup.format(backup=backup))
-    elif task.can_say_yes:
-        said.append(lines.accept)
-    elif action in (Action.CALL_AGAIN, Action.ACCEPT_OFFER):
+    elif action == Action.CALL_AGAIN or (offers and not verdict.settled):
         said.append(lines.call_again)
+    elif offers or action == Action.ACCEPT_YES:
+        said.append(lines.accept)
     else:
         said.append(lines.nobody_left)
     return " ".join(said)

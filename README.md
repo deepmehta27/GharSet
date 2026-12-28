@@ -104,8 +104,9 @@ who spoke Hindi hears:
   books nobody, and you still have the buttons.
 - That works for every offer that is clear. If they may be late, or it isn't clear, only the buttons
   can say yes.
-- A yes only books someone who already agreed. A call still needs a tap, so a TV in the background
-  can't start one.
+- After "Should I call once more?" or "Should I call Rekha?" a plain "haan" is enough too. That only
+  works in the simulation, and never for the first call. A phone that really rings will always need a
+  tap, so a TV in the background can't call anyone.
 
 ## Run it yourself
 

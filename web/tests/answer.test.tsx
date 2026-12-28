@@ -85,7 +85,25 @@ test("anything else books nobody, and we say what we heard", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("where a yes would call someone, there is no microphone at all", () => {
+test("a yes can also start the next call, and anything else calls nobody", async () => {
+  const { onPress } = open({
+    yes_calls: true,
+    options: [
+      { action: "call_again", label: "Call Sunita once more" },
+      { action: "call_backup", label: "Call Rekha" },
+      { action: "stop", label: "Stop here" },
+    ],
+  });
+  expect(mic.open).toHaveBeenCalledOnce();
+  expect(screen.getByRole("button", { name: "Stop here" })).toBeTruthy();
+  await says("nahi", false);
+  expect(onPress).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toContain("so I didn't call anyone.");
+  await says("haan", true);
+  expect(onPress.mock.calls).toEqual([["call_again"]]);
+});
+
+test("where only a tap counts, there is no microphone at all", () => {
   open({ can_say_yes: false, options: [{ action: "call_backup", label: "Call Rekha" }] });
   expect(mic.open).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "Speak" })).toBeNull();

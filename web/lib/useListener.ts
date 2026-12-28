@@ -15,7 +15,7 @@ const SURE = { nothing: 0, typed: 1, spoken: 2, picked: 3 };
 
 /**
  * The language the user speaks, for as long as the app is open, and the voice that tells them in it
- * how each call went. It only tells and asks. Calling someone always needs a tap.
+ * how each call went. It only tells and asks. What they answer is up to Result.tsx.
  *
  * `asked` is true once we finished telling this result in this language. Then they can answer.
  */

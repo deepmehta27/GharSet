@@ -302,7 +302,10 @@ def test_no_words_is_not_a_yes(client, line):
 def test_nobody_picked_up(client, line):
     task = called(client)
     line.result = Ended(CallResult.NO_ANSWER)
-    assert ask(client, task).json()["headline"] == "Asha didn't pick up."
+    task = ask(client, task).json()
+    assert task["headline"] == "Asha didn't pick up."
+    # In a simulation "haan" may call again. A phone that really rings needs a tap.
+    assert (task["options"][0]["action"], task["can_say_yes"]) == ("call_again", False)
 
 
 def test_after_a_while_we_say_that_we_dont_know(client, clock):
