@@ -187,6 +187,29 @@ test("a Hindi screen says what the reply means in Hindi, if we have it", () => {
   expect(shown({ reply_hi: "हो, बघते" }, "Hindi")).toBeNull();
 });
 
+test("while we translate, the verdict is there and says that more is coming", () => {
+  const said = call({ reply: "Udya nahi", verdict: verdict("declined"), meaning_due: true });
+  const shown = (changes: Parameters<typeof call>[0]) => (
+    <Result {...results} task={task({ calls: [{ ...said, ...changes }] })} />
+  );
+  const { rerender } = render(shown({}));
+  expect(screen.getByRole("status").textContent).toBe("Translating");
+  screen.getByRole("heading", { level: 2 });
+  rerender(shown({ reply_en: "Not tomorrow", translated: true, meaning_due: false }));
+  screen.getByText("Not tomorrow");
+  expect(screen.queryByText("Translating")).toBeNull();
+  // It didn't work, so we don't promise anything.
+  rerender(shown({ meaning_due: false }));
+  expect(screen.queryByText("Translating")).toBeNull();
+});
+
+test("they can choose the language before they read how it went", () => {
+  const says = { English: "Sunita can't come.", Hindi: "Sunita नहीं आ सकतीं।" };
+  const { container } = render(<Result {...results} task={task({ says, calls: [call()] })} />);
+  const order = [...container.querySelectorAll(".tell, .verdict")].map((part) => part.className);
+  expect(order).toEqual(["tell", "card verdict"]);
+});
+
 test("while we start a call, the button says so", () => {
   const props = { plan: PLAN, helpers: [SUNITA], onApprove: nothing, onStartAgain: nothing };
   const { unmount } = render(<CheckPlan {...props} busy />);

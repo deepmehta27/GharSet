@@ -378,3 +378,85 @@ test("we wait longer than the backend ever judges, but not forever", async () =>
   await pass(25_000);
   expect([flow().moment, flow().busy]).toEqual(["talking", false]);
 });
+
+/** `declined`, but nobody has translated their words yet. */
+const untranslated = () => {
+  const next = declined();
+  return { ...next, calls: [{ ...next.calls[0], meaning_due: true }] };
+};
+const translated = () => {
+  const next = declined();
+  const meaning = { reply_en: "No", translated: true, reply_hi: "नहीं", translated_hi: true };
+  return { ...next, calls: [{ ...next.calls[0], ...meaning, meaning_due: false }] };
+};
+const MEANING = `${TASK}/calls/c1/meaning`;
+
+test("the verdict is there first, and what they said in our language after it", async () => {
+  const slow = later();
+  const { backend, flow } = await start({
+    [`${TASK}/actions call`]: calling(),
+    [REPLY]: untranslated(),
+    [MEANING]: slow.wait,
+  });
+  await act(() => flow().approve(DETAILS));
+  await pass(3000);
+  await act(() => flow().answer({ reply: "Nahi" }));
+  expect(flow().task).toMatchObject({ status: "awaiting_backup_approval", calls: [{ reply_en: null }] });
+  expect(flow().busy).toBe(false); // They can already tap.
+  await act(async () => slow.finish(translated()));
+  await pass();
+  expect(flow().task).toEqual(translated());
+  expect(backend.sent.filter((path) => path === MEANING)).toHaveLength(1);
+});
+
+test("a translation never takes them back to where they were", async () => {
+  const slow = later();
+  const second = { ...calling(), version: 4 };
+  second.calls = [...untranslated().calls, call({ id: "c2" })];
+  const { flow } = await start({
+    [`${TASK}/actions call`]: calling(),
+    [REPLY]: untranslated(),
+    [MEANING]: slow.wait,
+    [`${TASK}/actions call_backup`]: second,
+  });
+  await act(() => flow().approve(DETAILS));
+  await pass(3000);
+  await act(() => flow().answer({ reply: "Nahi" }));
+  await act(() => flow().press("call_backup"));
+  await act(async () => slow.finish(translated()));
+  await pass();
+  expect(flow().task).toMatchObject({ version: 4, status: "calling" });
+  expect(flow().task?.calls).toMatchObject([{ reply_en: "No" }, { id: "c2", reply_en: null }]);
+});
+
+test("without a translation there is no error, and we don't ask again", async () => {
+  const { backend, flow } = await start({
+    [`${TASK}/actions call`]: calling(),
+    [REPLY]: untranslated(),
+    [MEANING]: problem(502, "Not answering"),
+  });
+  await act(() => flow().approve(DETAILS));
+  await pass(3000);
+  await act(() => flow().answer({ reply: "Nahi" }));
+  await pass(5000);
+  expect(flow().error).toBe("");
+  expect(flow().task?.calls[0]).toMatchObject({ reply_en: null, meaning_due: false });
+  expect(backend.sent.filter((path) => path === MEANING)).toHaveLength(1);
+});
+
+test("a translation that comes after they left doesn't bring the task back", async () => {
+  const slow = later();
+  const { flow } = await start({
+    [`${TASK}/actions call`]: calling(),
+    [REPLY]: untranslated(),
+    [MEANING]: slow.wait,
+    [`${TASK}/actions stop`]: stopped(),
+  });
+  await act(() => flow().approve(DETAILS));
+  await pass(3000);
+  await act(() => flow().answer({ reply: "Nahi" }));
+  await act(() => flow().startAgain());
+  await act(async () => slow.finish(translated()));
+  await pass(1000);
+  expect(flow().task).toBeNull();
+});

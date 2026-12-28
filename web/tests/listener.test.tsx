@@ -224,14 +224,14 @@ test("in English the screen is as it was", () => {
 
 test("they can change the language, and that never calls anyone", () => {
   const { onLanguage, onPress } = show("Hindi");
-  fireEvent.change(screen.getByLabelText("Tell me in"), { target: { value: "Tamil" } });
+  fireEvent.change(screen.getByLabelText("Hear this in"), { target: { value: "Tamil" } });
   expect(onLanguage).toHaveBeenCalledWith("Tamil");
   expect(onPress).not.toHaveBeenCalled();
 });
 
 test("after stop there is nothing to tell", () => {
   expect(show("Hindi", asking({ says: {}, headline: "Stopped." })).big).toBe("Stopped.");
-  expect(screen.queryByLabelText("Tell me in")).toBeNull();
+  expect(screen.queryByLabelText("Hear this in")).toBeNull();
 });
 
 test("every language we call in can be chosen by its own name", () => {

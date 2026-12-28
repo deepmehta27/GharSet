@@ -13,7 +13,7 @@ from app.household import DEMO_HELPERS, DEMO_OWNER, Language
 from app.main import app
 from app.meanings import our_meaning
 from app.phrases import PHRASES, opening_line
-from app.sarvam import Sarvam, get_sarvam
+from app.sarvam import PACE, Sarvam, get_sarvam
 from app.task import Task
 from app.verdict import Verdict
 from app.when import IST, now_ist
@@ -57,6 +57,13 @@ def call(client, **changes):
     body = {"action": "call", "version": task["version"]}
     task = client.post(f"/api/tasks/{task['id']}/actions", json=body).json()
     return f"/api/tasks/{task['id']}/calls/{task['calls'][-1]['id']}"
+
+
+def explained(client, said):
+    """The call after the verdict, and after the app asked what the words mean."""
+    url = call(client)
+    client.post(f"{url}/simulate", json={"reply": said})
+    return client.post(f"{url}/meaning").json()["calls"][0]
 
 
 def test_the_sample_story_is_heard_without_a_key(client):
@@ -135,6 +142,7 @@ def test_another_time_is_spoken_live_and_paid_for_once(client, live):
     assert first.content == again.content == b"new mp3"
     assert len(sent) == 1
     assert (sent[0]["language_code"], sent[0]["speaker"]) == ("mr-IN", voice.CALLER["Marathi"])
+    assert sent[0]["pace"] == PACE == 1.1
 
 
 def test_nobody_can_make_us_speak_their_own_words(client, live):
@@ -325,7 +333,7 @@ def test_everyone_together_has_a_limit_too(client, live, settings):
 
 def test_a_typed_reply_is_shown_in_english(client, live):
     live(english="No, not tomorrow.")
-    reply = client.post(f"{call(client)}/simulate", json={"reply": "Kal nahi"}).json()["calls"][0]
+    reply = explained(client, "Kal nahi")
     assert (reply["reply_en"], reply["translated"]) == ("No, not tomorrow.", True)
 
 
@@ -342,7 +350,7 @@ def test_a_typed_reply_is_shown_in_english(client, live):
 def test_a_vague_reply_gets_our_own_meaning(client, live, said, meaning):
     """Mayura read "हो, बघते" as "Yes, I will"."""
     sent = live(english="Yes, I will.")
-    reply = client.post(f"{call(client)}/simulate", json={"reply": said}).json()["calls"][0]
+    reply = explained(client, said)
     assert (reply["reply_en"], reply["translated"], sent) == (meaning, False, [])
 
 
@@ -401,14 +409,14 @@ def test_an_answer_with_more_in_it_is_translated():
 
 def test_a_translated_reply_also_comes_in_hindi(client, live):
     sent = live(english="नहीं, कल नहीं।")
-    reply = client.post(f"{call(client)}/simulate", json={"reply": "Udya nahi"}).json()["calls"][0]
+    reply = explained(client, "Udya nahi")
     assert (reply["reply_hi"], reply["translated_hi"]) == ("नहीं, कल नहीं।", True)
     assert sorted(each["target_language_code"] for each in sent) == ["en-IN", "hi-IN"]
 
 
 def test_a_hindi_reply_is_not_called_a_translation(client, live):
     live(english="नहीं")
-    reply = client.post(f"{call(client)}/simulate", json={"reply": "नहीं"}).json()["calls"][0]
+    reply = explained(client, "नहीं")
     assert (reply["reply_hi"], reply["translated_hi"]) == ("नहीं", False)
 
 
@@ -423,7 +431,7 @@ def test_a_hindi_reply_is_not_called_a_translation(client, live):
 def test_a_reply_in_hindi_letters_is_not_reworded(client, live, said, shown):
     """Mayura made "village" out of "गाँव"."""
     live(english="कल village जाना है", written_in="hi-IN")
-    reply = client.post(f"{call(client)}/simulate", json={"reply": said}).json()["calls"][0]
+    reply = explained(client, said)
     assert (reply["reply_hi"], reply["translated_hi"]) == (shown, shown != said)
 
 
@@ -439,13 +447,13 @@ def test_a_reply_in_hindi_letters_is_not_reworded(client, live, said, shown):
 )
 def test_our_own_hindi_meaning_needs_no_translation(client, live, said, meaning):
     sent = live(english="हां, आऊंगी।")
-    reply = client.post(f"{call(client)}/simulate", json={"reply": said}).json()["calls"][0]
+    reply = explained(client, said)
     assert (reply["reply_hi"], reply["translated_hi"], sent) == (meaning, False, [])
 
 
 def test_english_is_not_translated_into_english(client, live):
     live(english="no")
-    reply = client.post(f"{call(client)}/simulate", json={"reply": "No"}).json()["calls"][0]
+    reply = explained(client, "No")
     assert (reply["reply_en"], reply["translated"]) == (None, False)
 
 
@@ -457,7 +465,44 @@ def test_our_own_meaning_is_not_called_a_translation(client, live):
     assert (reply["translated"], sent) == (False, [])
 
 
-def test_a_strange_translation_error_does_not_cost_the_verdict(client, fake_sarvam):
+def test_the_verdict_comes_before_the_translation(client, live):
+    sent = live(english="No, not tomorrow.")
+    url = call(client)
+    judged = client.post(f"{url}/simulate", json={"reply": "Udya nahi"}).json()
+    kept = judged["calls"][0]
+    assert (kept["verdict"]["outcome"], kept["meaning_due"], sent) == ("declined", True, [])
+    explained = client.post(f"{url}/meaning").json()
+    assert explained["calls"][0]["reply_en"] == "No, not tomorrow."
+    assert len(sent) == 2
+    # Nothing else is different, so the buttons they are looking at still work.
+    same = {"reply_en", "translated", "reply_hi", "translated_hi", "meaning_due"}
+    assert {k for k in kept if kept[k] != explained["calls"][0][k]} == same
+    assert explained | {"calls": []} == judged | {"calls": []}
+
+
+def test_a_translation_is_paid_for_once(client, live):
+    sent = live(english="No, not tomorrow.")
+    url = call(client)
+    # Nothing to translate yet.
+    client.post(f"{url}/meaning")
+    assert sent == []
+    client.post(f"{url}/simulate", json={"reply": "Udya nahi"})
+    first, again = (client.post(f"{url}/meaning").json() for _ in range(2))
+    assert first == again
+    assert (first["calls"][0]["meaning_due"], len(sent)) == (False, 2)
+
+
+def test_a_translation_still_comes_after_the_next_step(client, live):
+    live(english="No, not tomorrow.")
+    url = call(client)
+    task = client.post(f"{url}/simulate", json={"reply": "Udya nahi"}).json()
+    body = {"action": "call_backup", "version": task["version"]}
+    client.post(f"/api/tasks/{task['id']}/actions", json=body)
+    now = client.post(f"{url}/meaning").json()
+    assert (now["status"], now["calls"][0]["reply_en"]) == ("calling", "No, not tomorrow.")
+
+
+def test_a_translation_that_fails_is_just_not_there(client, fake_sarvam):
     sarvam, _ = fake_sarvam(answer=NO, chat=SIX)
 
     async def strange(text):
@@ -465,13 +510,15 @@ def test_a_strange_translation_error_does_not_cost_the_verdict(client, fake_sarv
 
     sarvam.in_english = strange
     app.dependency_overrides[get_sarvam] = lambda: sarvam
-    response = client.post(f"{call(client)}/simulate", json={"reply": "Nahi"})
+    url = call(client)
+    client.post(f"{url}/simulate", json={"reply": "Nahi"})
+    response = client.post(f"{url}/meaning")
     assert response.status_code == 200
     kept = response.json()["calls"][0]
     assert (kept["verdict"]["outcome"], kept["reply_en"]) == ("declined", None)
 
 
-def test_a_slow_translation_does_not_hold_up_the_verdict(client, live, monkeypatch, fake_sarvam):
+def test_nobody_waits_long_for_a_translation(client, monkeypatch, fake_sarvam):
     import asyncio
 
     from app import tasks_api
@@ -484,10 +531,11 @@ def test_a_slow_translation_does_not_hold_up_the_verdict(client, live, monkeypat
 
     sarvam.in_english = slow
     app.dependency_overrides[get_sarvam] = lambda: sarvam
+    url = call(client)
+    client.post(f"{url}/simulate", json={"reply": "Nahi"})
     started = datetime.now()
-    task = client.post(f"{call(client)}/simulate", json={"reply": "Nahi"}).json()
+    assert client.post(f"{url}/meaning").json()["calls"][0]["reply_en"] is None
     assert datetime.now() - started < timedelta(seconds=2)
-    assert task["calls"][0]["verdict"]["outcome"] == "declined"
 
 
 @pytest.mark.parametrize(

@@ -55,7 +55,7 @@ JUDGE_SECONDS = 60
 # While judging, the server says "still here" this often. If it goes quiet for longer than
 # QUIET_LIMIT it has stopped halfway, and the reply can be sent again.
 STILL_HERE_SECONDS = 5
-# The verdict doesn't wait longer than this for the English version.
+# Nobody waits longer than this for a translation.
 TRANSLATE_SECONDS = 3
 QUIET_LIMIT = timedelta(seconds=20)
 # How often we ask Sarvam if a real call is over.
@@ -392,6 +392,47 @@ async def simulate_call(
     return await judge_call(store, sarvam, limits, home, task_id, call, theirs, said_before, now)
 
 
+@router.post("/{task_id}/calls/{call_id}/meaning", dependencies=[Depends(limit_changes)])
+async def translate_reply(
+    task_id: str, call_id: str, store: StoreDep, sarvam: SarvamDep, limits: LimitsDep
+) -> Task:
+    """What they said, for a user who doesn't speak their language. It takes longer than the verdict,
+    so the app shows that first. This never changes what happens next, so the version stays."""
+    async with store.change(task_id) as task:
+        call = find_call(task, call_id)
+        if not call.meaning_due:
+            return task
+        # Before we ask, so two requests don't pay twice.
+        call.meaning_due = False
+    await add_meaning(sarvam, limits, call)
+    async with store.change(task_id) as task:
+        keep_meaning(find_call(task, call_id), call)
+    return task
+
+
+async def add_meaning(sarvam: Sarvam, limits: Limits, call: Call) -> None:
+    async def english() -> None:
+        call.reply_en = await in_english(sarvam, limits, call.reply)
+        call.translated = bool(call.reply_en)
+
+    async def hindi() -> None:
+        call.reply_hi = await in_hindi(sarvam, limits, call.reply)
+        # Unchanged means they spoke Hindi, so nothing was translated.
+        call.translated_hi = call.reply_hi not in (None, call.reply)
+
+    missing = [] if call.reply_en else [english()]
+    if not call.reply_hi:
+        missing.append(hindi())
+    await asyncio.gather(*missing)
+
+
+def keep_meaning(kept: Call, call: Call) -> None:
+    if call.reply_en and not kept.reply_en:
+        kept.reply_en, kept.translated = call.reply_en, call.translated
+    if call.reply_hi and not kept.reply_hi:
+        kept.reply_hi, kept.translated_hi = call.reply_hi, call.translated_hi
+
+
 async def judge_call(
     store: Store,
     sarvam: Sarvam,
@@ -408,30 +449,24 @@ async def judge_call(
     if theirs:
         call.reply_en = our_meaning(call.reply)
         call.reply_hi = our_meaning(call.reply, "hi")
-    verdict = meaning = meaning_hi = None
+        call.meaning_due = call.simulated and not (call.reply_en and call.reply_hi)
+    verdict = meaning = None
     try:
         await limits.one_live_request()
         async with still_here(store, task_id, call.id):
-            if theirs and not call.reply_en:
-                meaning = asyncio.create_task(in_english(sarvam, limits, call.reply))
-            if theirs and not call.reply_hi:
-                meaning_hi = asyncio.create_task(in_hindi(sarvam, limits, call.reply))
+            # A real call has nobody waiting at the screen for the last second.
+            if theirs and not call.simulated:
+                meaning = asyncio.create_task(add_meaning(sarvam, limits, call))
             verdict = await judge_in_time(sarvam, call, now.date(), said_before)
             if meaning:
-                call.reply_en = await meaning
-                call.translated = bool(call.reply_en)
-            if meaning_hi:
-                call.reply_hi = await meaning_hi
-                # Unchanged means they spoke Hindi, so nothing was translated.
-                call.translated_hi = call.reply_hi not in (None, call.reply)
+                await meaning
     except SarvamError:
         if theirs:
             raise
         verdict = saved_verdict(call.helper, call.planned_for, now.date())
     finally:
-        for task in (meaning, meaning_hi):
-            if task:
-                task.cancel()
+        if meaning:
+            meaning.cancel()
         if verdict is None:
             await give_reply_back(store, task_id, call.id)
     return await record_result(store, home, task_id, call, CallResult.CONNECTED, verdict, now)
@@ -527,10 +562,8 @@ async def record_result(
         finish_call(task, call.id, result, verdict, helpers, now)
         task.says = results_of(task, helpers, now.date())
         kept = find_call(task, call.id)
-        if call.reply_en and not kept.reply_en:
-            kept.reply_en, kept.translated = call.reply_en, call.translated
-        if call.reply_hi and not kept.reply_hi:
-            kept.reply_hi, kept.translated_hi = call.reply_hi, call.translated_hi
+        keep_meaning(kept, call)
+        kept.meaning_due = call.meaning_due
     return task
 
 

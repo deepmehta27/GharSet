@@ -167,6 +167,26 @@ export function Result(props: Props) {
           </button>
         )}
       </div>
+      {language in task.says && (
+        <label className="tell">
+          {t.result.tellMe}
+          <select
+            value={language}
+            onChange={(event) => {
+              // We tell them again. The microphone must not hear that, only what they say after it.
+              closeMic();
+              opened.current = false;
+              onLanguage(event.target.value);
+            }}
+          >
+            {Object.entries(OWN_NAMES).map(([name, own]) => (
+              <option key={name} value={name}>
+                {own}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {call && (
         <article
           className="card verdict"
@@ -177,6 +197,16 @@ export function Result(props: Props) {
             <p className="meaning" lang={meaning.lang}>
               {meaning.text}
               {meaning.translated && <small> {t.result.translated}</small>}
+            </p>
+          )}
+          {!meaning && call.meaning_due && (
+            <p className="meaning checking" role="status">
+              {t.result.translating}
+              <span aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
             </p>
           )}
           <h2>{agreed ? t.result.both : callTitle(call, t)}</h2>
@@ -203,26 +233,6 @@ export function Result(props: Props) {
             </li>
           ))}
         </ol>
-      )}
-      {language in task.says && (
-        <label className="tell">
-          {t.result.tellMe}
-          <select
-            value={language}
-            onChange={(event) => {
-              // We tell them again. The microphone must not hear that, only what they say after it.
-              closeMic();
-              opened.current = false;
-              onLanguage(event.target.value);
-            }}
-          >
-            {Object.entries(OWN_NAMES).map(([name, own]) => (
-              <option key={name} value={name}>
-                {own}
-              </option>
-            ))}
-          </select>
-        </label>
       )}
       {task.can_say_yes && <p className="mic-note">{t.result.speak}</p>}
     </>

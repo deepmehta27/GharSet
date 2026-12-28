@@ -123,7 +123,7 @@ test.each(["OK, at 7\u00a0PM", "No, leave it", "Back to everyone"])(
 
 test("in another language we stop listening, ask again, and then listen again", () => {
   const { show, onLanguage } = open();
-  fireEvent.change(screen.getByLabelText("Tell me in"), { target: { value: "Tamil" } });
+  fireEvent.change(screen.getByLabelText("Hear this in"), { target: { value: "Tamil" } });
   expect(mic.cancel).toHaveBeenCalledOnce();
   expect(onLanguage).toHaveBeenCalledWith("Tamil");
   show({ language: "Tamil", asked: false });

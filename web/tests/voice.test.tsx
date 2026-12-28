@@ -55,9 +55,9 @@ test("it rings, then we hear the caller", async () => {
   const { flow } = await start({});
   await act(() => flow().approve(DETAILS));
   expect(sound.ring).toHaveBeenCalledOnce();
-  await pass(2000);
+  await pass(1400);
   expect([flow().moment, played()]).toEqual(["ringing", []]);
-  await pass(300);
+  await pass(200);
   expect([flow().moment, played()]).toEqual(["talking", ["question"]]);
 });
 

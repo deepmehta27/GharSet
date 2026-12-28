@@ -318,6 +318,16 @@ def test_a_real_call_from_the_tap_to_a_checked_yes(client, line):
     assert len(line.rang) == 1
 
 
+def test_after_a_real_call_we_already_know_what_it_means(client, line, fake_sarvam):
+    """Nobody waits at the screen for it, and the page may be closed."""
+    sarvam, _ = fake_sarvam(chat=SIX, answer=YES, english="Yes. I'll come at 6.")
+    app.dependency_overrides[get_sarvam] = lambda: sarvam
+    task = called(client)
+    line.result = Ended(CallResult.CONNECTED, "Haan ji. 6 baje aa jaungi.")
+    (call,) = over(client, task)["calls"]
+    assert (call["reply_en"], call["meaning_due"]) == ("Yes. I'll come at 6.", False)
+
+
 def test_a_double_tap_rings_once(client, line):
     task = client.post("/api/tasks", json=PLAN).json()
     assert [press(client, task).status_code for _ in range(2)] == [200, 409]
