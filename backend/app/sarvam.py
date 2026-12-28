@@ -20,6 +20,8 @@ CHAT_MODEL = "sarvam-105b"
 DECISION_MODEL = "sarvam-prism"
 SPEAKING_MODEL = "bulbul:v4-flash"
 LISTENING_MODEL = "saaras:v4"
+# A bit faster than normal, so nobody waits long for their turn. `clips` has the same speed.
+PACE = 1.1
 TRANSLATION_MODEL = "mayura:v1"
 PHOTO_MODEL = "gemma4"  # An open model on Sarvam's Token Factory
 
@@ -129,6 +131,7 @@ class Sarvam:
                 language_code=language,
                 speaker=voice,
                 output_audio_codec="mp3",
+                pace=PACE,
                 request_options=REQUEST_OPTIONS,
             )
         except (ApiError, httpx.HTTPError) as error:

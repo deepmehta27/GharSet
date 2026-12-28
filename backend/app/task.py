@@ -96,6 +96,8 @@ class Call(BaseModel):
     # The same in Hindi, for the Hindi screens.
     reply_hi: str | None = None
     translated_hi: bool = False
+    # The verdict didn't wait for the translation. The app asks for it next.
+    meaning_due: bool = False
     result: CallResult | None = None
     verdict: Verdict | None = None
 

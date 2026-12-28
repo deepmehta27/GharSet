@@ -175,9 +175,10 @@ const ENGLISH = {
     speak: "You can also just say yes. Your voice goes to Sarvam to be written down. We don't keep it.",
     heard: (text: string, calls = false) =>
       `I heard “${text}”, so I didn't ${calls ? "call anyone" : "book anything"}. Tap what you want, or say yes.`,
-    tellMe: "Tell me in",
+    tellMe: "Hear this in",
     savedCall: "saved answer",
     translated: "Translated by Sarvam Mayura",
+    translating: "Translating",
     both: "A yes you both agreed on",
     titles: {
       confirmed: "A real yes",
@@ -352,9 +353,10 @@ const HINDI: Talk = {
     speak: "बोलकर भी हां कह सकते हैं। आपकी आवाज़ लिखने के लिए Sarvam को जाती है। हम उसे नहीं रखते।",
     heard: (text, calls) =>
       `मैंने “${text}” सुना, इसलिए ${calls ? "किसी को फोन" : "कुछ पक्का"} नहीं किया। जो चाहिए वह दबाइए, या हां बोलिए।`,
-    tellMe: "किस भाषा में बताऊं",
+    tellMe: "इसे इस भाषा में सुनें",
     savedCall: "सेव किया हुआ जवाब",
     translated: "अनुवाद: Sarvam Mayura",
+    translating: "अनुवाद हो रहा है",
     both: "आप दोनों की हां",
     titles: {
       confirmed: "पक्की हां",

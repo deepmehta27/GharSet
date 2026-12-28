@@ -55,6 +55,8 @@ export interface Call {
   /** The same in Hindi. Not there on calls made before we added it. */
   reply_hi?: string | null;
   translated_hi?: boolean;
+  /** Sarvam can still translate `reply`. The verdict didn't wait for that. */
+  meaning_due?: boolean;
   /** "unknown" is only for a real call that we never heard back about. */
   result: "connected" | "no_answer" | "busy" | "failed" | "unknown" | null;
   verdict: Verdict | null;
@@ -215,6 +217,10 @@ export const pressButton = (task: Task, action: Action) =>
 /** Without a reply, the helper says their scripted line. */
 export const playHelper = (task: Task, call: Call, answer: { reply?: string; result?: string }) =>
   request<Task>(`${callPath(task, call)}/simulate`, answer);
+
+/** The same task, with what they said translated. That changes nothing else. */
+export const loadMeaning = (task: Task, callId: string) =>
+  request<Task>(`/tasks/${task.id}/calls/${callId}/meaning`, {});
 
 /** Is this real call over, and what did they say? Asking doesn't change the call. */
 export const askHowItWent = (task: Task, call: Call) =>

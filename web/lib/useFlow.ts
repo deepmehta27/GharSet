@@ -9,6 +9,7 @@ import {
   createTask,
   getHelpers,
   type Helper,
+  loadMeaning,
   loadVoice,
   makePlans,
   type Plan,
@@ -23,7 +24,7 @@ import {
 import type { CallMoment } from "./scene";
 import { sound } from "./sound";
 
-const RINGING_MS = 2200;
+const RINGING_MS = 1500;
 // If a voice isn't here by then, we go on without it.
 const LONGEST_WAIT_MS = 6000;
 const LOOK_AGAIN_MS = 2000;
@@ -334,6 +335,31 @@ export function useFlow() {
       setHelpers(list);
       onPlans(plans);
     });
+
+  // The verdict is there first, and what they said in our language a moment later.
+  const due = task?.calls.find((call) => call.meaning_due)?.id;
+  useEffect(() => {
+    if (shown.current && due) void explain(shown.current, due);
+  }, [task?.id, due]);
+
+  async function explain(old: Task, id: string) {
+    const next = await loadMeaning(old, id).catch(() => null);
+    const now = shown.current;
+    if (now?.id !== old.id) return;
+    const { reply_en, translated, reply_hi, translated_hi } =
+      next?.calls.find((call) => call.id === id) ?? {};
+    // Only this. The task may have moved on, and then `next` is an old one.
+    shown.current = {
+      ...now,
+      calls: now.calls.map((call) => {
+        if (call.id !== id) return call;
+        const english = reply_en ? { reply_en, translated: !!translated } : {};
+        const hindi = reply_hi ? { reply_hi, translated_hi } : {};
+        return { ...call, ...english, ...hindi, meaning_due: false };
+      }),
+    };
+    setTask(shown.current);
+  }
 
   /** Look at one plan, or at the calls that were already made for it. */
   function open(next: Plan | null, calls: Task | null = null) {

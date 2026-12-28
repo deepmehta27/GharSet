@@ -221,8 +221,7 @@ button[aria-busy="true"]:disabled {
 .screen > h1 + :is(.lead, .you-said),
 .screen > .eyebrow + .spoken,
 .screen > .spoken + .lead,
-.screen > .lead + .lead,
-.screen > .tell + .mic-note {
+.screen > .lead + .lead {
   margin-top: -8px;
 }
 
