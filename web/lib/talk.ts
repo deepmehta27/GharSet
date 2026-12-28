@@ -138,7 +138,7 @@ const ENGLISH = {
   call: {
     simulated: "Simulated call",
     real: "Real phone call",
-    waiting: "Waiting for the call to end",
+    waiting: "Waiting for the answer. It can take half a minute after the call ends",
     stopWaiting: "Stop waiting",
     calling: (name: string) => `Calling ${name}`,
     language: (name: string) => `In ${name}`,
@@ -302,7 +302,7 @@ const HINDI: Talk = {
   call: {
     simulated: "नकली फोन",
     real: "असली फोन",
-    waiting: "फोन खत्म होने का इंतज़ार है",
+    waiting: "जवाब का इंतज़ार है। फोन कटने के बाद आधा मिनट लग सकता है",
     stopWaiting: "इंतज़ार न करें",
     calling: (name) => `${hindi.name(name)} को फोन लग रहा है`,
     language: (name) => `${hindi.language(name)} में`,
