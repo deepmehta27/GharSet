@@ -44,7 +44,7 @@ afterEach(() => {
 
 test("a real call has no pretend ringing or voice, and we ask until it is over", async () => {
   const { backend, asked, flow } = await start({});
-  await pass(14_000);
+  await pass(5000);
   expect([flow().task?.status, flow().yourTurn, asked()]).toEqual(["calling", false, 2]);
   expect(backend.sent.some((name) => name.includes("voice") || name.includes("simulate"))).toBe(false);
 
@@ -53,6 +53,29 @@ test("a real call has no pretend ringing or voice, and we ask until it is over",
   expect([flow().task?.status, asked()]).toEqual(["confirmed", 3]);
   await pass(60_000);
   expect(asked()).toBe(3);
+});
+
+test("we show their words right away and have them judged without a pause", async () => {
+  const slow = later<unknown>();
+  const { backend, asked, flow } = await start({ [ASK]: realCall({ reply: "Haan, 6 baje" }) });
+  await pass(1999);
+  expect(asked()).toBe(0);
+  backend.routes[ASK] = () => ((backend.routes[ASK] = slow.wait), realCall({ reply: "Haan, 6 baje" }));
+  await pass(1);
+  await pass(1);
+  expect([flow().task?.calls[0].reply, flow().moment, asked()]).toEqual(["Haan, 6 baje", "thinking", 2]);
+  slow.finish(sorted());
+  await pass();
+  expect(flow().task?.status).toBe("confirmed");
+});
+
+test("if another tab is judging their words, we ask as calmly as before", async () => {
+  const { asked } = await start({ [ASK]: realCall({ reply: "Haan, 6 baje" }) });
+  await pass(2000);
+  await pass(1);
+  expect(asked()).toBe(2);
+  await pass(6000);
+  expect(asked()).toBe(5);
 });
 
 test("we never ask twice at the same time, because the answer may cost money", async () => {

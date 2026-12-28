@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main
+from app import main, tasks_api
 from app.config import Settings, get_settings
 from app.main import app
 from app.phone import Ended, NotPlaced, Phone, Unsure, get_phone, home_of
@@ -255,6 +255,10 @@ def test_a_real_call_from_the_tap_to_a_checked_yes(client, line):
     assert ask(client, task).json()["status"] == "calling"
 
     line.result = Ended(CallResult.CONNECTED, "Haan ji. 6 baje aa jaungi.")
+    # First the words, so nobody stares at an old screen while the models think.
+    task = ask(client, task).json()
+    assert (task["status"], task["calls"][0]["reply"]) == ("calling", "Haan ji. 6 baje aa jaungi.")
+    assert client.get(f"/api/tasks/{task['id']}").json()["calls"][0]["reply"]
     task = ask(client, task).json()
     assert (task["status"], task["headline"]) == (
         "confirmed",
@@ -329,9 +333,25 @@ def test_if_the_models_are_down_the_words_are_judged_later(client, line, fake_sa
     working = app.dependency_overrides[get_sarvam]
     app.dependency_overrides[get_sarvam] = lambda: Sarvam(None)
     # Never one of our saved answers, because a real person said something else.
-    assert ask(client, task).status_code == 503
+    assert [ask(client, task).status_code for _ in range(2)] == [200, 503]
     app.dependency_overrides[get_sarvam] = working
-    assert ask(client, task).json()["status"] == "confirmed"
+    assert [ask(client, task).json()["status"] for _ in range(2)] == ["calling", "confirmed"]
+
+
+def test_their_words_are_judged_only_once(client, line, monkeypatch):
+    task = called(client)
+    line.result = Ended(CallResult.CONNECTED, "Haan, 6 baje aa jaungi.")
+    ask(client, task)
+    judged = []
+
+    async def still_thinking(store, sarvam, limits, home, task_id, *_):
+        judged.append(task_id)
+        return await store.get(task_id)
+
+    monkeypatch.setattr(tasks_api, "judge_call", still_thinking)
+    # Another tab asks while the models think. That must not cost money twice.
+    assert [ask(client, task).json()["status"] for _ in range(3)] == ["calling"] * 3
+    assert judged == [task["id"]]
 
 
 def test_someone_who_wants_no_calls_is_never_called_again(client, line, fake_sarvam):
@@ -340,6 +360,7 @@ def test_someone_who_wants_no_calls_is_never_called_again(client, line, fake_sar
     app.dependency_overrides[get_sarvam] = lambda: sarvam
     task = called(client)
     line.result = Ended(CallResult.CONNECTED, "Nahi aaungi. Dobara phone mat karna.")
+    ask(client, task)
     assert "asked me not to call again" in ask(client, task).json()["headline"]
 
     again = press(client, client.post("/api/tasks", json=PLAN).json())

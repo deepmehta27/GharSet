@@ -8,11 +8,37 @@ interface Props {
   onStop: () => void;
 }
 
+/** What we are doing, with three dots that move. */
+function Busy({ children }: { children: string }) {
+  return (
+    <p className="lead checking" role="status">
+      {children}
+      <span aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+    </p>
+  );
+}
+
 /** A real phone rings somewhere else. We can't hear that call or hang it up, only wait for the end. */
 export function RealCall({ task, onStop }: Props) {
   const t = useTalk();
   const call = task.calls[task.calls.length - 1];
   const { name, language } = call.helper;
+
+  if (call.reply) {
+    return (
+      <div className="caller">
+        <Face helper={call.helper} big />
+        <p className="eyebrow">{t.call.said(name)}</p>
+        <p className="spoken">{call.reply}</p>
+        <Busy>{t.call.checking}</Busy>
+      </div>
+    );
+  }
+
   return (
     <div className="caller">
       <Face helper={call.helper} big live />
@@ -20,14 +46,7 @@ export function RealCall({ task, onStop }: Props) {
       <h1>{t.call.calling(name)}</h1>
       <p className="spoken">{call.question}</p>
       <p className="lead">{t.call.meaning(call.question_en, call.planned_for)}</p>
-      <p className="lead checking" role="status">
-        {t.call.waiting}
-        <span aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </span>
-      </p>
+      <Busy>{t.call.waiting}</Busy>
       <button type="button" className="quiet" onClick={onStop}>
         {t.call.stopWaiting}
       </button>

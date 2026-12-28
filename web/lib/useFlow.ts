@@ -33,7 +33,7 @@ const WAKING_TRIES = 10;
 // gives the reply back much sooner and we stop looking.
 const LOOKS = 40;
 /** How often we ask if a real call is over. */
-const ASK_AGAIN_MS = 5000;
+const ASK_AGAIN_MS = 2000;
 
 export const canStop = (task: Task) => task.options.some((option) => option.action === "stop");
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -149,14 +149,25 @@ export function useFlow() {
     setMoment("talking");
     void (async () => {
       let complained = false;
+      // We have their words, and the next question judges them.
+      let judging = false;
+      let pause = ASK_AGAIN_MS;
       while (true) {
-        await wait(ASK_AGAIN_MS);
+        await wait(pause);
         if (over) return;
+        pause = ASK_AGAIN_MS;
+        const before = judging;
+        judging = false;
         try {
           const next = await askHowItWent(now, call);
           if (over) return;
           if (complained) setError("");
           complained = false;
+          const last = next.calls.find((item) => item.id === callId);
+          judging = !!last?.reply && !last.ended_at;
+          // Only the first time. After that, somebody else is judging them, in another tab.
+          if (judging && !before) pause = 0;
+          setMoment(judging ? "thinking" : "talking");
           show(next);
         } catch (problem) {
           // The call goes on without us, so a lost answer is nothing to worry about.

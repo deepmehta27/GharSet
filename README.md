@@ -304,7 +304,7 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 ## Limits
 
 - The site has one made-up home with four made-up helpers. A real call works for one helper, and only
-  from your own computer. It was tested with a made-up phone line, but no real phone has rung yet.
+  from your own computer. So far it has only called our own phone, not a real helper.
 - GharSet can't hang up a real call. If you stop, it tells you to let your helper know yourself.
 - The [accuracy numbers](#how-accurate-is-it) come from only 30 made-up replies. The prompts were
   tuned on [18 replies](backend/evals/replies_dev.json) and

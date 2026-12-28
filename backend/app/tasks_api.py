@@ -174,34 +174,49 @@ async def how_it_went(
     phone: PhoneDep,
     now: Now,
 ) -> Task:
-    """The web app asks this every few seconds during a real call, until it is over."""
+    """The web app asks this every few seconds during a real call, until it is over. First it gets
+    what they said, so the user can already read that. When it asks again, we judge it."""
     task = await store.get(task_id)
     call = find_call(task, call_id)
     if call.simulated or phone is None:
         raise TaskError("This is a simulated call." if call.simulated else "I can't ask from here.")
-    if call.ended_at or is_judging(call, now):
+    if call.ended_at:
         return task
+    if call.reply is None:
+        return await _hear_the_end(store, phone, home, task, call, now)
+
+    async with store.change(task_id) as task:
+        call = find_call(task, call_id)
+        # Another tab asked at the same moment. Don't pay twice. And if judging just failed, the
+        # reply is gone, and the next question brings it back.
+        if call.ended_at or is_judging(call, now) or call.reply is None:
+            return task
+        said_before = offered_before(task, call)
+        call.replied_at = now
+    return await judge_call(store, sarvam, limits, home, task_id, call, True, said_before, now)
+
+
+async def _hear_the_end(
+    store: Store, phone: Phone, home: Home, task: Task, call: Call, now: datetime
+) -> Task:
+    """Is the call over, and what did they say?"""
     ended = await phone.ended(call, now) if call.attempt_id else None
     if ended is None:
         if now - call.started_at < REAL_CALL_LIMIT:
             return task
-        return await record_result(store, home, task_id, call, CallResult.UNKNOWN, None, now)
+        return await record_result(store, home, task.id, call, CallResult.UNKNOWN, None, now)
     if ended.result != CallResult.CONNECTED:
-        return await record_result(store, home, task_id, call, ended.result, None, now)
+        return await record_result(store, home, task.id, call, ended.result, None, now)
     if not ended.reply:
         # They picked up and said nothing. That is not a no, and surely not a yes.
         reason = "They picked up, but I didn't hear an answer."
         silent = Verdict(outcome=Outcome.UNCLEAR, reason=reason, checks=[], probabilities={})
-        return await record_result(store, home, task_id, call, ended.result, silent, now)
-
-    async with store.change(task_id) as task:
-        call = find_call(task, call_id)
-        # Another tab asked at the same moment. Don't pay twice.
-        if call.ended_at or is_judging(call, now):
-            return task
-        said_before = offered_before(task, call)
-        call.reply, call.replied_at = ended.reply, now
-    return await judge_call(store, sarvam, limits, home, task_id, call, True, said_before, now)
+        return await record_result(store, home, task.id, call, ended.result, silent, now)
+    async with store.change(task.id) as latest:
+        call = find_call(latest, call.id)
+        if not call.ended_at and call.reply is None:
+            call.reply = ended.reply
+    return latest
 
 
 @router.post("/{task_id}/calls/{call_id}/simulate", dependencies=[Depends(limit_changes)])

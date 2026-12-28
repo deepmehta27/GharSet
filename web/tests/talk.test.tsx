@@ -142,6 +142,7 @@ const SCREENS = {
   call: <OnCall {...onCall} task={calling()} moment="talking" busy={false} />,
   thinking: <OnCall {...onCall} task={calling()} moment="thinking" busy />,
   "real call": <RealCall task={realCall({ helper: SUNITA })} onStop={nothing} />,
+  "real call, judging": <RealCall task={realCall({ helper: SUNITA, reply: "हां" })} onStop={nothing} />,
   "real call, no idea": (
     <Result
       {...result}
