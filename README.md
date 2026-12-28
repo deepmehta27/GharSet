@@ -246,7 +246,7 @@ flowchart LR
 
 | Where | What |
 | --- | --- |
-| [backend/app/task.py](backend/app/task.py) | The call flow and every rule about calling people. No model or network code, so every path is tested |
+| [backend/app/task.py](backend/app/task.py) | The call flow and the rules about calling people. No model or network code, so every path is tested |
 | [backend/app/verdict.py](backend/app/verdict.py) | Is it really a yes? |
 | [backend/app/phone.py](backend/app/phone.py) | Real calls, with Sarvam Voice Agents |
 | [backend/app/plan.py](backend/app/plan.py) | One sentence to a plan for each helper |
@@ -267,7 +267,7 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 
 - You approve every call. A backup is never called on its own.
 - Only helpers who agreed to calls are called. If one asks us to stop, we stop.
-- At most 2 calls per helper for one task.
+- At most 2 calls per helper for one task, and at most 4 real calls to one helper in a day.
 - Real calls only between 8 AM and 10 PM, Indian time.
 - The caller says it is an AI and who it is calling for.
 - A double tap, a lost connection or a repeated result never places a second call.
@@ -279,7 +279,8 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
   again" list. The owner's login is only used for setup, and the app refuses to start with it.
 - Live requests are limited per visitor and per day. If we can't count, we don't ask Sarvam.
 - We don't store visitor addresses, only a keyed code for each one.
-- Who comes when on the first screen is only kept in your browser, until the day is over. If you pick
+- Who comes when on the first screen is only kept in your browser, until the day is over. During a real
+  call it also remembers which one that is, so you find it again after a reload. If you pick
   a language for the screens, a cookie remembers it. We set no other cookie.
 - With a database, tasks are deleted after 7 days, also those with real calls. If nobody has used the
   app for a while, that happens when it next wakes up. Without a database, they are gone after a
@@ -305,7 +306,10 @@ FastAPI, Postgres, Next.js, [Three.js](https://threejs.org) and [Motion](https:/
 
 - The site has one made-up home with four made-up helpers. A real call works for one helper, and only
   from your own computer. So far it has only called our own phone, not a real helper.
-- GharSet can't hang up a real call. If you stop, it tells you to let your helper know yourself.
+- GharSet can't hang up a real call. If you stop, it tells you to let your helper know yourself. It
+  still listens for the answer, so a yes is shown and "don't call me again" counts.
+- If GharSet itself is restarted during a real call, it only finds the answer once you open the page
+  again, in the same browser.
 - The [accuracy numbers](#how-accurate-is-it) come from only 30 made-up replies. The prompts were
   tuned on [18 replies](backend/evals/replies_dev.json) and
   [104 more in 10 languages](backend/evals/replies_languages.json).
@@ -369,20 +373,23 @@ settings, or with demo mode off.
 2. In the Voice Agents dashboard, rent a number and make an agent that speaks your helper's language.
    Tell it to listen to the answer, promise nothing, say thank you and end the call. GharSet sends the
    first line itself. Commit a version.
-3. Fill in the lines under "Real calls" in `backend/.env`. [The example](backend/.env.example) has all
+3. [Connect a database](#connect-a-database). Without one, "don't call me again" would be forgotten
+   after a restart, so GharSet refuses to make real calls.
+4. Fill in the lines under "Real calls" in `backend/.env`. [The example](backend/.env.example) has all
    of them. The organisation and the workspace are in the address of the dashboard, the agent's id is in
    its "..." menu, and the key is under Settings, API Key. The connection id is under Deploy, Phone
    Numbers.
-4. Check them. This is free and rings nobody:
+5. Check them. This is free and rings nobody:
 
    ```bash
    cd backend && uv run python -m scripts.check_phone
    ```
 
-5. Run `docker compose up --build`. The top of the page now says "Real phone calls".
+6. Run `docker compose up --build`. The top of the page now says "Real phone calls".
 
-Try it with your own phone number first. A call costs about ₹4 for every minute that starts, plus GST.
-The number has its own monthly price. To go back, set `DEMO_MODE=true`.
+Try it with your own phone number first. If 4 calls a day are too few for that, raise `CALLS_PER_DAY`.
+A call costs about ₹4 for every minute that starts, plus GST. The number has its own monthly price. To
+go back, set `DEMO_MODE=true`.
 
 ## Put it online
 

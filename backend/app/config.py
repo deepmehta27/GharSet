@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.household import Language
@@ -14,6 +14,8 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 # Without all of these, no real call.
 FOR_REAL_CALLS = [
+    # In memory, "don't call me again" would be forgotten after a restart.
+    "database_url",
     "voice_agents_key",
     "voice_agents_org",
     "voice_agents_workspace",
@@ -75,6 +77,8 @@ class Settings(BaseSettings):
     helper_phone: SecretStr = SecretStr("")
     # Only after they said themselves that these calls are fine.
     helper_agreed: bool = False
+    # Real calls to one helper in one day, for everything you ask them together.
+    calls_per_day: int = Field(default=4, ge=1)
 
     def check_real_calls(self) -> None:
         """A real phone only rings from the owner's own computer, and only if nothing is missing."""

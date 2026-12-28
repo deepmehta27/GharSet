@@ -130,9 +130,6 @@ const MOMENT_MS = 1000;
 const QUICK_MS = 15_000;
 const TOO_SLOW = "GharSet is taking too long. Please try again.";
 
-/** The first question after a real call also judges what they said, and that can take a minute. */
-const REAL_ANSWER_MS = 100_000;
-
 async function send(
   path: string,
   body?: unknown,
@@ -221,7 +218,7 @@ export const playHelper = (task: Task, call: Call, answer: { reply?: string; res
 
 /** Is this real call over, and what did they say? Asking doesn't change the call. */
 export const askHowItWent = (task: Task, call: Call) =>
-  request<Task>(`${callPath(task, call)}/result`, {}, false, AbortSignal.timeout(REAL_ANSWER_MS));
+  quick<Task>(`${callPath(task, call)}/result`, {});
 
 const callPath = (task: Task, call: Call) => `/tasks/${task.id}/calls/${call.id}`;
 

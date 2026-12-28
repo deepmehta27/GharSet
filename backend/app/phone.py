@@ -22,8 +22,6 @@ log = logging.getLogger("gharset.phone")
 
 URL = "https://apps.sarvam.ai/api"
 SECONDS = 10
-# The words can come a little later than the end of the call.
-WORDS_WITHIN = timedelta(seconds=90)
 
 NOT_CONNECTED = {
     "no_answer": CallResult.NO_ANSWER,
@@ -43,8 +41,9 @@ class Unsure(Exception):
 @dataclass(frozen=True)
 class Ended:
     result: CallResult
-    # Everything the helper said, in their own words. Empty if they said nothing.
-    reply: str = ""
+    # Everything the helper said, in their own words. Empty if they said nothing, and None if Sarvam
+    # hasn't written the call down yet.
+    reply: str | None = None
 
 
 class Phone:
@@ -106,8 +105,6 @@ class Phone:
         except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as error:
             log.warning("Could not ask how the call went: %s", type(error).__name__)
             return None
-        if not reply and now - call.started_at < _length(attempt) + WORDS_WITHIN:
-            return None
         return Ended(CallResult.CONNECTED, reply)
 
     async def check(self, now: datetime) -> int:
@@ -130,11 +127,18 @@ class Phone:
         response = await client.get(f"{self._about_calls()}/attempts", params=dates | more)
         return response.raise_for_status().json()
 
-    async def _words(self, client: httpx.AsyncClient, interaction: str | None) -> str:
+    async def _words(self, client: httpx.AsyncClient, interaction: str | None) -> str | None:
         if not interaction:
-            return ""
-        response = await client.get(f"{self._about_calls()}/transcripts/{interaction}")
-        messages = response.raise_for_status().json()["messages"]
+            return None
+        try:
+            response = await client.get(f"{self._about_calls()}/transcripts/{interaction}")
+            messages = response.raise_for_status().json()["messages"]
+        except httpx.HTTPError as error:
+            # The call is over all the same.
+            log.warning("Could not read what they said: %s", type(error).__name__)
+            return None
+        if not messages:
+            return None
         said = [m["content"].strip() for m in messages if m["role"] == "user"]
         # Each time they spoke is a sentence, so "Hello" doesn't run into "6 baje aaungi".
         return " ".join(line if line[-1] in ".!?।" else f"{line}." for line in said if line)
@@ -149,10 +153,6 @@ class Phone:
         return httpx.AsyncClient(
             headers={"X-API-Key": key}, timeout=SECONDS, transport=self._transport
         )
-
-
-def _length(attempt: dict) -> timedelta:
-    return timedelta(seconds=attempt.get("duration_in_seconds") or 0)
 
 
 def home_of(settings: Settings) -> Home:

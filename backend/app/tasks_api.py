@@ -3,16 +3,17 @@ find out how a real one went."""
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from datetime import date, datetime, time, timedelta
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from psycopg import Error
 from pydantic import BaseModel, Field, field_validator
 
+from app.config import Settings, get_settings
 from app.demo import saved_verdict, scripted_meaning_hi, scripted_reply
 from app.household import DEMO_HOME, Helper, Home, Language
 from app.limits import Limits, get_limits, get_store, limit_changes
@@ -57,9 +58,57 @@ STILL_HERE_SECONDS = 5
 # The verdict doesn't wait longer than this for the English version.
 TRANSLATE_SECONDS = 3
 QUIET_LIMIT = timedelta(seconds=20)
-# A real call: it rings, they talk for 2 minutes at most, and Sarvam needs a moment to write it down.
-# After this we say that we don't know.
+# How often we ask Sarvam if a real call is over.
+ASK_SECONDS = 2
+# It rings, they talk for 2 minutes at most, and Sarvam needs a moment to notice the end. After this
+# we say that we don't know.
 REAL_CALL_LIMIT = timedelta(minutes=6)
+# Their words can come later than the end of the call. This starts when we know that it is over.
+WORDS_WITHIN = timedelta(seconds=90)
+# If the models can't judge a real answer, we wait this long and try again. Then the user reads it.
+JUDGE_AGAIN_SECONDS = (20, 40)
+# Something is badly wrong if a call isn't settled by then.
+FOLLOW_SECONDS = 15 * 60
+
+
+class Following:
+    """The real calls that are going on. We follow them here and not in the browser. So if the user
+    presses stop or closes the page, "don't call me again" is still heard."""
+
+    def __init__(self) -> None:
+        self._calls: dict[str, asyncio.Task] = {}
+
+    def start(self, call_id: str, follow: Callable[[], Coroutine]) -> None:
+        """Nothing happens if we already follow this one."""
+        if call_id not in self._calls:
+            self._calls[call_id] = asyncio.create_task(follow())
+            self._calls[call_id].add_done_callback(lambda _: self._calls.pop(call_id))
+
+    async def stop(self) -> None:
+        calls = list(self._calls.values())
+        for call in calls:
+            call.cancel()
+        await asyncio.gather(*calls, return_exceptions=True)
+
+
+def get_follow(
+    request: Request,
+    store: StoreDep,
+    phone: PhoneDep,
+    sarvam: SarvamDep,
+    limits: LimitsDep,
+    home: HomeDep,
+) -> Callable[[str, str], None]:
+    def follow(task_id: str, call_id: str) -> None:
+        request.app.state.following.start(
+            call_id,
+            lambda: keep_following(store, phone, sarvam, limits, home, task_id, call_id),
+        )
+
+    return follow
+
+
+FollowDep = Annotated[Callable[[str, str], None], Depends(get_follow)]
 
 
 class TaskRequest(BaseModel):
@@ -114,7 +163,8 @@ async def create_task(body: TaskRequest, store: StoreDep, home: HomeDep, now: No
 async def read_task(task_id: str, store: StoreDep, now: Now) -> Task:
     task = await store.get(task_id)
     for call in task.calls:
-        if call.replied_at and not call.ended_at and not is_judging(call, now):
+        lost = call.replied_at and not call.ended_at and not is_judging(call, now)
+        if lost and call.simulated:
             # Nobody is judging this reply any more, so the web app can stop waiting for it.
             call.reply = call.reply_en = call.reply_hi = call.replied_at = None
     return task
@@ -122,9 +172,17 @@ async def read_task(task_id: str, store: StoreDep, now: Now) -> Task:
 
 @router.post("/{task_id}/actions", dependencies=[Depends(limit_changes)])
 async def press_button(
-    task_id: str, body: ActionRequest, store: StoreDep, home: HomeDep, phone: PhoneDep, now: Now
+    task_id: str,
+    body: ActionRequest,
+    store: StoreDep,
+    home: HomeDep,
+    phone: PhoneDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+    follow: FollowDep,
+    now: Now,
 ) -> Task:
     blocked = await store.not_to_call(home.id)
+    rang = await _rang_today(store, home, now)
     async with store.change(task_id) as task:
         helpers = _helpers(task, home, blocked)
         call = act(task, body.action, body.version, helpers, now)
@@ -132,6 +190,11 @@ async def press_button(
         if call:
             if not call.simulated and phone is None:
                 raise TaskError("Real calls only work on the owner's computer.")
+            name, most = call.helper.name, settings.calls_per_day
+            if not call.simulated and rang[call.helper.id] >= most:
+                raise TaskError(
+                    f"I already called {name} {most} times today. Please call them yourself."
+                )
             helper, planned, today = call.helper, call.planned_for, now.date()
             # Only if they heard us before. A call nobody picked up starts from the beginning.
             again = any(
@@ -145,16 +208,36 @@ async def press_button(
                 setattr(call, field, line)
     # Only now, when the call is saved. So a second tap can never ring a second time.
     if call and not call.simulated:
-        return await _ring(store, phone, home, task_id, call, now)
+        task = await _ring(store, phone, home, task_id, call, now)
+        if not find_call(task, call.id).ended_at:
+            follow(task_id, call.id)
     return task
+
+
+def _rang(helper: Helper, now: datetime) -> str:
+    return f"rang {now:%Y-%m-%d} {helper.id}"
+
+
+async def _rang_today(store: Store, home: Home, now: datetime) -> dict[str, int]:
+    """How often we rang each real helper today. Nobody is called if we can't look that up."""
+    real = [helper for helper in home.helpers if helper.real]
+    if not real:
+        return {}
+    names = [_rang(helper, now) for helper in real]
+    counted = await store.count_uses(names, now + timedelta(days=1), 0)
+    return {helper.id: count for helper, count in zip(real, counted)}
 
 
 async def _ring(
     store: Store, phone: Phone, home: Home, task_id: str, call: Call, now: datetime
 ) -> Task:
+    today = [_rang(call.helper, now)], now + timedelta(days=1)
+    await store.count_uses(*today)
     try:
         attempt_id = await phone.ring(call)
     except NotPlaced:
+        # Their phone stayed quiet, so it doesn't count.
+        await store.count_uses(*today, -1)
         return await record_result(store, home, task_id, call, CallResult.FAILED, None, now)
     except Unsure:
         return await record_result(store, home, task_id, call, CallResult.UNKNOWN, None, now)
@@ -163,60 +246,118 @@ async def _ring(
     return task
 
 
-@router.post("/{task_id}/calls/{call_id}/result", dependencies=[Depends(limit_changes)])
+@router.post("/{task_id}/calls/{call_id}/result")
 async def how_it_went(
-    task_id: str,
-    call_id: str,
-    store: StoreDep,
-    sarvam: SarvamDep,
-    limits: LimitsDep,
-    home: HomeDep,
-    phone: PhoneDep,
-    now: Now,
+    task_id: str, call_id: str, store: StoreDep, phone: PhoneDep, follow: FollowDep
 ) -> Task:
-    """The web app asks this every few seconds during a real call, until it is over. First it gets
-    what they said, so the user can already read that. When it asks again, we judge it."""
+    """The web app asks this every second during a real call. First it gets what they said, so the
+    user can already read that, and then what we make of it."""
     task = await store.get(task_id)
     call = find_call(task, call_id)
     if call.simulated or phone is None:
         raise TaskError("This is a simulated call." if call.simulated else "I can't ask from here.")
-    if call.ended_at:
-        return task
-    if call.reply is None:
-        return await _hear_the_end(store, phone, home, task, call, now)
+    if not call.ended_at:
+        # Only needed if this server was restarted during the call.
+        follow(task_id, call_id)
+    return task
 
-    async with store.change(task_id) as task:
-        call = find_call(task, call_id)
-        # Another tab asked at the same moment. Don't pay twice. And if judging just failed, the
-        # reply is gone, and the next question brings it back.
-        if call.ended_at or is_judging(call, now) or call.reply is None:
-            return task
-        said_before = offered_before(task, call)
-        call.replied_at = now
-    return await judge_call(store, sarvam, limits, home, task_id, call, True, said_before, now)
+
+async def keep_following(*everything) -> None:
+    """If the database is away for a moment, we go on where we were."""
+    try:
+        async with asyncio.timeout(FOLLOW_SECONDS):
+            while True:
+                try:
+                    return await follow_call(*everything)
+                except Exception as error:  # noqa: BLE001
+                    log.warning("Lost sight of a real call: %s", type(error).__name__)
+                    await asyncio.sleep(ASK_SECONDS)
+    except TimeoutError:
+        log.error("Gave up on a real call.")
+
+
+async def follow_call(
+    store: Store,
+    phone: Phone,
+    sarvam: Sarvam,
+    limits: Limits,
+    home: Home,
+    task_id: str,
+    call_id: str,
+) -> None:
+    """Ask Sarvam until a real call is over, and then judge what they said."""
+    over_since = None
+    while True:
+        await asyncio.sleep(ASK_SECONDS)
+        task = await store.get(task_id)
+        call, now = find_call(task, call_id), now_ist()
+        if call.ended_at:
+            return
+        if call.reply is None:
+            over_since = await _hear_the_end(store, phone, home, task, call, over_since, now)
+        else:
+            await _judge_their_words(store, sarvam, limits.at(now), home, task, call, now)
 
 
 async def _hear_the_end(
-    store: Store, phone: Phone, home: Home, task: Task, call: Call, now: datetime
-) -> Task:
-    """Is the call over, and what did they say?"""
+    store: Store,
+    phone: Phone,
+    home: Home,
+    task: Task,
+    call: Call,
+    over_since: datetime | None,
+    now: datetime,
+) -> datetime | None:
+    """Is the call over, and what did they say? Returns since when we know that it is over."""
     ended = await phone.ended(call, now) if call.attempt_id else None
-    if ended is None:
-        if now - call.started_at < REAL_CALL_LIMIT:
-            return task
-        return await record_result(store, home, task.id, call, CallResult.UNKNOWN, None, now)
-    if ended.result != CallResult.CONNECTED:
-        return await record_result(store, home, task.id, call, ended.result, None, now)
-    if not ended.reply:
-        # They picked up and said nothing. That is not a no, and surely not a yes.
-        reason = "They picked up, but I didn't hear an answer."
-        silent = Verdict(outcome=Outcome.UNCLEAR, reason=reason, checks=[], probabilities={})
-        return await record_result(store, home, task.id, call, ended.result, silent, now)
+    if ended and ended.result != CallResult.CONNECTED:
+        await record_result(store, home, task.id, call, ended.result, None, now)
+    elif ended and ended.reply:
+        async with store.change(task.id) as latest:
+            find_call(latest, call.id).reply = ended.reply
+    else:
+        over_since = over_since or (now if ended else None)
+        since, limit = (
+            (over_since, WORDS_WITHIN) if over_since else (call.started_at, REAL_CALL_LIMIT)
+        )
+        if now - since < limit:
+            return over_since
+        if ended and ended.reply == "":
+            # They picked up and said nothing. That is not a no, and surely not a yes.
+            reason = "They picked up, but I didn't hear an answer."
+            silent = Verdict(outcome=Outcome.UNCLEAR, reason=reason, checks=[], probabilities={})
+            await record_result(store, home, task.id, call, ended.result, silent, now)
+        else:
+            await record_result(store, home, task.id, call, CallResult.UNKNOWN, None, now)
+    return over_since
+
+
+async def _judge_their_words(
+    store: Store, sarvam: Sarvam, limits: Limits, home: Home, task: Task, call: Call, now: datetime
+) -> None:
     async with store.change(task.id) as latest:
         call = find_call(latest, call.id)
-        if not call.ended_at and call.reply is None:
-            call.reply = ended.reply
-    return latest
+        # A second server could be on it. Don't pay twice.
+        if call.ended_at or is_judging(call, now):
+            return
+        said_before = offered_before(latest, call)
+        call.tries += 1
+        call.replied_at = now
+    try:
+        await judge_call(store, sarvam, limits, home, task.id, call, True, said_before, now)
+        return
+    except Exception as error:  # noqa: BLE001
+        log.warning("Could not judge a real answer: %s", type(error).__name__)
+    if call.tries <= len(JUDGE_AGAIN_SECONDS):
+        return await asyncio.sleep(JUDGE_AGAIN_SECONDS[call.tries - 1])
+    unchecked = Verdict(
+        outcome=Outcome.UNCLEAR,
+        reason="Sarvam could not check their answer. Please read it yourself.",
+        checks=[],
+        probabilities={},
+        unchecked=True,
+    )
+    await record_result(store, home, task.id, call, CallResult.CONNECTED, unchecked, now_ist())
 
 
 @router.post("/{task_id}/calls/{call_id}/simulate", dependencies=[Depends(limit_changes)])
@@ -357,11 +498,13 @@ async def translated(
 
 
 async def give_reply_back(store: Store, task_id: str, call_id: str) -> None:
-    """We couldn't judge it, so the user can answer again."""
+    """We couldn't judge it, so the user can answer again. A real answer stays, we only stop judging."""
     async with store.change(task_id) as task:
         call = find_call(task, call_id)
         if not call.ended_at:
-            call.reply = call.reply_en = call.reply_hi = call.replied_at = None
+            call.replied_at = None
+            if call.simulated:
+                call.reply = call.reply_en = call.reply_hi = None
 
 
 async def record_result(

@@ -88,6 +88,8 @@ class Call(BaseModel):
     question_en: str = ""
     reply: str | None = None
     replied_at: datetime | None = None
+    # How often we asked the models about the reply in a real call. That has to end at some point.
+    tries: int = 0
     reply_en: str | None = None
     # True if Sarvam translated `reply_en`. The scripted lines have a meaning written by us.
     translated: bool = False
@@ -176,7 +178,8 @@ def act(
 
     if action == Action.STOP:
         headline = "Stopped. No one is booked."
-        if task.status == Status.CALLING and not task.simulated:
+        # Once we have their words, they have hung up.
+        if task.status == Status.CALLING and not task.simulated and not task.calls[-1].reply:
             name = task.helper.name
             headline = f"Stopped, but I can't hang up a real call. Please tell {name} yourself."
         task._move(Status.CANCELLED, headline)
@@ -287,6 +290,8 @@ def _next_step(task: Task, call: Call, helpers: list[Helper], now: datetime) -> 
                 options.append(Option(action=Action.ACCEPT_OFFER, label=label))
     elif outcome == Outcome.UNCLEAR:
         headline = f"No clear answer from {name}."
+        if verdict.unchecked:
+            headline = f"I couldn't check what {name} said. Please read it yourself."
         if accept and not verdict.shaky:
             headline = f"{name} said yes, but didn't say the time."
             options += accept
@@ -320,7 +325,8 @@ def _next_step(task: Task, call: Call, helpers: list[Helper], now: datetime) -> 
 
 
 def _place_call(task: Task, helper: Helper, now: datetime) -> Call:
-    """The last gate before a phone rings. Every rule about calling people is checked here."""
+    """The last gate before a phone rings. Every rule about calling people is checked here,
+    except how many calls a day are enough. That needs the counters, see tasks_api.py."""
     _check_consent(task, helper)
     _check_time(task.planned_for, now)
     if _attempts(task, helper) >= MAX_ATTEMPTS:

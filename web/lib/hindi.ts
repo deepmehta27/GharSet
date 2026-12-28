@@ -134,6 +134,10 @@ export const MESSAGES: Record<string, string> = {
     "पता नहीं चला कि {name} से क्या बात हुई। उनसे पूछ लीजिए।",
   "I don't know how the call to {name} went. Please ask them. There is no one else to call.":
     "पता नहीं चला कि {name} से क्या बात हुई। उनसे पूछ लीजिए। और किसी को फोन नहीं कर सकती।",
+  "I couldn't check what {name} said. Please read it yourself.":
+    "{name} की बात मैं जांच नहीं पाई। आप ही पढ़ लीजिए।",
+  "I couldn't check what {name} said. Please read it yourself. There is no one else to call.":
+    "{name} की बात मैं जांच नहीं पाई। आप ही पढ़ लीजिए। और किसी को फोन नहीं कर सकती।",
   "Real calls only work on the owner's computer.": "असली फोन सिर्फ मालिक के कंप्यूटर से लगता है।",
   "Stopped, but {name} said yes. Please tell them.": "रोक दिया, पर {name} ने हां कह दिया है। उन्हें बता दीजिए।",
   "Call {name} in {language}?": "{name} को {language} में फोन करूं?",
@@ -143,6 +147,8 @@ export const MESSAGES: Record<string, string> = {
   "That helper is not in your list.": "ये आपकी लिस्ट में नहीं हैं।",
   "I can plan up to {count} days ahead.": "मैं {count} दिन आगे तक ही बुला सकती हूं।",
   "I already called {name} {count} times.": "{name} को {count} बार फोन कर चुकी हूं।",
+  "I already called {name} {count} times today. Please call them yourself.":
+    "{name} को आज {count} बार फोन कर चुकी हूं। अब आप ही फोन कर लीजिए।",
   "I only call people between 8 AM and 10 PM.": "मैं सुबह 8 से रात 10 बजे के बीच ही फोन करती हूं।",
   "{name} has not agreed to these calls.": "{name} ने ऐसे फोन के लिए हां नहीं कहा है।",
   "That time has already passed.": "वह समय निकल चुका है।",

@@ -12,6 +12,7 @@ from app.meanings import (
     promised_at,
     proposed_at,
     proposed_time,
+    says_they_come,
     says_yes_to,
     waits_for_an_answer,
 )
@@ -65,7 +66,7 @@ def test_rules(probabilities, contradiction, time_heard, outcome):
 def test_a_yes_to_the_time_they_offered_themselves_is_a_yes():
     """First "6 nahi, 7 vajta yete", and in the next call "हा, मला जमेल" to 7."""
     no_time = heard(hour=None)
-    verdict = decide(YES, 0.1, 0.1, no_time, SIX_PM, TODAY, said_before=True)
+    verdict = decide(YES, 0.1, 0.1, no_time, SIX_PM, TODAY, said_before=True, comes=True)
     assert verdict.outcome == "confirmed"
     assert all(check.passed for check in verdict.checks)
     assert verdict.checks[-1].detail == "They offered 6 PM in the call before"
@@ -75,6 +76,8 @@ def test_a_yes_to_the_time_they_offered_themselves_is_a_yes():
     ("probabilities", "contradiction", "changes"),
     [
         (YES, 0.1, {"bare": True}),
+        # "Haan, sun rahi hoon" is more than a bare yes, and still says nothing about coming.
+        (YES, 0.1, {"comes": False}),
         (YES, 0.1, {"maybe": "They said “dekhti hoon”"}),
         (YES, 0.7, {}),
         (FAIRLY_SURE, 0.1, {}),
@@ -82,12 +85,11 @@ def test_a_yes_to_the_time_they_offered_themselves_is_a_yes():
     ],
 )
 def test_having_offered_it_before_replaces_no_other_check(probabilities, contradiction, changes):
-    verdict = decide(
-        probabilities, contradiction, 0.1, None, SIX_PM, TODAY, said_before=True, **changes
-    )
+    changes = {"said_before": True, "comes": True} | changes
+    verdict = decide(probabilities, contradiction, 0.1, None, SIX_PM, TODAY, **changes)
     assert verdict.outcome != "confirmed"
     # Only a clear yes can be accepted by the user, never a maybe or two different things.
-    assert verdict.can_accept == bool(changes.get("bare"))
+    assert verdict.can_accept == (bool(changes.get("bare")) or not changes["comes"])
 
 
 @pytest.mark.parametrize("said_before", [True, False])
@@ -212,7 +214,11 @@ def test_having_offered_it_before_does_not_hide_a_new_time():
     "reply",
     ["Haan haan", "हो हो", "Ho", "ಹೂಂ ಹೂಂ", "சரி சரி", "हा, हा.", "Haan ji, theek hai", "OK"]
     + ["Haanji", "हांजी", "होय", "अच्छा ठीक है", "ಸರಿ", "Haan didi", "ஆமா", "అవును", "ঠিক আছে"]
-    + ["હા, સારું", "അതെ", "ਹਾਂਜੀ, ਠੀਕ ਹੈ", "ହଉ, ଠିକ ଅଛି"],
+    + ["હા, સારું", "അതെ", "ਹਾਂਜੀ, ਠੀਕ ਹੈ", "ହଉ, ଠିକ ଅଛି"]
+    # How people pick up a phone.
+    + ["Hello? Haan haan.", "हेलो? हाँ हाँ।", "Hello. Haan ji, boliye.", "हैलो, हां बोलिए", "Hello?"]
+    + ["ಹಲೋ? ಹೂಂ ಹೂಂ.", "ஹலோ? சரி சரி.", "హలో, అవును", "হ্যালো? হ্যাঁ", "હેલો, હા હા", "ഹലോ, അതെ"]
+    + ["ਹੈਲੋ? ਹਾਂਜੀ", "ହେଲୋ, ହଁ", "Namaste. Haan haan, kaun?"],
 )
 def test_a_bare_yes(reply):
     assert only_yes(reply)
@@ -221,6 +227,42 @@ def test_a_bare_yes(reply):
 @pytest.mark.parametrize("reply", ["हा, मला जमेल.", "Haan, aa jaungi", "ಹೌದು, ಬರ್ತೀನಿ", "சரி, வரேன்"])
 def test_more_than_a_bare_yes(reply):
     assert not only_yes(reply)
+    assert says_they_come(reply)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["Hello? Haan, aa jaungi.", "हाँ, मैं आ जाऊँगी।", "Haan, pakka", "Yes, I will come", "Ho, chalel"]
+    + ["ಖಂಡಿತ ಬರ್ತೀನಿ", "సరే, వస్తాను", "হ্যাঁ, আসব", "હા, આવીશ", "ശരി, വരാം", "ਹਾਂ, ਆਵਾਂਗੀ", "ହଁ, ଆସିବି"],
+)
+def test_words_that_say_they_come(reply):
+    assert says_they_come(reply)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["Hello? Haan haan.", "Haan, sun rahi hoon", "Haan, Sunita bol rahi hoon", "Haan, nahi aaungi"]
+    + ["Haan, pakka nahi", "Theek hai, baad mein baat karte hain"],
+)
+def test_words_that_dont(reply):
+    assert not says_they_come(reply)
+
+
+@pytest.mark.parametrize(
+    ("reply", "outcome"),
+    [
+        ("Haan haan", "unclear"),
+        ("Hello? Haan haan.", "unclear"),
+        ("Hello. Haan ji, boliye.", "unclear"),
+        ("Hello? Haan, sun rahi hoon.", "unclear"),
+        ("Hello? Haan, aa jaungi.", "confirmed"),
+    ],
+)
+async def test_picking_up_is_no_yes_to_their_own_offer(fake_sarvam, reply, outcome):
+    """Prism is sure about each of them, and the time was their own idea in the call before."""
+    sarvam, _ = fake_sarvam(chat=read(None, None), answer=YES)
+    verdict = await judge_reply(sarvam, "Kal 6 baje?", reply, SIX_PM, TODAY, said_before=True)
+    assert verdict.outcome == outcome
 
 
 @pytest.mark.parametrize(

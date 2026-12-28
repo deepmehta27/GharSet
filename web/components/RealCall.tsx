@@ -27,6 +27,11 @@ export function RealCall({ task, onStop }: Props) {
   const t = useTalk();
   const call = task.calls[task.calls.length - 1];
   const { name, language } = call.helper;
+  const stop = (
+    <button type="button" className="quiet" onClick={onStop}>
+      {t.call.stopWaiting}
+    </button>
+  );
 
   if (call.reply) {
     return (
@@ -35,6 +40,7 @@ export function RealCall({ task, onStop }: Props) {
         <p className="eyebrow">{t.call.said(name)}</p>
         <p className="spoken">{call.reply}</p>
         <Busy>{t.call.checking}</Busy>
+        {stop}
       </div>
     );
   }
@@ -47,9 +53,7 @@ export function RealCall({ task, onStop }: Props) {
       <p className="spoken">{call.question}</p>
       <p className="lead">{t.call.meaning(call.question_en, call.planned_for)}</p>
       <Busy>{t.call.waiting}</Busy>
-      <button type="button" className="quiet" onClick={onStop}>
-        {t.call.stopWaiting}
-      </button>
+      {stop}
     </div>
   );
 }

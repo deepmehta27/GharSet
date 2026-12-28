@@ -33,7 +33,9 @@ const WAKING_TRIES = 10;
 // gives the reply back much sooner and we stop looking.
 const LOOKS = 40;
 /** How often we ask if a real call is over. */
-const ASK_AGAIN_MS = 2000;
+const ASK_AGAIN_MS = 1000;
+/** The task of the real call that is going on, so we find it again after a reload. */
+const REAL_CALL = "gharset.realcall";
 
 export const canStop = (task: Task) => task.options.some((option) => option.action === "stop");
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -42,6 +44,29 @@ const newId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
+/** The last call, if a real phone rang and we don't know yet how it went. */
+const realCallOf = (task: Task) => {
+  const call = task.calls.at(-1);
+  return call && !call.simulated && !call.ended_at ? call : undefined;
+};
+function remembered(): string | null {
+  try {
+    return localStorage.getItem(REAL_CALL);
+  } catch {
+    return null;
+  }
+}
+function remember(id: string) {
+  try {
+    localStorage.setItem(REAL_CALL, id);
+  } catch {
+    // Storage is off. Then a reload loses sight of the call, but the backend still hears it.
+  }
+}
+function forget(id: string) {
+  // It may be about a newer call by now.
+  if (remembered() === id) localStorage.removeItem(REAL_CALL);
+}
 const isMissing = (problem: unknown) => problem instanceof Problem && problem.status === 404;
 /** The request may have worked, but the answer never came back. */
 const isLost = (problem: unknown) =>
@@ -101,6 +126,10 @@ export function useFlow() {
   // The visit that is busy now. Two taps in one moment both still see the old `busy`.
   const running = useRef<number>(undefined);
   const quietNow = useRef(false);
+  /** Is this page still open? */
+  const here = useRef(true);
+  /** The real calls we keep asking about, by their id. */
+  const following = useRef(new Set<string>());
 
   const callId = task?.status === "calling" ? task.calls.at(-1)?.id : undefined;
 
@@ -140,45 +169,92 @@ export function useFlow() {
     };
   }, [callId]);
 
-  // In a real call the phone does the talking. We only ask how it went, until it is over.
+  // In a real call the phone does the talking.
+  const realCallId = task ? realCallOf(task)?.id : undefined;
   useEffect(() => {
     const now = shown.current;
-    const call = now?.calls.find((item) => item.id === callId);
-    if (!now || !call || call.simulated) return;
-    let over = false;
+    const call = now && realCallOf(now);
+    if (!now || !call) return;
     setMoment("talking");
-    void (async () => {
-      let complained = false;
-      // We have their words, and the next question judges them.
-      let judging = false;
-      let pause = ASK_AGAIN_MS;
-      while (true) {
-        await wait(pause);
-        if (over) return;
-        pause = ASK_AGAIN_MS;
-        const before = judging;
-        judging = false;
-        try {
-          const next = await askHowItWent(now, call);
-          if (over) return;
+    void follow(now, call);
+  }, [realCallId]);
+
+  // The page was closed or loaded again during a real call. Show it again, or how it went.
+  useEffect(() => {
+    here.current = true;
+    const id = remembered();
+    if (id) void find(id);
+    return () => void (here.current = false);
+  }, []);
+
+  async function find(id: string) {
+    let found: Task;
+    try {
+      found = await readTask(id);
+    } catch (problem) {
+      if (isMissing(problem)) forget(id);
+      return;
+    }
+    // They were quicker than us and already do something else.
+    const free = !shown.current && running.current === undefined;
+    if (!here.current) return;
+    if (free && found.status !== "cancelled") open(null, found);
+    const call = realCallOf(found);
+    if (call) return void follow(found, call);
+    forget(id);
+    if (!shown.current) tellIfYes(found);
+  }
+
+  /**
+   * We only ask how a real call went, until it is over. Also after "stop" and "start over", because
+   * we can't hang up and they may still say yes.
+   */
+  async function follow(old: Task, call: Call) {
+    if (following.current.has(call.id)) return;
+    following.current.add(call.id);
+    remember(old.id);
+    const isShown = () => shown.current?.id === old.id;
+    let complained = false;
+    while (true) {
+      await wait(ASK_AGAIN_MS);
+      if (!here.current) break;
+      try {
+        const next = await askHowItWent(old, call);
+        if (!here.current) break;
+        const last = next.calls.find((item) => item.id === call.id);
+        if (isShown()) {
           if (complained) setError("");
-          complained = false;
-          const last = next.calls.find((item) => item.id === callId);
-          judging = !!last?.reply && !last.ended_at;
-          // Only the first time. After that, somebody else is judging them, in another tab.
-          if (judging && !before) pause = 0;
-          setMoment(judging ? "thinking" : "talking");
+          setMoment(last?.reply ? "thinking" : "talking");
           show(next);
-        } catch (problem) {
-          // The call goes on without us, so a lost answer is nothing to worry about.
-          if (over || !(problem as Problem).status) continue;
+        }
+        complained = false;
+        if (!last || last.ended_at) {
+          forget(old.id);
+          if (!isShown()) tellIfYes(next);
+          break;
+        }
+      } catch (problem) {
+        const { status, message } = problem as Problem;
+        // The call goes on without us, so a lost answer is nothing to worry about.
+        if (status && here.current && isShown()) {
           complained = true;
-          setError((problem as Error).message);
+          setError(message);
+        }
+        // The task is gone, or this server makes no real calls any more.
+        if (status === 404 || status === 409) {
+          forget(old.id);
+          break;
         }
       }
-    })();
-    return () => void (over = true);
-  }, [callId]);
+    }
+    following.current.delete(call.id);
+  }
+
+  /** About a task that isn't on the screen any more. */
+  function tellIfYes(old: Task) {
+    const call = old.calls.at(-1);
+    if (call?.verdict?.outcome === "confirmed") setNote(saidYes(call.helper.name));
+  }
 
   /**
    * Nothing if the sound is off, or if the voice can't be loaded or takes too long. The words
@@ -227,6 +303,8 @@ export function useFlow() {
   }
 
   async function abandon(old: Task) {
+    const call = realCallOf(old);
+    if (call) void follow(old, call);
     if (!canStop(old)) return;
     try {
       const stopped = await stopTask(old);

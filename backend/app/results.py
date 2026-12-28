@@ -202,6 +202,8 @@ def results_of(task: Task, helpers: list[Helper], today: date) -> dict[str, str]
         return {}
     if task.calls[-1].result == CallResult.UNKNOWN:
         return {}  # Only on the screen. It must not sound like a result.
+    if task.calls[-1].verdict and task.calls[-1].verdict.unchecked:
+        return {}  # We don't know if they agreed, so we don't say that they didn't.
     return {language: _result(task, language, helpers, today) for language in LISTENERS}
 
 

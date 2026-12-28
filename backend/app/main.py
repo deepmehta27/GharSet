@@ -20,6 +20,7 @@ from app.plan import Plans, make_plans
 from app.sarvam import Sarvam, SarvamError, get_sarvam
 from app.store import TaskNotFound, open_store
 from app.task import TaskError
+from app.tasks_api import Following
 from app.tasks_api import router as tasks_router
 from app.text import Text
 from app.verdict import Verdict, judge_reply
@@ -36,7 +37,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings.check_public_site()
     async with open_store(settings.database_url.get_secret_value()) as store:
         app.state.store = store
+        app.state.following = Following()
         yield
+        # Before the database closes, because they still write there.
+        await app.state.following.stop()
 
 
 app = FastAPI(title="GharSet API", lifespan=lifespan)

@@ -109,6 +109,8 @@ function Soon({ helpers, board }: Pick<Props, "helpers" | "board">) {
 
 export function Ask({ helpers, board, busy, onAsk, onPick, onHeard }: Props) {
   const t = useTalk();
+  // With a real helper, the made-up ones of the demo have no place here.
+  const real = helpers.find((helper) => helper.real);
   const [text, setText] = useState("");
   const [typing, setTyping] = useState(false);
   /** What we are making a plan of. */
@@ -172,7 +174,7 @@ export function Ask({ helpers, board, busy, onAsk, onPick, onHeard }: Props) {
         <div className="talk">
           <p className="lead">{t.home.lead}</p>
           <BigMic mic={mic} thinking={false} />
-          {mic.error ? <MicNote mic={mic} /> : <p className="example">{t.home.example}</p>}
+          {mic.error ? <MicNote mic={mic} /> : <p className="example">{t.home.example(real?.name ?? "Sunita")}</p>}
           <div className="ways">
             <button
               type="button"
@@ -235,41 +237,43 @@ export function Ask({ helpers, board, busy, onAsk, onPick, onHeard }: Props) {
       {helpers.length > 0 && (
         <Helpers helpers={helpers} board={board} busy={busy} onPick={onPick} />
       )}
-      <section className="samples">
-        <h2>{t.home.samples}</h2>
-        {SAMPLES.map((sample) => (
-          <button key={sample} type="button" disabled={busy} onClick={() => ask(sample)}>
-            {sample}
-          </button>
-        ))}
-        <button
-          type="button"
-          className="list"
-          disabled={busy || photo.reading}
-          onClick={() => {
-            stopListening();
-            toTop();
-            void photo.read(async () => (await fetch(list.src)).blob());
-          }}
-        >
-          <img src={list.src} alt="" />
-          {t.home.list}
-        </button>
-        <p id="languages">{t.home.languages}</p>
-        <div className="chips" role="group" aria-labelledby="languages">
-          {LANGUAGES.map((name) => (
-            <button
-              key={name}
-              type="button"
-              title={name}
-              disabled={busy}
-              onClick={() => ask(REQUESTS[name], name)}
-            >
-              {OWN_NAMES[name]}
+      {!real && (
+        <section className="samples">
+          <h2>{t.home.samples}</h2>
+          {SAMPLES.map((sample) => (
+            <button key={sample} type="button" disabled={busy} onClick={() => ask(sample)}>
+              {sample}
             </button>
           ))}
-        </div>
-      </section>
+          <button
+            type="button"
+            className="list"
+            disabled={busy || photo.reading}
+            onClick={() => {
+              stopListening();
+              toTop();
+              void photo.read(async () => (await fetch(list.src)).blob());
+            }}
+          >
+            <img src={list.src} alt="" />
+            {t.home.list}
+          </button>
+          <p id="languages">{t.home.languages}</p>
+          <div className="chips" role="group" aria-labelledby="languages">
+            {LANGUAGES.map((name) => (
+              <button
+                key={name}
+                type="button"
+                title={name}
+                disabled={busy}
+                onClick={() => ask(REQUESTS[name], name)}
+              >
+                {OWN_NAMES[name]}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       <p className="mic-note">{t.box.privacy}</p>
     </>
   );

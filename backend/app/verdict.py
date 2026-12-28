@@ -18,6 +18,7 @@ from app.meanings import (
     promised_time,
     proposed_at,
     proposed_time,
+    says_they_come,
     says_yes_to,
     waits_for_an_answer,
 )
@@ -173,6 +174,8 @@ class Verdict(BaseModel):
     shaky: bool = False
     # The helper wants no more calls. We have to respect that, whatever else they said.
     asked_not_to_call: bool = False
+    # We have their words, but couldn't ask Sarvam what they mean. Only after a real call.
+    unchecked: bool = False
     # True if Sarvam was not reachable and this is a saved answer to a demo line.
     saved: bool = False
 
@@ -205,6 +208,7 @@ def decide(
     late: str | None = None,
     bare: bool = False,
     said_before: bool = False,
+    comes: bool = False,
     promised: bool = False,
     proposed: bool = False,
     known: bool = False,
@@ -213,7 +217,8 @@ def decide(
     """The rules. `heard` is the day and time we heard, or None if we never had to look.
     `maybe` says why it is no promise, whatever else they said. `late` is a word like "late" in
     the reply. `bare` is a yes and nothing else.
-    `said_before` means that this day and time was their own offer in the call before.
+    `said_before` means that this day and time was their own offer in the call before. Then "I'll
+    come" is enough, and that is `comes`.
     `promised` means that "I'll come" stands right after the day or time we heard,
     and `proposed` the same for "will that do?".
     `known` means that our own code read the time, and knows every word of the reply.
@@ -318,7 +323,7 @@ def decide(
         day_name = f"{offered_day:%A}"
         checks.append(Check(name="Same day and time", passed=False, detail=f"They said {day_name}"))
         return verdict(Outcome.COUNTER_OFFER, f"They can come, but on {day_name}.", **offer)
-    if offered_time is None and said_before and not bare:
+    if offered_time is None and said_before and comes and not bare:
         detail = f"They offered {say_time(planned_time)} in the call before"
         checks.append(Check(name="Same day and time", passed=True, detail=detail))
         return verdict(Outcome.CONFIRMED, f"They will come at {say_time(planned_time)}.")
@@ -414,6 +419,7 @@ async def judge_reply(
         late=late_word(reply),
         bare=only_yes(reply),
         said_before=said_before,
+        comes=says_they_come(reply),
         promised=promised,
         proposed=proposed,
         known=ours is not None,

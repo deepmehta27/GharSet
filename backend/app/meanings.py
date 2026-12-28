@@ -97,9 +97,22 @@ YESES = {
 YES_WORDS = {word for yes in YESES for word in yes.split()}
 
 
+# How people pick up a phone. "Hello? Haan haan." is still no more than "haan haan".
+_PICKING_UP = (
+    "hello, helo, hallo, halo, hullo, hi, hey, boliye, bolo, boliyega, kahiye, "
+    "namaste, namaskar, namaskaram, vanakkam, sat sri akal, kaun, "
+    "हेलो, हैलो, हॅलो, हलो, बोलिए, बोलिये, बोलो, बोला, कहिए, कहिये, नमस्ते, नमस्कार, कौन, "
+    "ಹಲೋ, ನಮಸ್ಕಾರ, ಹೇಳಿ, ஹலோ, வணக்கம், சொல்லுங்க, హలో, నమస్కారం, నమస్తే, చెప్పండి, "
+    "হ্যালো, নমস্কার, বলুন, હેલો, હલો, નમસ્તે, બોલો, ഹലോ, നമസ്കാരം, പറയൂ, "
+    "ਹੈਲੋ, ਸਤ ਸ੍ਰੀ ਅਕਾਲ, ਬੋਲੋ, ହେଲୋ, ହ୍ୟାଲୋ, ନମସ୍କାର, କୁହନ୍ତୁ, "
+    "heli, sollunga, cheppandi, bolun, parayu, kuhantu"
+)
+_NO_ANSWER_YET = YES_WORDS | set(plain(_PICKING_UP).split())
+
+
 def only_yes(reply: str) -> bool:
     """A bare "haan" or "haan haan ji". People say it to be polite, so it never counts alone."""
-    return all(word in YES_WORDS for word in plain(reply).split())
+    return all(word in _NO_ANSWER_YET for word in plain(reply).split())
 
 
 # What comes right after the number in "6 baje".
@@ -133,6 +146,12 @@ _WITH_A_PROMISE = (
 )
 _COMING = f"{_PROMISE}, {_PROMISE_EN}, {_WITH_A_PROMISE}"
 _AT_WORDS = {plain(word) for word in _AT.split(",")}
+# These say it alone too: "haan, pakka".
+_FOR_SURE = (
+    "पक्का, जरूर, ज़रूर, pakka, zaroor, zarur, jarur, नक्की, nakki, ಖಂಡಿತ, khandita, "
+    "கண்டிப்பா, kandippa, తప్పకుండా, tappakunda, নিশ্চয়ই, ચોક્કસ, chokkas, ਪੱਕਾ, ନିଶ୍ଚୟ, "
+    "for sure, definitely"
+)
 # "I can come". Good for another time that they offer, but not for a yes to ours.
 _CAN_COME = (
     "aa sakti hoon, aa sakti hu, aa sakti hun, aa sakta hoon, aa sakta hu, aa sakta hun, "
@@ -174,6 +193,7 @@ _PROPOSES = f"(?:{_any_of(_PROPOSAL)})(?: {_NA}(?={_ADDRESS}$))?"
 # "Na 6 baje, na 8 baje chalega" is a no to both.
 _NEITHER = re.compile(f"(?:^| ){_NA} (?:.* )?{_NA} (?:{_any_of(_AT)})(?: |$)")
 _AN_OFFER = re.compile(rf"(?:^|(?<= ))(?:{_any_of(f'{_PROMISE}, {_CAN_COME}')}|{_PROPOSES})(?= |$)")
+_SAYS_SO = re.compile(rf"(?:^|(?<= ))(?:{_any_of(f'{_PROMISE_EN}, {_FOR_SURE}')})(?= |$)")
 _ENDS_IN_A_PROMISE = re.compile(rf"(?:^| )(?:{_any_of(_PROMISE + ', ' + _CAN_COME)})$")
 _ENDS_IN_A_PROPOSAL = re.compile(rf"(?:^| ){_PROPOSES}$")
 # Between the time and what they say about it: "8" "vajta" "nakki" "yete". Also "8 tak" and "8 la".
@@ -249,10 +269,20 @@ def _promises(words: str) -> bool:
 
 def may_offer(reply: str) -> bool:
     """There is an "I'll come" or "will that do?" in it without a "not" next to it. So a no may be only to our time."""
+    return _finds(_AN_OFFER, reply)
+
+
+def says_they_come(reply: str) -> bool:
+    """There is an "I'll come", "that works" or "for sure" in it, without a "not" next to it."""
+    return may_offer(reply) or _finds(_SAYS_SO, reply)
+
+
+def _finds(what: re.Pattern, reply: str) -> bool:
+    """`what` is in it, without a "not" next to it."""
     words = plain(reply)
     return any(
         not _NOT & {*words[: found.start()].split()[-1:], *words[found.end() :].split()[:1]}
-        for found in _AN_OFFER.finditer(words)
+        for found in what.finditer(words)
     )
 
 

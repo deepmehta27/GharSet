@@ -51,6 +51,11 @@ afterEach(() => {
 
 const plain = (text: string) => text.replace(/\u00a0/g, " ");
 
+test("the example names the helper who is there", () => {
+  expect(TALK.English.home.example("Asha")).toBe("“Asha should come at 6 tomorrow”");
+  expect(TALK.Hindi.home.example("Sunita")).toBe("“सुनीता कल शाम 6 बजे आए”");
+});
+
 test("every message we translate is one that the code really sends", () => {
   const files = ["plan", "photo", "task", "limits", "sarvam", "voice_api", "tasks_api"].map((name) =>
     readFileSync(`../backend/app/${name}.py`, "utf8"),
@@ -62,7 +67,7 @@ test("every message we translate is one that the code really sends", () => {
   const code = [...files, ...ours].join("\n").replace(/"\s*\n\s*f?"/g, "");
   const unknown = Object.keys(hindi.MESSAGES).filter((message) => {
     // The limits have their second sentence in a gap of their own.
-    const parts = message.split(/\{\w+\}|(?<=today\.) |(?<=ask them\.) |(?<=OK, )/).map((part) => part.trim());
+    const parts = message.split(/\{\w+\}|(?<=today\.) |(?<=ask them\.) |(?<=it yourself\.) |(?<=OK, )/).map((part) => part.trim());
     return !parts.every((part) => code.includes(part));
   });
   expect(unknown).toEqual([]);

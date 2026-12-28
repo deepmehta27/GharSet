@@ -43,6 +43,7 @@ def test_everywhere_else_it_runs_without_settings(where):
 
 REAL = {
     "demo_mode": False,
+    "database_url": "postgresql://gharset_app:fake@db/x",
     "voice_agents_key": "fake-key",
     "voice_agents_org": "org",
     "voice_agents_workspace": "ws",

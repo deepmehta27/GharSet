@@ -56,7 +56,7 @@ const ENGLISH = {
   home: {
     title: "Who should come tomorrow?",
     lead: "Tell me, not your cook. I call them in their own language, and tell you who really said yes.",
-    example: "“Sunita should come at 6 tomorrow”",
+    example: (name: string) => `“${name} should come at 6 tomorrow”`,
     type: "Type",
     you: "You said",
     helpers: "Your helpers",
@@ -179,6 +179,7 @@ const ENGLISH = {
       unknown: "I don't know how it went",
       silent: "No one picked up",
       stopped: "Call stopped",
+      stillOn: "The call may still be going on",
     },
     why: "How I checked",
     checks: {
@@ -221,7 +222,7 @@ const HINDI: Talk = {
   home: {
     title: "कल किसे बुलाना है?",
     lead: "मुझे बताइए, कुक को नहीं। मैं सबको उनकी भाषा में फोन करूंगी, और बताऊंगी किसने पक्की हां कही।",
-    example: "“सुनीता कल शाम 6 बजे आए”",
+    example: (name) => `“${hindi.name(name)} कल शाम 6 बजे आए”`,
     type: "लिखें",
     you: "आपने कहा",
     helpers: "आपके घर के लोग",
@@ -345,6 +346,7 @@ const HINDI: Talk = {
       unknown: "पता नहीं चला क्या हुआ",
       silent: "फोन नहीं उठाया",
       stopped: "फोन काट दिया",
+      stillOn: "फोन शायद अब भी चल रहा है",
     },
     why: "मैंने कैसे जांचा",
     checks: {
@@ -369,6 +371,7 @@ export const useTalk = () => useContext(TalkContext);
 export function callTitle(call: Task["calls"][number], t: Talk): string {
   const { titles } = t.result;
   if (call.verdict) return titles[call.verdict.outcome];
-  if (!call.result) return titles.stopped;
+  // We can't hang up a real phone.
+  if (!call.result) return call.simulated ? titles.stopped : titles.stillOn;
   return call.result in titles ? titles[call.result as keyof typeof titles] : titles.silent;
 }
