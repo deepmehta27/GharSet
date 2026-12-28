@@ -15,7 +15,9 @@ import wave
 from pathlib import Path
 
 import httpx
+from pydantic import ValidationError
 from sarvamai import SarvamAI
+from sarvamai.environment import SarvamAIEnvironment
 
 from app.config import BACKEND_DIR, get_settings
 from app.sarvam import SPEAKING_MODEL
@@ -33,7 +35,7 @@ MOST_RUPEES = 22
 OUT = BACKEND_DIR / "dubbed"
 LOOK_AGAIN_SECONDS = 10
 LONGEST_WAIT_SECONDS = 30 * 60
-OVER = {"completed", "partial_failure", "failed", "deleted"}
+JOBS = f"{SarvamAIEnvironment.PRODUCTION.creative}/jobs"
 
 
 def seconds_of(recording: bytes) -> int:
@@ -74,28 +76,50 @@ def start(client: SarvamAI, source: Path, job: Path) -> None:
     client.dubbing.upload(created.data.upload_url, source)
     # Written down first. If the answer to `start` gets lost, it may be running and paid for.
     job.write_text(created.data.job_id)
-    client.dubbing.start(job_id=created.data.job_id)
+    begin(client, created.data.job_id)
 
 
-def collect(client: SarvamAI, job_id: str, out: Path) -> list[str]:
+def begin(client: SarvamAI, job_id: str) -> None:
+    """Starting the same job twice doesn't cost more."""
+    try:
+        client.dubbing.start(job_id=job_id)
+    except ValidationError:
+        # Sarvam said yes, but calls the job `project_id`, and version 0.1.52 of the SDK can't read
+        # that. A real no is another kind of error.
+        pass
+
+
+def look(key: str, job_id: str, what: str) -> dict:
+    """Read the answer ourselves, for the same reason."""
+    answer = httpx.get(
+        f"{JOBS}/{job_id}/{what}",
+        headers={"api-subscription-key": key},
+        params={"limit": 100},
+        timeout=30,
+    )
+    return answer.raise_for_status().json()["data"]
+
+
+def collect(client: SarvamAI, key: str, job_id: str, out: Path) -> list[str]:
     """Wait for the files and save them. Returns what went wrong."""
     names = {CODES[language]: language.lower() for language in INTO}
     wanted = {(code, kind) for code in names for kind in ("audio", "srt")}
     until = time.monotonic() + LONGEST_WAIT_SECONDS
     while time.monotonic() < until:
-        now = client.dubbing.get_live_status(job_id=job_id).data
-        print(f"{now.status}, {now.progress}%")
-        if now.status in ("failed", "deleted"):
-            why = now.error_message or f"The job is {now.status}."
+        now = look(key, job_id, "live-status")
+        status = now["status"]
+        print(f"{status}, {now.get('progress')}%")
+        if status in ("failed", "deleted"):
+            why = now.get("error_message") or f"The job is {status}."
             return [why, f"To pay for a new one, delete {out / 'job.txt'} and run this again."]
-        if now.status == "not_started":
-            # We broke off right before the start. Starting twice doesn't cost more.
-            client.dubbing.start(job_id=job_id)
-        if now.status in OVER:
-            exports = client.dubbing.get_export_status(job_id=job_id, limit=100).data.exports or []
-            done = {(e.target_language, e.export_type): e for e in exports}
-            settled = {key for key, e in done.items() if e.status in ("completed", "failed")}
-            if wanted <= settled or now.status == "partial_failure":
+        if status == "not_started":
+            # We broke off right before the start.
+            begin(client, job_id)
+        if status in ("completed", "partial_failure"):
+            exports = look(key, job_id, "export-status").get("exports") or []
+            done = {(e["target_language"], e["export_type"]): e for e in exports}
+            settled = {file for file, e in done.items() if e["status"] in ("completed", "failed")}
+            if wanted <= settled or status == "partial_failure":
                 break
         time.sleep(LOOK_AGAIN_SECONDS)
     else:
@@ -103,17 +127,17 @@ def collect(client: SarvamAI, job_id: str, out: Path) -> list[str]:
     problems = []
     for code, kind in sorted(wanted):
         export = done.get((code, kind))
-        if not export or export.status != "completed" or not export.download_url:
+        if not export or export["status"] != "completed" or not export.get("download_url"):
             problems.append(f"No {kind} in {names[code]}.")
             continue
         # A signed address of the storage. It never gets our key.
-        answer = httpx.get(export.download_url, timeout=120, follow_redirects=True)
+        answer = httpx.get(export["download_url"], timeout=120, follow_redirects=True)
         answer.raise_for_status()
         (out / f"{names[code]}.{'wav' if kind == 'audio' else 'srt'}").write_bytes(answer.content)
     return problems
 
 
-def run(client: SarvamAI, out: Path, answer=input) -> None:
+def run(client: SarvamAI, key: str, out: Path, answer=input) -> None:
     out.mkdir(parents=True, exist_ok=True)
     source, job = out / "hindi.wav", out / "job.txt"
     if not job.exists():
@@ -128,13 +152,13 @@ def run(client: SarvamAI, out: Path, answer=input) -> None:
         if answer("Type yes to spend that: ").strip().casefold() != "yes":
             return print("Nothing was dubbed.")
         start(client, source, job)
-    problems = collect(client, job.read_text().strip(), out)
+    problems = collect(client, key, job.read_text().strip(), out)
     print("\n".join(problems) or f"Done. The files are in {out}")
 
 
 if __name__ == "__main__":
     key = get_settings().sarvam_api_key.get_secret_value()
     if key:
-        run(SarvamAI(api_subscription_key=key), OUT)
+        run(SarvamAI(api_subscription_key=key), key, OUT)
     else:
         print("Set SARVAM_API_KEY in backend/.env first.")

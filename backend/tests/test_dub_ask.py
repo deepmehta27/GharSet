@@ -7,6 +7,7 @@ from types import SimpleNamespace as Some
 
 import httpx
 import pytest
+from sarvamai.types.dubbing_start_data import DubbingStartData
 
 from scripts import dub_ask
 from scripts.dub_ask import price_of, run, seconds_of
@@ -49,35 +50,44 @@ class FakeStudio:
         self.did.append("start")
         if self.breaks:
             raise httpx.ReadTimeout("lost")
+        # Exactly what the SDK does with the real answer.
+        DubbingStartData.model_validate({"project_id": job_id, "task_submitted": True})
 
-    def get_live_status(self, job_id):
-        assert job_id == "j1"
-        status = self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
-        return Some(data=Some(status=status, progress=50, error_message=None))
-
-    def get_export_status(self, job_id, limit):
+    def get(self, url, headers=None, **_):
+        """What Sarvam sends to plain requests, with `project_id` like the real one."""
+        if url.startswith("https://storage/"):
+            assert headers is None  # The key is not for the storage.
+            return self.reply(url, content=url.encode())
+        assert headers == {"api-subscription-key": "fake-key"}
+        if url == "https://api.sarvam.ai/dubbing/jobs/j1/live-status":
+            status = self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
+            return self.reply(url, json={"data": {"project_id": "j1", "status": status}})
+        assert url == "https://api.sarvam.ai/dubbing/jobs/j1/export-status"
         files = [
-            Some(
-                target_language=code,
-                export_type=kind,
-                status="completed",
-                download_url=f"https://storage/{code}/{kind}",
-            )
+            {"target_language": code, "export_type": kind, "status": "completed"}
+            | {"download_url": f"https://storage/{code}/{kind}"}
             for code in ("mr-IN", "kn-IN")
             for kind in ("audio", "srt")
             if (code, kind) not in self.missing
         ]
-        return Some(data=Some(exports=files))
+        return self.reply(url, json={"data": {"exports": files}})
+
+    def reply(self, url, **body):
+        return httpx.Response(200, request=httpx.Request("GET", url), **body)
 
 
 @pytest.fixture(autouse=True)
 def no_waiting(monkeypatch):
     monkeypatch.setattr(dub_ask.time, "sleep", lambda _: None)
 
-    def download(url, **_):
-        return httpx.Response(200, content=url.encode(), request=httpx.Request("GET", url))
 
-    monkeypatch.setattr(dub_ask.httpx, "get", download)
+@pytest.fixture
+def dub(monkeypatch, tmp_path):
+    def start(studio, answer):
+        monkeypatch.setattr(dub_ask.httpx, "get", studio.get)
+        run(studio, "fake-key", tmp_path, answer)
+
+    return start
 
 
 def yes(_):
@@ -93,9 +103,9 @@ def test_the_price_is_the_one_on_the_bill():
     assert price_of(15) == 20
 
 
-def test_after_a_yes_we_get_both_languages(tmp_path):
+def test_after_a_yes_we_get_both_languages(dub, tmp_path):
     studio = FakeStudio()
-    run(studio, tmp_path, yes)
+    dub(studio, yes)
     assert studio.did == ["speak", "create", "upload", "start"]
     assert studio.asked_for["target_language_codes"] == ["mr-IN", "kn-IN"]
     assert studio.asked_for["editor_flow"] is False  # Twice the price
@@ -104,45 +114,45 @@ def test_after_a_yes_we_get_both_languages(tmp_path):
 
 
 @pytest.mark.parametrize("answer", ["", "no", "y"])
-def test_without_a_yes_nothing_is_paid(tmp_path, answer):
+def test_without_a_yes_nothing_is_paid(dub, tmp_path, answer):
     studio = FakeStudio()
-    run(studio, tmp_path, lambda _: answer)
+    dub(studio, lambda _: answer)
     assert studio.did == ["speak"]
 
 
-def test_a_long_text_is_refused_without_asking(tmp_path, capsys):
+def test_a_long_text_is_refused_without_asking(dub, tmp_path, capsys):
     studio = FakeStudio(seconds=16.1)
-    run(studio, tmp_path, never)
+    dub(studio, never)
     assert studio.did == ["speak"]
     assert "₹22.67" in capsys.readouterr().out
 
 
-def test_a_job_that_was_started_is_never_paid_twice(tmp_path):
+def test_a_job_that_was_started_is_never_paid_twice(dub, tmp_path):
     studio = FakeStudio()
     studio.breaks = True
     with pytest.raises(httpx.ReadTimeout):
-        run(studio, tmp_path, yes)
+        dub(studio, yes)
     studio.breaks, studio.did = False, []
-    run(studio, tmp_path, never)
+    dub(studio, never)
     assert studio.did == []
     assert (tmp_path / "marathi.wav").exists()
 
 
-def test_a_job_that_never_started_is_started(tmp_path):
+def test_a_job_that_never_started_is_started(dub, tmp_path):
     (tmp_path / "job.txt").write_text("j1")
     studio = FakeStudio(statuses=("not_started", "completed"))
-    run(studio, tmp_path, never)
+    dub(studio, never)
     assert studio.did == ["start"]
 
 
-def test_one_language_can_fail(tmp_path, capsys):
+def test_one_language_can_fail(dub, tmp_path, capsys):
     studio = FakeStudio(statuses=("partial_failure",))
     studio.missing = {("kn-IN", "audio"), ("kn-IN", "srt")}
-    run(studio, tmp_path, yes)
+    dub(studio, yes)
     assert "No audio in kannada." in capsys.readouterr().out
     assert (tmp_path / "marathi.wav").exists()
 
 
-def test_a_failed_job_says_so(tmp_path, capsys):
-    run(FakeStudio(statuses=("failed",)), tmp_path, yes)
+def test_a_failed_job_says_so(dub, tmp_path, capsys):
+    dub(FakeStudio(statuses=("failed",)), yes)
     assert "delete" in capsys.readouterr().out
