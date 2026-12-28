@@ -1,3 +1,8 @@
+html {
+  /* Keyboard focus never ends up under the top row. */
+  scroll-padding-top: 96px;
+}
+
 :root {
   --green: #2a5a46;
   --green-soft: #dfe9e2;
@@ -138,14 +143,24 @@ button[aria-busy="true"]:disabled {
   touch-action: pan-y;
 }
 
+/* It stays at the top, so the other language is always one tap away. */
 .top {
-  position: relative;
-  z-index: 1;
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 20px clamp(20px, 5vw, 72px);
+  transition: background-color 0.3s ease;
+}
+
+/* Once the page moves under it, the words there must not show through. */
+.top.scrolled {
+  background-color: color-mix(in srgb, var(--sky) 88%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 
 .brand {

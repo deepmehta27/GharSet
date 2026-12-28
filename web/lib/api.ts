@@ -131,6 +131,8 @@ const MOMENT_MS = 1000;
  */
 const QUICK_MS = 15_000;
 const TOO_SLOW = "GharSet is taking too long. Please try again.";
+/** The request never got an answer, and maybe it never arrived. */
+export const OFFLINE = "I can't reach GharSet. Check your internet and try again.";
 
 async function send(
   path: string,
@@ -156,7 +158,7 @@ async function send(
     });
   } catch {
     if (signal?.aborted) throw new Problem(TOO_SLOW);
-    throw new Problem("I can't reach GharSet. Check your internet and try again.");
+    throw new Problem(OFFLINE);
   }
   if (response.ok) return response;
   const data = await response.json().catch(() => null);

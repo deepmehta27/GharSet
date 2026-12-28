@@ -531,3 +531,15 @@ test("on the first screen every booked helper has a light, and the driver's car 
   ]);
   expect(sceneFor(null, "ringing")).toMatchObject({ car: false, lights: { cook: false }, roof: "set" });
 });
+
+test("the top row stays in sight, and gets a background once the page moves under it", async () => {
+  openPage(HOUSE);
+  const top = await screen.findByRole("banner");
+  expect(top.className).toBe("top");
+  Object.defineProperty(window, "scrollY", { value: 300, configurable: true });
+  fireEvent.scroll(window);
+  expect(top.className).toBe("top scrolled");
+  Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+  fireEvent.scroll(window);
+  expect(top.className).toBe("top");
+});

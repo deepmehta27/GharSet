@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { sceneFor, toneFor } from "@/lib/scene";
 import type { Scene } from "@/lib/stage";
@@ -38,6 +38,15 @@ export function App({ first = "English", picked = false }: Props) {
   const start = isHouse ? "house" : "ask";
   const screen = !task ? (plan ? "plan" : start) : (callId ?? `${task.id}-${task.version}`);
 
+  // The top row stays in sight, so the other language is always one tap away.
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const look = () => setScrolled(window.scrollY > 4);
+    look();
+    window.addEventListener("scroll", look, { passive: true });
+    return () => window.removeEventListener("scroll", look);
+  }, []);
+
   // On a phone the next screen would otherwise open halfway down.
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -48,7 +57,7 @@ export function App({ first = "English", picked = false }: Props) {
       <MotionConfig reducedMotion="user" transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
         <main className="app" data-tone={toneFor(task, jobs)} data-lang={t.lang}>
           <Stage scene={scene} />
-          <header className="top">
+          <header className={scrolled ? "top scrolled" : "top"}>
             <button type="button" className="brand" onClick={flow.startAgain}>
               GharSet
             </button>
