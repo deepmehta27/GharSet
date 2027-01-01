@@ -1,11 +1,11 @@
-FROM python:3.12-slim AS packages
+FROM python:3.15-slim AS packages
 COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /bin/
 WORKDIR /srv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev
 
-FROM python:3.12-slim
+FROM python:3.15-slim
 WORKDIR /srv
 ENV PATH=/srv/.venv/bin:$PATH PYTHONUNBUFFERED=1
 COPY --from=packages /srv/.venv .venv
